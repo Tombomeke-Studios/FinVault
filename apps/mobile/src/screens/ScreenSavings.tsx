@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-nati
 import { Icon } from '../components/Icon';
 import { money, Ring, catColor } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
+import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance, CelebratePop, ScaleIn } from '../components/Motion';
+import { goalPct, reachesGoal } from '../lib/goals';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
@@ -135,6 +136,13 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
   const activeGoal = goals.find((g: any) => g.id === activeGoalId);
   const openedAt = useListEntrance(goals.length > 0);
 
+  // Completing a goal gets its own moment: the card pops (CelebratePop) and
+  // the toast says so, which also gives the success haptic.
+  const announceFunding = (g: any, savedAfter: number, val: number) => {
+    if (reachesGoal(g.saved, savedAfter, g.target)) fire('Goal reached', `${g.name} is fully funded.`, 'success');
+    else fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+  };
+
   const handleAddSavings = async () => {
     const val = parseFloat(addAmt);
     if (!val || val <= 0) { Alert.alert('Error', 'Please enter a valid amount.'); return; }
@@ -150,7 +158,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setGoals((prev: any[]) => prev.map((g: any) => {
           if (g.id === activeGoalId) {
             const saved = Math.min(g.target, g.saved + val);
-            fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+            announceFunding(g, saved, val);
             return { ...g, saved };
           }
           return g;
@@ -193,7 +201,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setWallets(prev => prev.map(w => w.id === wallet.id ? wallet : w));
         setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
         setTransactions(prev => [transaction, ...prev]);
-        fire('Savings updated', `${money(val)} added to ${goal.name}!`, 'success');
+        announceFunding({ ...goal, saved: activeGoal?.saved ?? goal.saved }, goal.saved, val);
       } else {
         const err = await res.json();
         Alert.alert('Funding failed', err.message || 'Could not stash funds.');
@@ -275,10 +283,11 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         {/* Goals Grid */}
         <View style={styles.goalsContainer}>
           {goals.map((g: any, idx: number) => {
-            const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+            const pct = goalPct(g.saved, g.target);
             const done = pct >= 100;
             return (
-              <StaggerIn key={g.id} index={idx} openedAt={openedAt} style={[styles.card, styles.goalCard]}>
+              <StaggerIn key={g.id} index={idx} openedAt={openedAt}>
+              <CelebratePop active={done} delay={260} style={[styles.card, styles.goalCard]}>
                 <View style={styles.goalRow}>
                   <Ring pct={pct} size={54} thickness={6} color={catColor(g.hue)}>
                     <Icon name={g.icon} size={18} color={catColor(g.hue)} />
@@ -287,7 +296,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <View style={styles.goalTitleRow}>
                       <Text style={styles.goalName}>{g.name}</Text>
                       {done ? (
-                        <Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text>
+                        <ScaleIn><Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text></ScaleIn>
                       ) : (
                         <Text style={[styles.goalPct, { color: catColor(g.hue) }]}>{pct}%</Text>
                       )}
@@ -333,6 +342,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <Icon name="trash" size={15} color={THEME.colors.neg} />
                   </Tappable>
                 </View>
+              </CelebratePop>
               </StaggerIn>
             );
           })}

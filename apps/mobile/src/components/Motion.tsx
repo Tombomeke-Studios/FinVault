@@ -248,6 +248,37 @@ export function StaggerChildren({ openedAt, from = 0, children }: {
   );
 }
 
+// ── CelebratePop — a card pops when its goal is reached ─────────────
+// When `active` turns true while mounted (not when it mounts already true),
+// the content swells to 1.045 and springs back with a wobble. `delay` lets a
+// closing sheet clear the view first. The haptic comes from the success toast
+// that announces the moment, as with every outcome.
+export function CelebratePop({ active, delay = 0, style, children }: {
+  active: boolean;
+  delay?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const was = useRef(active);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    const turnedOn = !was.current && active;
+    was.current = active;
+    if (!turnedOn || reduced) return;
+    const anim = Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(scale, { toValue: 1.045, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.spring(scale, { toValue: 1, tension: 180, friction: 5, useNativeDriver: true }),
+    ]);
+    anim.start();
+    return () => { anim.stop(); scale.setValue(1); };
+  }, [active, reduced]);
+
+  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>;
+}
+
 // ── AnimatedProgressBar — fills to pct on mount/update ──────────────
 export function AnimatedProgressBar({
   pct,
@@ -267,10 +298,14 @@ export function AnimatedProgressBar({
   const reduced = useReducedMotion();
   const [trackW, setTrackW] = useState(0);
 
+  // The fill starts once the track is measured, so the bar is seen filling
+  // from empty instead of already part-way when it first draws.
+  const measured = trackW > 0;
   useEffect(() => {
     if (reduced) { fill.setValue(clamped); return; }
+    if (!measured) return;
     Animated.spring(fill, { toValue: clamped, tension: 40, friction: 12, useNativeDriver: true }).start();
-  }, [clamped, reduced]);
+  }, [clamped, reduced, measured]);
 
   return (
     <View
