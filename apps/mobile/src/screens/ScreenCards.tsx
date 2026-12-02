@@ -9,7 +9,10 @@ import { THEME, themedSheet } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
 
-/* Animated selection state for the stacked card list. */
+/* Animated selection state for the stacked card list. The selected card
+   eases up and comes to full size; the others recede (smaller, dimmer). On
+   touch the card also gives under the finger, so a tap on a dimmed card is
+   felt before it is selected. FlipCard inside keeps its own 3D transform. */
 function CardStackItem({ active, onPress, label, children }: {
   active: boolean;
   onPress: () => void;
@@ -17,23 +20,35 @@ function CardStackItem({ active, onPress, label, children }: {
   children: React.ReactNode;
 }) {
   const anim = useRef(new Animated.Value(active ? 1 : 0)).current;
+  const press = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotion();
 
   useEffect(() => {
     if (reduced) { anim.setValue(active ? 1 : 0); return; }
-    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 55, friction: 10, useNativeDriver: true }).start();
+    // Slightly underdamped: the newly selected card overshoots a hair and settles.
+    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 70, friction: 9, useNativeDriver: true }).start();
   }, [active, reduced]);
+
+  const pressTo = (toValue: number) => {
+    if (reduced) return;
+    Animated.spring(press, { toValue, speed: toValue < 1 ? 50 : 22, bounciness: toValue < 1 ? 0 : 8, useNativeDriver: true }).start();
+  };
 
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => pressTo(0.97)}
+      onPressOut={() => pressTo(1)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
       <Animated.View style={{
-        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
-        transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }),
+        transform: [
+          { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) },
+          { scale: Animated.multiply(anim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }), press) },
+        ],
       }}>
         {children}
       </Animated.View>
