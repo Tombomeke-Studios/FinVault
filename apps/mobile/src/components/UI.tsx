@@ -252,6 +252,34 @@ export function HeaderAction({ icon, label, onPress }: { icon: string; label: st
   );
 }
 
+// ---- Empty state ----
+// Icon in a soft accent circle, a short title, one friendly line and an
+// optional action. `framed` (default) draws it as a card with the screen's
+// 16 px side margins; pass framed={false} inside an existing card or list.
+export function EmptyState({ icon, title, body, actionLabel, onAction, framed = true }: {
+  icon: string;
+  title: string;
+  body?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  framed?: boolean;
+}) {
+  return (
+    <View style={[styles.empty, framed && styles.emptyFramed]}>
+      <View style={styles.emptyIcon}>
+        <Icon name={icon} size={24} color={THEME.colors.accent} />
+      </View>
+      <Text style={styles.emptyTitle} accessibilityRole="header">{title}</Text>
+      {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
+      {actionLabel && onAction ? (
+        <TouchableOpacity style={styles.emptyAction} onPress={onAction} accessibilityRole="button">
+          <Text style={styles.emptyActionText}>{actionLabel}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
 // ---- Avatar ----
 export function Avatar({ initials, size = 38 }: { initials: string; size?: number }) {
   return (
@@ -292,6 +320,40 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  empty: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+  },
+  emptyFramed: {
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radius.lg,
+    borderWidth: 1,
+    borderColor: THEME.colors.line,
+    marginHorizontal: THEME.spacing.gap,
+    paddingVertical: 36,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: THEME.colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyTitle: { ...THEME.type.cardTitle, color: THEME.colors.text, textAlign: 'center' },
+  emptyBody: { ...THEME.type.caption, color: THEME.colors.text2, textAlign: 'center', lineHeight: 19, marginTop: 6, maxWidth: 280 },
+  emptyAction: {
+    marginTop: 18,
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: THEME.radius.pill,
+    backgroundColor: THEME.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyActionText: { color: THEME.colors.onAccent, fontSize: 14, fontWeight: '700' },
   catCircle: {
     justifyContent: 'center',
     alignItems: 'center',

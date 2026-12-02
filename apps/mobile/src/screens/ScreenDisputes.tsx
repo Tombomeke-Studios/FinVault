@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader, HeaderAction } from '../components/UI';
+import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
@@ -87,13 +87,13 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
 
       {disputes.length === 0 ? (
         <FadeSlideIn delay={80}>
-          <View style={styles.emptyCard}>
-            <Icon name="shield" size={32} color={THEME.colors.text3} />
-            <Text style={styles.emptyText}>No disputes filed</Text>
-            <TouchableOpacity style={styles.ctaBtn} onPress={() => setReportOpen(true)}>
-              <Text style={styles.ctaBtnText}>Report a transaction</Text>
-            </TouchableOpacity>
-          </View>
+          <EmptyState
+            icon="shield"
+            title="No disputes"
+            body="Something wrong with a payment? Report it and we will look into it."
+            actionLabel="Report a transaction"
+            onAction={() => setReportOpen(true)}
+          />
         </FadeSlideIn>
       ) : (
         disputes.map((d, i) => (
@@ -145,8 +145,6 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   ctaBtn: { backgroundColor: THEME.colors.accent, paddingVertical: 14, paddingHorizontal: 24, borderRadius: THEME.radius.regular, alignItems: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },
   ctaBtnText: { color: THEME.colors.onAccent, fontWeight: '700', fontSize: 15, letterSpacing: 0.3 },
   card: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 10, marginHorizontal: 16, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },

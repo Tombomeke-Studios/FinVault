@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader } from '../components/UI';
+import { money, ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
@@ -106,10 +106,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
       {tab === 'receipts' ? (
         receipts.length === 0 ? (
           <FadeSlideIn delay={80}>
-            <View style={styles.emptyCard}>
-              <Icon name="file" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No receipts yet</Text>
-            </View>
+            <EmptyState icon="file" title="No receipts yet" body="Receipts for your payments and plan fees will appear here." />
           </FadeSlideIn>
         ) : (
           receipts.map((r, i) => (
@@ -128,10 +125,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
       ) : (
         requests.length === 0 ? (
           <FadeSlideIn delay={80}>
-            <View style={styles.emptyCard}>
-              <Icon name="inbox" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No payment requests</Text>
-            </View>
+            <EmptyState icon="inbox" title="No payment requests" body="When someone asks you to pay, the request shows up here." />
           </FadeSlideIn>
         ) : (
           requests.map((r, i) => (
@@ -171,8 +165,6 @@ const styles = themedSheet(() => StyleSheet.create({
   tabActive: { backgroundColor: THEME.colors.accent, shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 },
   tabText: { color: THEME.colors.text3, fontSize: 13, fontWeight: '600' },
   tabTextActive: { color: THEME.colors.onAccent, fontWeight: '700' },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   card: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   requestCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   requestRow: { flexDirection: 'row', alignItems: 'center' },

@@ -188,6 +188,10 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   **HeaderAction** (round accent button with icon + label) for the primary action.
   Every screen that is not a tab must pass `onBack` — Budgets and Scheduled Payments
   had none, so on iOS the only way out was the tab bar.
+- **EmptyState** (`UI.tsx`) — every empty list: accent icon in a 56 dp `accentSoft`
+  circle, a short title (`cardTitle`), one friendly line in `text2` and, where the user
+  can fix it, an accent pill action (≥ 44 dp). Framed as a card by default;
+  `framed={false}` inside an existing card or list. Never ship a bare "No X" line.
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
   `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
 

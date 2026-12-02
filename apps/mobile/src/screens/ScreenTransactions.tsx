@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Share, SectionList, RefreshControl } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, CategoryIcon, relTime } from '../components/UI';
+import { money, CategoryIcon, relTime, EmptyState } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
 import { SwipeRow } from '../components/Motion';
 import { groupByDay } from '../lib/dayGroups';
@@ -240,10 +240,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       onScrollBeginDrag={() => openId && setOpenId(null)}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={
-        <View style={styles.emptyState}>
-          <Icon name="search" size={32} color={THEME.colors.text3} />
-          <Text style={styles.emptyText}>No matching transactions found.</Text>
-        </View>
+        <EmptyState icon="search" title="No matching transactions" body="Try another search term or filter." framed={false} />
       }
       initialNumToRender={15}
       maxToRenderPerBatch={10}
@@ -406,15 +403,5 @@ const styles = themedSheet(() => StyleSheet.create({
   txAmt: {
     fontSize: 15,
     fontWeight: 'bold',
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 40,
-    gap: 12,
-  },
-  emptyText: {
-    color: THEME.colors.text3,
-    fontSize: 14,
-    textAlign: 'center',
   },
 }));

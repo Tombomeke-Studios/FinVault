@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Ring, catColor } from '../components/UI';
+import { money, Ring, catColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
@@ -336,15 +336,14 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             );
           })}
           {goals.length === 0 && (
-            <View style={styles.emptyState}>
-              <Icon name="targetRing" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyTitle}>No savings goals yet</Text>
-              <Text style={styles.emptyText}>Create your first vault to start saving towards something.</Text>
-              <TouchableOpacity style={styles.emptyCta} onPress={() => setNewGoalOpen(true)} accessibilityRole="button">
-                <Icon name="plus" size={14} color={THEME.colors.onAccent} />
-                <Text style={styles.emptyCtaText}>Create a goal</Text>
-              </TouchableOpacity>
-            </View>
+            <EmptyState
+              icon="targetRing"
+              title="No savings goals yet"
+              body="Create your first vault to start saving towards something."
+              actionLabel="Create a goal"
+              onAction={() => setNewGoalOpen(true)}
+              framed={false}
+            />
           )}
         </View>
       </ScrollView>
@@ -540,38 +539,6 @@ const styles = themedSheet(() => StyleSheet.create({
   goalCard: {
     padding: 16,
     gap: 12,
-  },
-  emptyState: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 40,
-    paddingHorizontal: 24,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: THEME.colors.text,
-    marginTop: 4,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: THEME.colors.text3,
-    textAlign: 'center',
-  },
-  emptyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.accent,
-    borderRadius: THEME.radius.regular,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    marginTop: 8,
-  },
-  emptyCtaText: {
-    color: THEME.colors.onAccent,
-    fontSize: 13.5,
-    fontWeight: 'bold',
   },
   goalActions: {
     flexDirection: 'row',

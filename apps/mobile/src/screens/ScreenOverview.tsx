@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor } from '../components/UI';
+import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor, EmptyState } from '../components/UI';
 import { BankCard } from '../components/BankCard';
 import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
@@ -281,7 +281,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
               </View>
             );
           })}
-          {recent.length === 0 && <Text style={styles.emptyText}>No recent activity yet.</Text>}
+          {recent.length === 0 && (
+            <EmptyState icon="list" title="No activity yet" body="Add money to your account and your payments will show up here." actionLabel="Top up" onAction={onTopup} framed={false} />
+          )}
         </View>
       </FadeSlideIn>
 
@@ -437,7 +439,6 @@ const styles = themedSheet(() => StyleSheet.create({
   txTime: { fontSize: 11, color: THEME.colors.text3, marginTop: 3 },
   txAmt: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] as any },
   txCur: { fontSize: 10, color: THEME.colors.text3, marginTop: 1 },
-  emptyText: { color: THEME.colors.text3, fontSize: 13, textAlign: 'center', paddingVertical: S.gap },
 
   /* ── spending ── */
   catRow: { flexDirection: 'row', alignItems: 'center', gap: S.md },

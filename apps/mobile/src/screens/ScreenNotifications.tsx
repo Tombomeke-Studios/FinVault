@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { ScreenHeader } from '../components/UI';
+import { ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
@@ -72,10 +72,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
       {notifications.length === 0 ? (
         <FadeSlideIn delay={80}>
-          <View style={styles.emptyCard}>
-            <Icon name="bell" size={32} color={THEME.colors.text3} />
-            <Text style={styles.emptyText}>No notifications</Text>
-          </View>
+          <EmptyState icon="bell" title="You're all caught up" body="Payments, security alerts and account updates will appear here." />
         </FadeSlideIn>
       ) : (
         notifications.map((n, i) => (
@@ -98,8 +95,6 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   card: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardBody: { color: THEME.colors.text2, fontSize: 13, marginTop: 4, lineHeight: 18 },

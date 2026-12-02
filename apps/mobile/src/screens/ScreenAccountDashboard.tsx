@@ -4,7 +4,7 @@ import {
   Animated, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, relTime, CategoryIcon, walletColor } from '../components/UI';
+import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { PressableScale } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
@@ -56,7 +56,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           </View>
           <Text style={styles.backLabel}>Accounts</Text>
         </TouchableOpacity>
-        <Text style={styles.emptyText}>Account not found.</Text>
+        <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={() => navigate('overview')} />
       </View>
     );
   }
@@ -207,10 +207,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           </View>
 
           {walletTxs.length === 0 && (
-            <View style={styles.emptyBox}>
-              <Icon name="list" size={28} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No transactions yet.</Text>
-            </View>
+            <EmptyState icon="list" title="No transactions yet" body="Money in and out of this account will appear here." framed={false} />
           )}
 
           {walletTxs.slice(0, 10).map((t, idx) => {
@@ -424,8 +421,6 @@ const styles = themedSheet(() => StyleSheet.create({
   seeAll: { fontSize: 13, fontWeight: '700' },
 
   /* empty */
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 28 },
-  emptyText: { fontSize: 13, color: THEME.colors.text3, textAlign: 'center' },
 
   /* tx rows */
   txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: THEME.colors.line },
