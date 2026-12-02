@@ -11,7 +11,7 @@ import { money } from './UI';
 import { useReducedMotion } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../haptics';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 const SCREEN_H = Dimensions.get('window').height;
 
@@ -255,7 +255,7 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
         <View style={styles.controlsList}>
           <View style={styles.controlToggleRow}>
             <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(52, 211, 153, 0.16)' }]}>
+              <View style={[styles.controlCircle, { backgroundColor: THEME.colors.accentSoft }]}>
                 <Icon name="send" size={16} color={THEME.colors.accent} />
               </View>
               <Text style={styles.controlText}>Contactless payments</Text>
@@ -271,8 +271,8 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
 
           <View style={styles.controlToggleRow}>
             <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(6, 182, 212, 0.16)' }]}>
-                <Icon name="plane" size={16} color="#06b6d4" />
+              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.cyan) }]}>
+                <Icon name="plane" size={16} color={THEME.colors.cyan} />
               </View>
               <Text style={styles.controlText}>Foreign transactions</Text>
             </View>

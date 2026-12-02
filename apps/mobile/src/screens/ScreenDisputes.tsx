@@ -71,9 +71,9 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
   };
 
   const statusColor = (s: string) => {
-    if (s === 'resolved') return '#34d399';
+    if (s === 'resolved') return THEME.colors.pos;
     if (s === 'investigating') return THEME.colors.accent;
-    if (s === 'rejected') return '#fb7185';
+    if (s === 'rejected') return THEME.colors.neg;
     return THEME.colors.text2;
   };
 

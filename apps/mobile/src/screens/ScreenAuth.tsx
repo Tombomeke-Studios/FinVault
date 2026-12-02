@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import { Avatar } from '../components/UI';
 import { FadeSlideIn } from '../components/Motion';
 import { findAccount, type SavedAccount } from '../lib/accounts';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 interface AuthProps {
   onLogin: (email: string, pw: string) => Promise<void>;
@@ -402,7 +402,7 @@ const styles = themedSheet(() => StyleSheet.create({
     marginBottom: 16,
   },
   errorMsg: {
-    backgroundColor: 'rgba(248, 113, 113, 0.1)',
+    backgroundColor: tint(THEME.colors.neg, 0.1),
     borderColor: THEME.colors.neg,
   },
   errorText: {
@@ -411,7 +411,7 @@ const styles = themedSheet(() => StyleSheet.create({
     fontWeight: '500',
   },
   successMsg: {
-    backgroundColor: 'rgba(52, 211, 153, 0.1)',
+    backgroundColor: tint(THEME.colors.pos, 0.1),
     borderColor: THEME.colors.pos,
   },
   successText: {

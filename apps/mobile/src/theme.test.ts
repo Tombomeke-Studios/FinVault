@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   THEME, ACCENTS, hexToRgba, buildColors, setAppTheme, getThemeConfig,
-  getThemeVersion, subscribeTheme, themedSheet, contrastRatio,
+  getThemeVersion, subscribeTheme, themedSheet, contrastRatio, tint, hueColor,
 } from './theme';
 
 // The engine mutates the shared THEME singleton — restore dark/emerald
@@ -95,6 +95,10 @@ describe('palette contrast (WCAG AA)', () => {
         expect(contrastRatio(c.onAccent, c.accent)).toBeGreaterThanOrEqual(AA);
       });
     }
+    it(`${mode}: on-neg text on the negative fill (badges)`, () => {
+      const c = buildColors({ mode, accent: 'emerald' });
+      expect(contrastRatio(c.onNeg, c.neg)).toBeGreaterThanOrEqual(AA);
+    });
     it(`${mode}: text, text2, text3 on every surface`, () => {
       const c = buildColors({ mode, accent: 'emerald' });
       for (const fg of [c.text, c.text2, c.text3]) {
@@ -103,11 +107,25 @@ describe('palette contrast (WCAG AA)', () => {
         }
       }
     });
-    it(`${mode}: pos, neg and warn on the card surface`, () => {
+    it(`${mode}: status and named hues on the card surface`, () => {
       const c = buildColors({ mode, accent: 'emerald' });
-      for (const fg of [c.pos, c.neg, c.warn]) {
+      for (const fg of [c.pos, c.neg, c.warn, c.info, c.violet, c.sky, c.orange, c.pink, c.cyan, c.green]) {
         expect(contrastRatio(fg, c.surface)).toBeGreaterThanOrEqual(AA);
       }
     });
   }
+});
+
+describe('tint / hueColor', () => {
+  it('tints at the given alpha in dark mode and a bit lighter in light mode', () => {
+    expect(tint('#34d399')).toBe('rgba(52, 211, 153, 0.16)');
+    expect(tint('#34d399', 0.2)).toBe('rgba(52, 211, 153, 0.2)');
+    setAppTheme({ mode: 'light', accent: 'emerald' });
+    expect(tint('#34d399', 0.2)).toBe('rgba(52, 211, 153, 0.15)');
+  });
+  it('gives a pastel on dark and a deep ink on light', () => {
+    expect(hueColor(200)).toBe('hsl(200, 70%, 65%)');
+    setAppTheme({ mode: 'light', accent: 'emerald' });
+    expect(hueColor(200)).toBe('hsl(200, 70%, 36%)');
+  });
 });

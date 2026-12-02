@@ -130,7 +130,7 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire }: Props)
                 <Text style={styles.cardAmount}>{money(p.amount)}</Text>
                 {p.status === 'active' && (
                   <TouchableOpacity onPress={() => cancel(p.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Cancel</Text>
+                    <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
                   </TouchableOpacity>
                 )}
               </View>

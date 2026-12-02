@@ -1,10 +1,10 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta } from '../components/UI';
+import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor } from '../components/UI';
 import { BankCard } from '../components/BankCard';
 import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
 interface OverviewProps {
@@ -148,7 +148,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
           </View>
           <View style={styles.heroFlowCol}>
             <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: 'rgba(52,211,153,0.18)' }]}>
+              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.pos, 0.18) }]}>
                 <Icon name="arrowDownLeft" size={14} color={THEME.colors.pos} />
               </View>
               <View>
@@ -159,7 +159,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
               </View>
             </View>
             <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: 'rgba(248,113,113,0.18)' }]}>
+              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.neg, 0.18) }]}>
                 <Icon name="arrowUpRight" size={14} color={THEME.colors.neg} />
               </View>
               <View>
@@ -202,13 +202,13 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
       <FadeSlideIn delay={100}>
         <View style={styles.servicesGrid}>
           {[
-            { icon: 'calendar', label: 'Payments', route: 'scheduled-payments', color: '#60a5fa' },
-            { icon: 'chart',    label: 'Budgets',  route: 'budgets',            color: '#a78bfa' },
-            { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: '#38bdf8' },
-            { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: '#fbbf24' },
+            { icon: 'calendar', label: 'Payments', route: 'scheduled-payments', color: THEME.colors.info },
+            { icon: 'chart',    label: 'Budgets',  route: 'budgets',            color: THEME.colors.violet },
+            { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: THEME.colors.sky },
+            { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: THEME.colors.warn },
           ].map(s => (
             <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93}>
-              <View style={[styles.serviceIcon, { backgroundColor: s.color + '1A' }]}>
+              <View style={[styles.serviceIcon, { backgroundColor: tint(s.color, 0.12) }]}>
                 <Icon name={s.icon} size={18} color={s.color} />
               </View>
               <Text style={styles.serviceLabel}>{s.label}</Text>
@@ -222,7 +222,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
         <Text style={styles.sectionTitle}>Accounts</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hScroll} snapToInterval={ACCOUNT_CARD_W + ACCOUNT_CARD_GAP} decelerationRate="fast">
           {wallets.map((wl: any) => {
-            const accentCol = wl.type === 'savings' ? '#a78bfa' : wl.type === 'travel' ? '#38bdf8' : THEME.colors.accent;
+            const accentCol = walletColor(wl.type);
             return (
               <TouchableOpacity key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
                 style={[styles.accountCard, { borderTopColor: accentCol }]}

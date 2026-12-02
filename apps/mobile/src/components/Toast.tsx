@@ -20,19 +20,21 @@ export interface ToastData {
   type: ToastType;
 }
 
-const TYPE_META: Record<ToastType, { icon: string; color: string }> = {
+// A function, not a constant: a module-level object would freeze the dark
+// palette at import time and keep it after a switch to light mode.
+const typeMeta = (): Record<ToastType, { icon: string; color: string }> => ({
   success: { icon: 'check',         color: THEME.colors.pos },
-  info:    { icon: 'info',          color: '#60a5fa' },
+  info:    { icon: 'info',          color: THEME.colors.info },
   warn:    { icon: 'alertTriangle', color: THEME.colors.warn },
   error:   { icon: 'x',             color: THEME.colors.neg },
-};
+});
 
 const AUTO_DISMISS_MS = 3500;
 
 function ToastCard({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: number) => void }) {
   const progress = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
-  const meta = TYPE_META[toast.type] || TYPE_META.info;
+  const meta = typeMeta()[toast.type] || typeMeta().info;
 
   const dismiss = useCallback(() => {
     if (reduced) { onDismiss(toast.id); return; }

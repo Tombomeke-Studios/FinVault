@@ -106,9 +106,9 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
                     <Icon name="trash" size={16} color={THEME.colors.text3} />
                   </TouchableOpacity>
                 </View>
-                <AnimatedProgressBar pct={pct} color={over ? '#fb7185' : THEME.colors.accent} />
+                <AnimatedProgressBar pct={pct} color={over ? THEME.colors.neg : THEME.colors.accent} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-                  <Text style={[styles.cardSub, over && { color: '#fb7185' }]}>{money(b.currentSpend)} spent</Text>
+                  <Text style={[styles.cardSub, over && { color: THEME.colors.neg }]}>{money(b.currentSpend)} spent</Text>
                   <Text style={styles.cardSub}>{money(b.monthlyLimit)} limit</Text>
                 </View>
               </View>

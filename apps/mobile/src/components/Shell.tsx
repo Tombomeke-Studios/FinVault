@@ -201,7 +201,7 @@ const styles = themedSheet(() => StyleSheet.create({
     position: 'absolute' as const,
     top: -2,
     right: -4,
-    backgroundColor: '#fb7185',
+    backgroundColor: THEME.colors.neg,
     borderRadius: 10,
     minWidth: 18,
     height: 18,
@@ -212,7 +212,7 @@ const styles = themedSheet(() => StyleSheet.create({
     borderColor: THEME.colors.bg,
   },
   badgeText: {
-    color: '#fff',
+    color: THEME.colors.onNeg,
     fontSize: 10,
     fontWeight: '800' as const,
     letterSpacing: -0.3,

@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert 
 import { Icon } from '../components/Icon';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 interface Session { id: string; expiresAt: string; }
 interface LinkedDevice { id: string; name: string; createdAt: string; lastUsedAt: string | null; }
@@ -162,15 +162,15 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             } catch { fire('Error', 'Failed to setup 2FA', 'error'); }
           }
         }}>
-          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.accentSoft }]}>
-            <Icon name="shield" size={20} color={twoFAEnabled ? '#34d399' : THEME.colors.accent} />
+          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.accentSoft }]}>
+            <Icon name="shield" size={20} color={twoFAEnabled ? THEME.colors.pos : THEME.colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.actionTitle}>Two-Factor Authentication</Text>
             <Text style={styles.actionSub}>{twoFAEnabled ? 'Enabled — tap to disable' : 'Protect your account with TOTP'}</Text>
           </View>
-          <View style={{ backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? '#34d399' : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
+          <View style={{ backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? THEME.colors.pos : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
           </View>
         </TouchableOpacity>
       </FadeSlideIn>
@@ -184,7 +184,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
               <Text style={styles.sessionExpiry}>Expires {new Date(s.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
             </View>
             <TouchableOpacity onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Revoke</Text>
+              <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Revoke</Text>
             </TouchableOpacity>
           </View>
         ))}

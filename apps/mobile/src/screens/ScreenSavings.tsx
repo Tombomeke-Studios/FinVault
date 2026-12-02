@@ -5,7 +5,7 @@ import { money, Ring, catColor } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
@@ -323,7 +323,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <Icon name="edit" size={15} color={THEME.colors.text2} />
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.goalActionIcon, { borderColor: 'rgba(248,113,113,0.3)' }]}
+                    style={[styles.goalActionIcon, { borderColor: tint(THEME.colors.neg, 0.3) }]}
                     onPress={() => handleDeleteGoal(g)}
                     activeOpacity={0.7}
                     accessibilityRole="button"
@@ -709,7 +709,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   iconChipActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   colorSwatchRow: {
     flexDirection: 'row',

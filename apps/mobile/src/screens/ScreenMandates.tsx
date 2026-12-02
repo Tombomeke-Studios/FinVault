@@ -101,7 +101,7 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
                 <Text style={styles.cardSub}>Total: {money(m.totalCharged)}</Text>
                 {m.status === 'active' && (
                   <TouchableOpacity onPress={() => cancelMandate(m.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Cancel</Text>
+                    <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
                   </TouchableOpacity>
                 )}
               </View>

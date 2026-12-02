@@ -4,11 +4,11 @@ import {
   Animated, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, relTime, CategoryIcon } from '../components/UI';
+import { money, relTime, CategoryIcon, walletColor } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { PressableScale } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
 interface AccountDashboardProps {
@@ -20,9 +20,8 @@ interface AccountDashboardProps {
 
 /* ── per-type accent colours ── */
 function walletAccent(type: string): { main: string; soft: string; line: string } {
-  if (type === 'savings') return { main: '#a78bfa', soft: '#a78bfa1a', line: '#a78bfa33' };
-  if (type === 'travel')  return { main: '#38bdf8', soft: '#38bdf81a', line: '#38bdf833' };
-  return { main: THEME.colors.accent, soft: THEME.colors.accentSoft, line: `${THEME.colors.accent}44` };
+  const main = walletColor(type);
+  return { main, soft: tint(main, 0.1), line: tint(main, 0.27) };
 }
 
 function walletIcon(type: string): string {

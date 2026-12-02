@@ -18,8 +18,26 @@ Dark-first fintech look: emerald accent, soft-radius surfaces, spring-physics mo
 | Negative | `#f87171` | `--neg` | Outflows, destructive |
 | Warn | `#fbbf24` | `--warn` | Caution states |
 
-Wallet-type accents (both apps): checking = emerald, savings = `#a78bfa` (violet),
-travel = `#38bdf8` (sky).
+Wallet-type accents (both apps): checking = accent, savings = violet (`#a78bfa`),
+travel = sky (`#38bdf8`). Mobile: `walletColor(type)` in `UI.tsx`.
+
+**Named hues (mobile `THEME.colors`)** — for categories, service tiles, wallet types,
+status chips and toasts. Never write a hex inline in a screen; pick a token:
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `info` | `#60a5fa` | `#2563eb` | Info toasts, scheduled payments, transport |
+| `violet` | `#a78bfa` | `#6d28d9` | Savings wallets, transfers, avatar |
+| `sky` | `#38bdf8` | `#0369a1` | Travel wallets, bills, exchange |
+| `orange` / `pink` / `cyan` / `green` | pastels | deep inks | Spending categories |
+| `onNeg` | `#0a0a0f` | `#ffffff` | Text on a `neg` fill (notification badge) |
+
+Soft backgrounds come from `tint(color, alpha = 0.16)` (`theme.ts`), which lightens
+the wash by a quarter in light mode. Goal colours stored as an HSL hue go through
+`catColor(hue)` → `hueColor()`: 65 % lightness on dark, 36 % on light. All hues are
+tested at ≥ 4.5:1 on the card surface in both modes. Colours that depend on the
+theme must be read at render time — a module-level `const X = { color: THEME.colors.pos }`
+freezes the dark palette (the toast icons did this until it was fixed).
 
 ### Logo
 - **Web:** `FVLogo` (`components/Shell.tsx`) — inline SVG lockup: gradient brand mark

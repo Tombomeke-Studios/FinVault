@@ -57,7 +57,18 @@ const DARK_COLORS = {
   text3: '#9494a6',
   pos: '#34d399',
   neg: '#f87171',
+  onNeg: '#0a0a0f',
   warn: '#fbbf24',
+  // Named hues for categories, quick actions, wallet types and status chips.
+  // Use these (with tint() for the soft background) instead of inline hex:
+  // the light-mode values are deep inks that stay readable on pale surfaces.
+  info: '#60a5fa',
+  violet: '#a78bfa',
+  sky: '#38bdf8',
+  orange: '#fdba74',
+  pink: '#f472b6',
+  cyan: '#22d3ee',
+  green: '#4ade80',
   glassBg: 'rgba(31, 31, 40, 0.65)',
 };
 
@@ -78,7 +89,15 @@ const LIGHT_COLORS = {
   text3: '#696873',
   pos: '#0a7a53',
   neg: '#bb3636',
+  onNeg: '#ffffff',
   warn: '#8a5d00',
+  info: '#2563eb',
+  violet: '#6d28d9',
+  sky: '#0369a1',
+  orange: '#c2410c',
+  pink: '#be185d',
+  cyan: '#0e7490',
+  green: '#15803d',
   glassBg: 'rgba(255, 255, 255, 0.70)',
 };
 
@@ -164,6 +183,18 @@ export function setAppTheme(cfg: MobileThemeConfig) {
   THEME.statusBarStyle = cfg.mode === 'light' ? 'dark-content' : 'light-content';
   version++;
   listeners.forEach(l => l());
+}
+
+/** Soft background for a hue (icon circles, status chips, banners): the
+ *  colour at low alpha, a little lighter in light mode where pale washes
+ *  read stronger. Pass a THEME.colors hex, never an rgba. */
+export function tint(hex: string, alpha = 0.16): string {
+  return hexToRgba(hex, currentConfig.mode === 'light' ? Math.round(alpha * 75) / 100 : alpha);
+}
+
+/** Goal / chart colour for an HSL hue: pastel on dark, deep ink on light. */
+export function hueColor(hue: number): string {
+  return currentConfig.mode === 'light' ? `hsl(${hue}, 70%, 36%)` : `hsl(${hue}, 70%, 65%)`;
 }
 
 export function subscribeTheme(listener: () => void): () => void {

@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime } from '../components/UI';
 import { FadeSlideIn, ScaleIn, CountUp } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 interface Transaction {
   id: string;
@@ -28,7 +28,7 @@ interface Props {
 export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, onDispute }: Props) {
   const amt = isIncoming ? tx.amount : -tx.amount;
   const displayCat = tx.type === 'deposit' ? 'deposit' : 'transfer';
-  const statusColor = tx.status === 'confirmed' ? THEME.colors.pos : tx.status === 'failed' ? '#fb7185' : THEME.colors.accent;
+  const statusColor = tx.status === 'confirmed' ? THEME.colors.pos : tx.status === 'failed' ? THEME.colors.neg : THEME.colors.accent;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
@@ -75,7 +75,7 @@ export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, o
 
       <FadeSlideIn delay={160}>
         <TouchableOpacity style={styles.disputeBtn} onPress={onDispute}>
-          <Icon name="alertTriangle" size={18} color="#fb7185" />
+          <Icon name="alertTriangle" size={18} color={THEME.colors.neg} />
           <Text style={styles.disputeBtnText}>Report this transaction</Text>
         </TouchableOpacity>
       </FadeSlideIn>
@@ -107,6 +107,6 @@ const styles = themedSheet(() => StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20 },
   detailLabel: { fontSize: 13, color: THEME.colors.text3, fontWeight: '500', letterSpacing: 0.2 },
   detailValue: { fontSize: 14, color: THEME.colors.text, fontWeight: '600', maxWidth: '60%' as any, textAlign: 'right', letterSpacing: -0.2 },
-  disputeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 16, marginTop: 24, paddingVertical: 16, borderRadius: THEME.radius.xl, backgroundColor: 'rgba(251, 113, 133, 0.08)', borderWidth: 1, borderColor: 'rgba(251, 113, 133, 0.20)' },
-  disputeBtnText: { color: '#fb7185', fontSize: 14, fontWeight: '700', letterSpacing: 0.2 },
+  disputeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 16, marginTop: 24, paddingVertical: 16, borderRadius: THEME.radius.xl, backgroundColor: tint(THEME.colors.neg, 0.08), borderWidth: 1, borderColor: tint(THEME.colors.neg, 0.2) },
+  disputeBtnText: { color: THEME.colors.neg, fontSize: 14, fontWeight: '700', letterSpacing: 0.2 },
 }));

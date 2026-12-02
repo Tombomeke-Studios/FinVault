@@ -80,9 +80,9 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
   };
 
   const statusColor = (s: string) => {
-    if (s === 'paid') return '#34d399';
+    if (s === 'paid') return THEME.colors.pos;
     if (s === 'pending' || s === 'processing') return THEME.colors.accent;
-    if (s === 'declined' || s === 'expired') return '#fb7185';
+    if (s === 'declined' || s === 'expired') return THEME.colors.neg;
     return THEME.colors.text3;
   };
 
