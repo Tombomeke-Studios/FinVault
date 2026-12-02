@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from './Icon';
 import { THEME, themedSheet } from '../theme';
 import { useReducedMotion } from './Motion';
 import { haptic } from '../haptics';
+import { shouldDismissToast, toastDragOffset } from '../lib/motion';
 
 /**
  * Non-blocking toast notifications. Replaces Alert.alert for success/info
@@ -31,29 +32,72 @@ const AUTO_DISMISS_MS = 3500;
 
 function ToastCard({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: number) => void }) {
   const progress = useRef(new Animated.Value(0)).current;
+  const drag = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   const meta = TYPE_META[toast.type] || TYPE_META.info;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gone = useRef(false);
 
   const dismiss = useCallback(() => {
+    if (gone.current) return;
+    gone.current = true;
+    if (timer.current) clearTimeout(timer.current);
     if (reduced) { onDismiss(toast.id); return; }
     // Exit faster than enter (~60% duration), ease-in feel.
     Animated.timing(progress, { toValue: 0, duration: 160, useNativeDriver: true }).start(() => onDismiss(toast.id));
   }, [onDismiss, reduced, toast.id]);
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
+
+  const armTimer = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => dismissRef.current(), AUTO_DISMISS_MS);
+  };
 
   useEffect(() => {
     if (reduced) progress.setValue(1);
-    else Animated.spring(progress, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }).start();
-    const t = setTimeout(dismiss, AUTO_DISMISS_MS);
-    return () => clearTimeout(t);
+    // A soft, slightly underdamped spring: it lands with a hint of settle.
+    else Animated.spring(progress, { toValue: 1, tension: 110, friction: 13, useNativeDriver: true }).start();
+    armTimer();
+    return () => { if (timer.current) clearTimeout(timer.current); };
   }, []);
+
+  // Swipe up to dismiss, like a system notification. The timer pauses while
+  // the toast is held, so it never vanishes from under the finger.
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderGrant: () => { if (timer.current) clearTimeout(timer.current); },
+    onPanResponderMove: (_, g) => drag.setValue(toastDragOffset(g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (shouldDismissToast(g.dy, g.vy)) {
+        gone.current = true;
+        Animated.parallel([
+          Animated.timing(drag, { toValue: -140, duration: 170, useNativeDriver: true }),
+          Animated.timing(progress, { toValue: 0, duration: 170, useNativeDriver: true }),
+        ]).start(() => onDismiss(toast.id));
+      } else {
+        Animated.spring(drag, { toValue: 0, tension: 140, friction: 12, useNativeDriver: true }).start();
+        armTimer();
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(drag, { toValue: 0, tension: 140, friction: 12, useNativeDriver: true }).start();
+      armTimer();
+    },
+  })).current;
 
   return (
     <Animated.View
+      {...pan.panHandlers}
       style={[styles.toast, {
         opacity: progress,
-        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
+        transform: [
+          { translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }), drag) },
+          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+        ],
       }]}
       accessibilityLiveRegion="polite"
+      accessibilityHint="Swipe up to dismiss"
     >
       <View style={[styles.iconWrap, { backgroundColor: `${meta.color}26` }]}>
         <Icon name={meta.icon} size={15} color={meta.color} />

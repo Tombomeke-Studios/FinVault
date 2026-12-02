@@ -101,7 +101,7 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | List row actions | `SwipeRow` (`Motion.tsx`): swipe a transaction left to reveal Details / Report; rubber-bands past the ends, ticks when it passes the open point, springs open or shut; one row open at a time, closes on scroll; same actions as accessibility actions (#127) | — |
 | Money moved | `SuccessOverlay`: ring bursts out, check springs in, amount counts up, details rise, then Done. After Send, a top-up and a transfer between own accounts (#127); opened ~320 ms after a sheet closes, because iOS drops a modal opened while another is dismissing | — |
 | Balance | `RollingNumber` (via `BalanceDisplay`): odometer digits, each a 0–9 column springing to its value right-to-left with a 28 ms stagger; separators and currency stay still (`lib/odometer.ts`) (#127) | — |
-| Feedback | `Toast.tsx` — slide-down, auto-dismiss 3.5s | `Toast` in `UI.tsx` |
+| Feedback | `Toast.tsx` — drops 24 px and grows from 0.96 on a soft spring, auto-dismiss 3.5 s. Swipe up to dismiss: follows the finger up, rubber-bands down, flies off past 28 px or on a quick flick (`lib/motion.ts` `shouldDismissToast`), otherwise springs back; the timer pauses while it is held | `Toast` in `UI.tsx` |
 | Reduced motion | `useReducedMotion()` (AccessibilityInfo) skips all of the above | `prefers-reduced-motion` kill-switch in `index.css` |
 
 Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;

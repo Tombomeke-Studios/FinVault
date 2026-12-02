@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entranceDelay, ENTRANCE_MAX_STAGGERED, ENTRANCE_STEP_MS, pressScaleFor } from './motion';
+import { entranceDelay, ENTRANCE_MAX_STAGGERED, ENTRANCE_STEP_MS, pressScaleFor, shouldDismissToast, toastDragOffset } from './motion';
 
 describe('pressScaleFor', () => {
   it('shrinks a full-width row by roughly 10 px, not by a fixed ratio', () => {
@@ -38,5 +38,28 @@ describe('entranceDelay', () => {
   it('skips rows that mount after the list opened (scrolling, filtering)', () => {
     expect(entranceDelay(0, 2000)).toBeNull();
     expect(entranceDelay(0, -1)).toBeNull();
+  });
+});
+
+describe('shouldDismissToast', () => {
+  it('dismisses a clear upward swipe', () => {
+    expect(shouldDismissToast(-40, 0)).toBe(true);
+  });
+
+  it('dismisses a short but fast flick up', () => {
+    expect(shouldDismissToast(-10, -0.8)).toBe(true);
+  });
+
+  it('springs back from a small or downward drag', () => {
+    expect(shouldDismissToast(-12, -0.1)).toBe(false);
+    expect(shouldDismissToast(30, 1)).toBe(false);
+    expect(shouldDismissToast(5, -0.9)).toBe(false);
+  });
+});
+
+describe('toastDragOffset', () => {
+  it('follows the finger upwards and resists downwards', () => {
+    expect(toastDragOffset(-50)).toBe(-50);
+    expect(toastDragOffset(50)).toBe(10);
   });
 });

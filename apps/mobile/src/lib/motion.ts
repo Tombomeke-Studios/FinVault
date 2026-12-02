@@ -36,3 +36,16 @@ export function entranceDelay(
   const slot = Math.min(Math.max(0, Math.floor(index)), maxStaggered);
   return Math.max(0, slot * step - sinceOpenMs);
 }
+
+/**
+ * Whether a toast let go after a vertical drag of `dy` px at `vy` px/ms should
+ * fly away (swiped up far or fast enough) or spring back into place.
+ */
+export function shouldDismissToast(dy: number, vy: number, distance = 28, velocity = 0.45): boolean {
+  return dy < -distance || (vy < -velocity && dy < 0);
+}
+
+/** Drag offset shown for a toast: free upwards, a stiff rubber band downwards. */
+export function toastDragOffset(dy: number): number {
+  return dy < 0 ? dy : dy * 0.2;
+}
