@@ -6,6 +6,7 @@ import { PrismaClient } from '../generated/prisma/index.js';
 import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET } from 'shared';
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
+import { goalRefundAmount } from './goals.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
 import { Expo, type ExpoPushMessage } from 'expo-server-sdk';
 
@@ -494,23 +495,9 @@ app.get('/wallets', requireAuth, async (req, res) => {
       });
     }
 
-    // Synchronize savings wallet balance to match total goals saved
-    const currentSavingsWallet = wallets.find(w => w.type === 'savings');
-    if (currentSavingsWallet) {
-      const goalsSum = await prisma.savingsGoal.aggregate({
-        where: { userId },
-        _sum: { saved: true }
-      });
-      const expectedBalance = goalsSum._sum.saved || 0.0;
-      if (currentSavingsWallet.balance !== expectedBalance) {
-        console.log(`[Wallet Service] Self-healing Savings Vault balance mismatch. Expected: ${expectedBalance}, Current: ${currentSavingsWallet.balance}`);
-        await prisma.wallet.update({
-          where: { id: currentSavingsWallet.id },
-          data: { balance: expectedBalance }
-        });
-        currentSavingsWallet.balance = expectedBalance;
-      }
-    }
+    // The savings balance is the ledger's truth: goal funding moves real money
+    // checking -> savings. It used to be overwritten with the goals' total here,
+    // which made transferred money vanish or appear (#137).
 
     // Heal cards linkage inside /wallets too
     const travelCard = await prisma.card.findFirst({
@@ -1947,30 +1934,8 @@ app.get('/goals', requireAuth, async (req, res) => {
       where: { userId }
     });
 
-    if (goals.length === 0) {
-      const defaultGoals = [
-        { name: 'Japan Trip',     target: 4000,  saved: 2680, hue: 12,  icon: 'plane',  due: 'Oct 2026' },
-        { name: 'Emergency Fund', target: 10000, saved: 8200, hue: 158, icon: 'shield', due: 'No date' },
-        { name: 'New MacBook',    target: 2500,  saved: 900,  hue: 265, icon: 'laptop', due: 'Mar 2026' },
-        { name: 'Car Deposit',    target: 6000,  saved: 1500, hue: 230, icon: 'car',    due: 'Jul 2027' }
-      ];
-
-      goals = await Promise.all(
-        defaultGoals.map(g =>
-          prisma.savingsGoal.create({
-            data: {
-              userId,
-              name: g.name,
-              target: g.target,
-              saved: g.saved,
-              hue: g.hue,
-              icon: g.icon,
-              due: g.due
-            }
-          })
-        )
-      );
-    }
+    // No demo goals: they were "saved" money nobody paid in, re-created after
+    // every delete (#137). A new user simply has no goals yet.
     res.status(200).json(goals);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve goals', message: error.message });
@@ -2172,8 +2137,11 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
       });
 
       if (checkingWallet && savingsWallet) {
-        const newCheckingBalance = parseFloat((checkingWallet.balance + savedAmount).toFixed(2));
-        const newSavingsBalance = Math.max(0, parseFloat((savingsWallet.balance - savedAmount).toFixed(2)));
+        // Never more than savings really holds: the old clamp at 0 credited
+        // checking with the difference, i.e. created money (#137).
+        const refund = goalRefundAmount(savedAmount, savingsWallet.balance);
+        const newCheckingBalance = parseFloat((checkingWallet.balance + refund).toFixed(2));
+        const newSavingsBalance = parseFloat((savingsWallet.balance - refund).toFixed(2));
 
         await prisma.$transaction([
           prisma.wallet.update({
@@ -2187,7 +2155,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
           prisma.balanceHistory.create({
             data: {
               walletId: checkingWallet.id,
-              amount: savedAmount,
+              amount: refund,
               balanceAfter: newCheckingBalance,
               reason: `Refund from deleted goal: ${existingGoal.name}`
             }
@@ -2195,7 +2163,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
           prisma.balanceHistory.create({
             data: {
               walletId: savingsWallet.id,
-              amount: -savedAmount,
+              amount: -refund,
               balanceAfter: newSavingsBalance,
               reason: `Goal deleted: ${existingGoal.name}`
             }
@@ -2205,7 +2173,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
               reference: `REFUND-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
               senderWalletId: savingsWallet.id,
               receiverWalletId: checkingWallet.id,
-              amount: savedAmount,
+              amount: refund,
               currency: 'EUR',
               status: 'confirmed',
               type: 'transfer',

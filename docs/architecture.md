@@ -254,7 +254,7 @@ erDiagram
 | `/cards` | GET/POST | Card management |
 | `/cards/:id/freeze` | PUT | Freeze/unfreeze |
 | `/cards/:id/controls` | PUT | Contactless/foreign/ATM toggles |
-| `/goals` | CRUD | Savings goals |
+| `/goals` | CRUD | Savings goals: earmarks inside the savings wallet. The savings balance is never recomputed from goal totals, no demo goals are seeded, and deleting a goal refunds at most what savings holds (`goals.ts`, #137) |
 | `/goals/:id/fund` | POST | Fund a goal |
 | `/goals/:id/round-up` | POST | Round-up savings |
 | `/scheduled-payments` | CRUD | Standing orders |

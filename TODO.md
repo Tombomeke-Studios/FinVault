@@ -48,6 +48,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
 - [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)
+- [x] Savings goals create money: balance sync, free demo goals, over-refund on delete (#137) 🐛
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
