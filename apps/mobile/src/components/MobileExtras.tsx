@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, KeyboardAvoidingView, Modal, PanResponder,
+  Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, PanResponder,
   Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
   View,
 } from 'react-native';
@@ -8,7 +8,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Icon } from './Icon';
 import { BankCard } from './BankCard';
 import { money } from './UI';
-import { useReducedMotion, Tappable } from './Motion';
+import { useReducedMotion, useSheetDepth, Tappable } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../haptics';
 import { THEME, themedSheet } from '../theme';
@@ -27,6 +27,7 @@ export function MobileSheet({ open, onClose, title, children }: {
   const dragY = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
+  useSheetDepth(open);
 
   useEffect(() => {
     if (open) {
@@ -34,10 +35,14 @@ export function MobileSheet({ open, onClose, title, children }: {
       dragY.setValue(0);
       if (reduced) { progress.setValue(1); return; }
       progress.setValue(0);
-      Animated.spring(progress, { toValue: 1, tension: 62, friction: 13, useNativeDriver: true }).start();
+      // Stiffer and nearly critically damped: it arrives quickly and settles
+      // without bouncing past its resting edge (which would flash the scrim
+      // underneath it).
+      Animated.spring(progress, { toValue: 1, tension: 100, friction: 19, useNativeDriver: true }).start();
     } else if (visible) {
       if (reduced) { progress.setValue(0); setVisible(false); return; }
-      Animated.timing(progress, { toValue: 0, duration: 180, useNativeDriver: true })
+      // Leaves accelerating, like it is falling away.
+      Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true })
         .start(({ finished }) => { if (finished) setVisible(false); });
     }
   }, [open]);

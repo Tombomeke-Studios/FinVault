@@ -184,6 +184,46 @@ export function FadeSlideIn({
   );
 }
 
+// ── Sheet depth — the screen recedes behind an open sheet ───────────
+// iOS-style: while any MobileSheet is open, the app content behind it (wrapped
+// in SheetDepthView once, in App.tsx) scales down a little, so the sheet reads
+// as a layer on top rather than a panel pasted over the screen. One shared
+// value for the whole app, counted so nested sheets don't fight. Reduced
+// motion keeps the content still.
+const sheetDepth = new Animated.Value(0);
+let openSheets = 0;
+
+function driveSheetDepth() {
+  Animated.spring(sheetDepth, { toValue: openSheets > 0 ? 1 : 0, tension: 90, friction: 17, useNativeDriver: true }).start();
+}
+
+/** Call from a sheet with its `open` state; the content behind recedes while it is true. */
+export function useSheetDepth(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    openSheets += 1;
+    driveSheetDepth();
+    return () => { openSheets = Math.max(0, openSheets - 1); driveSheetDepth(); };
+  }, [open]);
+}
+
+export function SheetDepthView({ children }: { children: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      style={{
+        flex: 1,
+        transform: reduced ? [] : [
+          { scale: sheetDepth.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
+          { translateY: sheetDepth.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 // ── StaggerIn + useListEntrance — quick list entrance ───────────────
 // A list's rows rise 10 px and fade in, 220 ms each, 35 ms apart, the first
 // time the list has content. `useListEntrance(ready)` starts the clock when
