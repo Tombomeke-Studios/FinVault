@@ -62,7 +62,12 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 88 }}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
+    >
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">

@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
+
+// iOS has no 'monospace' family; it would silently fall back to the proportional system font.
+const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 interface Session { id: string; expiresAt: string; }
 interface LinkedDevice { id: string; name: string; createdAt: string; lastUsedAt: string | null; }
@@ -238,8 +241,8 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
                 Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
               </Text>
               <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: THEME.radius.lg }}>
-                <Text style={{ fontSize: 11, color: '#000', textAlign: 'center', fontFamily: 'monospace' }}>[QR Code — scan in authenticator app]</Text>
-                <Text selectable style={{ fontSize: 12, color: '#333', textAlign: 'center', marginTop: 8, fontFamily: 'monospace', letterSpacing: 1 }}>{twoFASetup.secret}</Text>
+                <Text style={{ fontSize: 11, color: '#000', textAlign: 'center', fontFamily: MONO }}>[QR Code — scan in authenticator app]</Text>
+                <Text selectable style={{ fontSize: 12, color: '#333', textAlign: 'center', marginTop: 8, fontFamily: MONO, letterSpacing: 1 }}>{twoFASetup.secret}</Text>
               </View>
               <Text style={{ color: THEME.colors.text3, fontSize: 12, textAlign: 'center' }}>
                 Or enter this key manually: <Text style={{ fontWeight: '700', color: THEME.colors.text }}>{twoFASetup.secret}</Text>

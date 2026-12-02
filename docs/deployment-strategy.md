@@ -15,6 +15,8 @@
 6. [Overview of all possible approaches](#6-overview-of-all-possible-approaches)
 7. [Recommended approach (step by step)](#7-recommended-approach-step-by-step)
 8. [Pitfalls & points of attention](#8-pitfalls--points-of-attention)
+9. [EAS GitHub integration & environment variables](#9-eas-github-integration--environment-variables)
+10. [iOS (iPhone)](#10-ios-iphone)
 
 ---
 
@@ -428,7 +430,7 @@ Hetzner VPS → Docker → Nginx → Public IP → api.finvault.com
 - `EXPO_PUBLIC_API_URL` **must be HTTPS** — Play Store apps may not use plain HTTP
 - The WebSocket connection must also go over **WSS** (WebSocket Secure)
 - Release builds have **no** demo fallback: an unreachable backend shows an error (demo mode is dev-only, see docs/security.md → Demo Mode)
-- Android release builds block plain HTTP by default; `apps/mobile/app.config.js` enables cleartext only when the bundled `EXPO_PUBLIC_API_URL` is `http://`
+- Android and iOS release builds block plain HTTP by default; `apps/mobile/app.config.js` enables Android cleartext and an iOS App Transport Security exception for the API host only when the bundled `EXPO_PUBLIC_API_URL` is `http://` (section 10)
 
 ### Database
 - SQLite is fine for a demo, but **not** for multiple concurrent users
@@ -502,7 +504,7 @@ The mobile app reads its config in `apps/mobile/src/config.ts`:
 `eas.json` `env` values are baked in at build time; an EAS environment variable with the
 same name overrides them. **Changing the URL needs a new build** (or an EAS Update), and
 switching between `http://` and `https://` needs a new *native* build because it flips
-Android's cleartext setting (`app.config.js`).
+Android's cleartext setting and the iOS ATS exception (`app.config.js`).
 
 > **LAN only:** `192.168.0.117` is a private address. The app reaches it only while the
 > phone is on the same Wi-Fi. Using it over mobile data or anywhere else needs a public HTTPS
@@ -527,3 +529,65 @@ Android's cleartext setting (`app.config.js`).
 | `development` | `http://192.168.x.x:8000` (LAN) | Local testing with the dev client |
 | `preview` | `http://192.168.x.x:8000` or tunneled URL | Internal APK testing |
 | `production` | `https://api.yourdomain.com` | Play Store release |
+
+---
+
+## 10. iOS (iPhone)
+
+Only Android has been built and installed so far. The iOS basics are in place, so an
+**iOS Simulator build works without an Apple account**; a build for a real iPhone does not yet.
+
+### 10.1 What exists now
+
+| Where | iOS setting |
+|---|---|
+| `app.json` → `ios` | `bundleIdentifier` `com.tombomekestudio.finvault` (same as the Android package), `buildNumber` `"1"`, `supportsTablet: false` (portrait phone layout only), `icon` `./assets/ios-icon.png` (opaque 1024 px; iOS fills the transparent corners of `icon.png` with white), dark launch screen (`#16161c`), `infoPlist.ITSAppUsesNonExemptEncryption: false` |
+| `app.json` → plugins | Usage strings: camera (`expo-camera`, scan-to-pay), microphone (`expo-camera` adds the key; FinVault never records audio), Face ID (`expo-local-authentication` + `expo-secure-store`). Notifications need no usage string; `expo-notifications` adds the `aps-environment` push entitlement |
+| `app.config.js` | When the bundled `EXPO_PUBLIC_API_URL` is `http://`: `NSAppTransportSecurity` with an `NSExceptionDomains` entry for exactly that host (iOS 17+ accepts IP addresses there) and `NSAllowsLocalNetworking`; `NSAllowsArbitraryLoads` stays `false`. With `https://` nothing is added and the SDK 54 template defaults apply |
+| `eas.json` | `preview` → `ios.simulator: true` (a `.app` for the iOS Simulator). `development` → internal ad-hoc device build. `production` → App Store build. Android settings are unchanged |
+| Code | `Platform.OS` branches already handle iOS for biometrics/SecureStore (`src/accounts.ts`) and keyboards in sheets (`MobileSheet`, Auth). Monospaced text uses Menlo on iOS; screen-level inputs keep above the keyboard via `automaticallyAdjustKeyboardInsets`. `BackHandler` is Android-only and harmless on iOS |
+
+`userInterfaceStyle` stays `"dark"`: the app picks its own theme and defaults to dark, so
+system UI (alerts, keyboards) is dark too instead of following the phone's setting.
+
+Check the resolved config without building:
+
+```bash
+cd apps/mobile
+npx expo config --type public                                   # ios block, incl. the ATS exception
+EXPO_PUBLIC_API_URL=https://api.example.com npx expo config --type public   # no ATS exception
+```
+
+(`--type introspect` shows a stale base ATS dict with arbitrary loads on; the real SDK 54
+template has `NSAllowsArbitraryLoads: false` + `NSAllowsLocalNetworking: true`.)
+
+### 10.2 Simulator build (no Apple account needed)
+
+```bash
+cd apps/mobile
+npx eas-cli build --platform ios --profile preview
+```
+
+Needs only the `tombomekestudios` Expo login. EAS builds on its macOS workers and returns a
+`.tar.gz` with `FinVault.app`. On a Mac with Xcode: unpack it and drag the `.app` onto a
+running Simulator, or let `npx eas-cli build:run -p ios --latest` install and start it.
+The Simulator shares the Mac's network, so the LAN backend `http://192.168.0.117:8000` works
+when the Mac is on the home Wi-Fi. Simulator builds cannot be installed on an iPhone.
+The `Build Mobile (EAS)` GitHub workflow builds Android only.
+
+### 10.3 Still needed for a real iPhone / TestFlight
+
+1. **Apple Developer Program** membership (USD 99/year) for the account that will own the app.
+2. **Credentials:** run `npx eas-cli credentials -p ios` (or let the first device build do it).
+   EAS creates the distribution certificate, provisioning profile and the push key (APNs)
+   for the `aps-environment` entitlement; the bundle ID gets registered on first use.
+3. **Ad-hoc install on your own phone:** register it with `npx eas-cli device:create`, then
+   `npx eas-cli build -p ios --profile development` and install from the link/QR code.
+   iOS 16+ also needs *Developer Mode* switched on in Settings → Privacy & Security.
+4. **TestFlight / App Store:** create the app in App Store Connect, then
+   `npx eas-cli build -p ios --profile production` and `npx eas-cli submit -p ios`
+   (add a `submit.production.ios` block with `ascAppId` to `eas.json` then). Bump
+   `ios.buildNumber` in `app.json` for every upload; App Store Connect rejects duplicates.
+5. **Backend over HTTPS** for anything beyond the home LAN (#105): App Review expects ATS
+   without plain-HTTP exceptions, and an `https://` URL drops the exception automatically.
+6. Store listing basics: privacy policy URL, App Privacy answers, screenshots.

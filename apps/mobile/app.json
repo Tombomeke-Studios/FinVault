@@ -8,7 +8,16 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.tombomekestudio.finvault",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "icon": "./assets/ios-icon.png",
+      "splash": {
+        "backgroundColor": "#16161c"
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.tombomekestudio.finvault",
@@ -39,7 +48,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "FinVault uses the camera to scan SEPA payment QR codes."
+          "cameraPermission": "FinVault uses the camera to scan SEPA payment QR codes.",
+          "microphonePermission": "FinVault does not record audio. The camera is only used to scan SEPA payment QR codes."
         }
       ],
       "expo-font",

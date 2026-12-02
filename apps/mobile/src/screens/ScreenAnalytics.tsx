@@ -6,6 +6,9 @@ import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
 
+// iOS has no 'monospace' family; it would silently fall back to the proportional system font.
+const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
+
 interface AnalyticsProps {
   data: AppData;
 }
@@ -73,7 +76,13 @@ export function ScreenAnalytics({ data }: AnalyticsProps) {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
+    >
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Insights</Text>
@@ -205,7 +214,7 @@ const styles = themedSheet(() => StyleSheet.create({
   statCard: { flex: 1, flexBasis: '47%', padding: 16 },
   statHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   statLabel: { fontSize: 11, fontWeight: 'bold', color: THEME.colors.text3, textTransform: 'uppercase', letterSpacing: 0.8 },
-  statValue: { fontSize: 20, fontWeight: 'bold', color: THEME.colors.text, marginTop: 8, fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }) },
+  statValue: { fontSize: 20, fontWeight: 'bold', color: THEME.colors.text, marginTop: 8, fontFamily: MONO },
   statSub: { fontSize: 11, color: THEME.colors.text3 },
   section: { padding: 16 },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: THEME.colors.text, marginBottom: 14, letterSpacing: -0.2 },
@@ -216,14 +225,14 @@ const styles = themedSheet(() => StyleSheet.create({
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   legendLabel: { flex: 1, fontSize: 13, color: THEME.colors.text2, fontWeight: '600' },
-  legendAmt: { fontSize: 12, color: THEME.colors.text3, fontFamily: 'monospace' },
+  legendAmt: { fontSize: 12, color: THEME.colors.text3, fontFamily: MONO },
   cashFlowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   cashFlowLegend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cashFlowLegendText: { fontSize: 11, color: THEME.colors.text3 },
   legendDot: { width: 8, height: 8, borderRadius: 3 },
   budgetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   budgetDisplay: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  budgetText: { fontSize: 13, color: THEME.colors.text2, fontFamily: 'monospace' },
+  budgetText: { fontSize: 13, color: THEME.colors.text2, fontFamily: MONO },
   budgetEditRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   budgetInput: { borderWidth: 1, borderColor: THEME.colors.accentLine, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, color: THEME.colors.text, fontSize: 13, width: 100, backgroundColor: THEME.colors.surface2 },
   budgetSave: { color: THEME.colors.accent, fontWeight: 'bold', fontSize: 13 },
@@ -232,5 +241,5 @@ const styles = themedSheet(() => StyleSheet.create({
   budgetNote: { marginTop: 10, fontSize: 13, color: THEME.colors.text2 },
   merchantRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: THEME.colors.line },
   merchantName: { flex: 1, fontSize: 14, fontWeight: '600', color: THEME.colors.text },
-  merchantAmt: { fontSize: 14, fontWeight: 'bold', color: THEME.colors.text, fontFamily: 'monospace' },
+  merchantAmt: { fontSize: 14, fontWeight: 'bold', color: THEME.colors.text, fontFamily: MONO },
 }));

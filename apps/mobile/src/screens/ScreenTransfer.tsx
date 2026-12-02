@@ -145,7 +145,13 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
+    >
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Money</Text>

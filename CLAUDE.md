@@ -209,11 +209,11 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 |---|---|
 | `App.tsx` | All app state: auth/token, wallets/transactions/cards/goals, route string (`'overview'`, `'account:<walletId>'`, …), all API handlers (`handleLogin/Transfer/Deposit/OwnTransfer/UpgradePlan`), mock-data builder, deposit + plan-upgrade sheets, Android BackHandler, session restore + splash, the live WebSocket connection to the gateway hub (#107). `ErrorBoundary` class wraps the root to catch render-time crashes in production builds |
 | `index.ts` | Entry point: `registerRootComponent` + global `ErrorUtils` handler for async crashes in standalone builds |
-| `app.json` | Expo config: `android.package` (`com.tombomekestudio.finvault`), `versionCode`, `owner` (tombomekestudios), EAS `projectId`, plugins (`expo-local-authentication` + `expo-secure-store` + `expo-camera`) — all three plugins are required; missing one = instant crash |
+| `app.json` | Expo config: `android.package` / `ios.bundleIdentifier` (both `com.tombomekestudio.finvault`), `versionCode` / `ios.buildNumber`, `owner` (tombomekestudios), EAS `projectId`, plugins (`expo-local-authentication` + `expo-secure-store` + `expo-camera` + `expo-notifications`) — the plugins are required; missing one = instant crash. iOS: phone-only (`supportsTablet: false`), opaque `assets/ios-icon.png` (iOS fills `icon.png`'s transparent corners with white), dark launch screen, `ITSAppUsesNonExemptEncryption: false`; permission strings come from the plugin options (camera, microphone, Face ID) |
 | `babel.config.js` | **Required for standalone builds** — `babel-preset-expo`; Expo Go provides this implicitly but EAS-built APKs crash without it |
-| `eas.json` | EAS Build profiles: `development` (dev-client APK), `preview` (sideloadable APK), `production` (signed AAB for Play Store); all profiles set `EXPO_USE_METRO_WORKSPACE_ROOT=1` for monorepo support |
+| `eas.json` | EAS Build profiles: `development` (internal APK / ad-hoc iPhone build), `preview` (sideloadable APK / **iOS Simulator** build — no Apple account needed), `production` (signed AAB for Play Store / App Store build); all profiles set `EXPO_USE_METRO_WORKSPACE_ROOT=1` for monorepo support. iOS device builds need the Apple Developer Program (docs/deployment-strategy.md → iOS) |
 | `metro.config.js` | **Critical for monorepo** — sets `watchFolders` to monorepo root and `nodeModulesPaths` to both workspace + root `node_modules`; without this, hoisted native packages are not compiled in and the standalone APK crashes instantly |
-| `app.config.js` | Dynamic layer over `app.json`: adds `expo-build-properties` with Android `usesCleartextTraffic` = true only when the bundled `EXPO_PUBLIC_API_URL` is `http://` |
+| `app.config.js` | Dynamic layer over `app.json`: only when the bundled `EXPO_PUBLIC_API_URL` is `http://`, adds `expo-build-properties` with Android `usesCleartextTraffic` = true and an iOS App Transport Security exception for that one host (`NSExceptionDomains` + `NSAllowsLocalNetworking`, arbitrary loads stay off). Check with `EXPO_PUBLIC_API_URL=… npx expo config --type public` |
 | `src/config.ts` | `API_URL` (`EXPO_PUBLIC_API_URL`, default = home server `http://192.168.0.117:8000`), `DEMO_MODE_ENABLED` (dev bundles only unless `EXPO_PUBLIC_DEMO_MODE`), `UNREACHABLE_MESSAGE`. Tests: `config.test.ts` |
 | `src/session.ts` | SecureStore token persistence: `saveSession/loadSession/clearSession/tryRefreshSession/revokeSession` |
 | `src/biometrics.ts` | OS biometric prompt (expo-local-authentication): `isBiometricAvailable/authenticateBiometric` (device PIN not accepted), `biometricLabel()` ("Fingerprint"/"Face ID"/…) |
@@ -285,6 +285,10 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 - **Mobile amount inputs go through `sanitizeAmountInput()`** (`src/lib/validate.ts`): Belgian/Dutch
   keypads type a decimal *comma*. A filter like `replace(/[^0-9.]/g, '')` turns "12,50" into 1250 and
   `parseFloat("12,50")` gives 12 (#130).
+- **Keyboard on iOS:** iOS does not resize the window for the keyboard, and `decimal-pad` has no
+  return key. A screen-level `ScrollView` holding a `TextInput` sets `automaticallyAdjustKeyboardInsets`
+  and `keyboardDismissMode="on-drag"` (Transfer, FX, Analytics); inputs in `MobileSheet` are covered
+  by its `KeyboardAvoidingView`.
 - **Sign-ins go through `completeSignIn()` in App.tsx** (password, 2FA, biometric): it saves the
   session, records the account in the saved-accounts list and offers to link biometrics.
   One session is active at a time; switching accounts signs out first.
@@ -302,9 +306,11 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 - **Mobile demo fallback is dev-only:** every network `catch` in `App.tsx` must check
   `DEMO_MODE_ENABLED` before simulating anything; release builds show `UNREACHABLE_MESSAGE`.
   Never fake a balance change on a failed request.
-- **Plain-HTTP backend:** Android release builds block cleartext unless `app.config.js` turns
-  it on (it does when the API URL is `http://`). Expo Go allows HTTP, so "works in Expo Go,
-  fails in the APK" means cleartext or a wrong `EXPO_PUBLIC_API_URL`. Keep `DEFAULT_API_URL`
+- **Plain-HTTP backend:** Android and iOS release builds block cleartext unless `app.config.js` turns
+  it on (it does when the API URL is `http://`: Android cleartext, an iOS ATS exception for that host).
+  Expo Go allows HTTP, so "works in Expo Go, fails in the APK/IPA" means cleartext/ATS or a wrong
+  `EXPO_PUBLIC_API_URL`. (`expo config --type introspect` shows a stale base ATS dict; the real SDK 54
+  template has arbitrary loads off.) Keep `DEFAULT_API_URL`
   in `app.config.js` and `src/config.ts` in sync.
 - **Android launcher icon ≠ `icon.png`:** Android uses `android.adaptiveIcon`
   (foreground/monochrome PNGs + `backgroundColor`), which takes precedence over
