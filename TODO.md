@@ -22,10 +22,9 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] Run `eas submit --platform android` for the first Play Store upload (internal track)
 
 **Known bugs (next session)**
-- [ ] QR scan-to-pay shows "That QR is not a SEPA payment code" — #112 made `parseEpcQr()` tolerate a byte-order mark,
-  CR line ends and padded header lines; recheck on a device before closing. — the EPC069-12 parser
-  likely rejects the QR format or encoding; debug `parseEpcQr()` in `src/lib/epc.ts`
-  and the camera output in `QrScanSheet.tsx`
+- [x] QR scan-to-pay shows "That QR is not a SEPA payment code" — the parser was right: every
+  wallet was issued a 22-character IBAN, which is not a Belgian one (#98). Scanning with a
+  camera has not been re-tested on a device; the payload now parses (see `epc.test.ts`)
 - [ ] Face ID / fingerprint not working in Expo Go — check `isBiometricAvailable()`
   return value, verify `expo-local-authentication` plugin in `app.json`, test with
   `authenticateBiometric()` debug logging; may need a dev build (Expo Go has limited
@@ -39,14 +38,36 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] TOTP 2FA — real working implementation: setup with QR/secret, verify, enable/disable, 2FA gate on login
 - [x] Push notifications — expo-notifications + expo-server-sdk: token registration, server-side sending on transfers
 - [ ] Scheduled payment executor — cron job that actually runs due payments
+- [ ] App Store submission (the iOS build itself is in the Final Work MVP below)
 - [ ] iOS build profile + App Store submission
-- [ ] Haptic feedback on mobile (expo-haptics) for transfers, button presses
 - [ ] Parallax scroll effect on Overview hero card
-- [ ] Swipe-to-delete on transaction list items (swipeable row)
-- [ ] Skeleton loading screens (shimmer placeholders during data fetch)
 - [ ] Search functionality in web top bar (currently non-functional input)
 
-## Active — `fix/receipt-pdf`
+## Active — `fix/fresh-clone-startup` (PR #103)
+
+- [x] A fresh clone cannot start the backend: every service needs a .env and pushed tables (#101) 🐛
+- [x] The mobile app only reaches the backend on one home network (#102) 🐛 — resolved by `src/config.ts`
+  (#106): `EXPO_PUBLIC_API_URL` wins, the default is the home server; a local backend is one line in
+  `apps/mobile/.env`. This branch's `apiUrl.ts` (dev-server host) was dropped in the merge with `dev`
+
+## Active — `fix/valid-ibans`
+
+- [x] Every generated IBAN is 22 characters, so QR payments and IBAN transfers to FinVault accounts always fail (#98) 🐛
+
+## Active — `claude/keen-gates-q6ydh0` (motion round 2)
+
+- [x] Card flip, swipeable transaction rows, rolling balance, success moments for every money movement (#127)
+
+## Done — `claude/keen-gates-q6ydh0` (merged into `dev` via PR #123, issues #119–#122/#124/#125 auto-closed, 2026-11-27)
+
+- [x] Bottom nav and sheet buttons sit under the Android navigation bar; a11y labels on icon-only controls (#122) 🐛
+- [x] Charge for subscription plans: first month on upgrade, monthly renewal (#119)
+- [x] Bind biometric sign-in to an account with a server-registered device credential (#120)
+- [x] Mobile: per-account biometric enrollment and an account switcher (#121)
+- [x] Security Center: list and revoke biometric-linked devices (#124)
+- [x] Revolut-style motion and haptics: haptics, route transitions, tab pill, send success screen, skeletons (#125)
+
+## Done — `fix/receipt-pdf` (merged into `dev` via PR #97, issue #95 auto-closed, 2026-10-14)
 
 - [x] No receipt PDF can be downloaded: the gateway parses every response as JSON (#95) 🐛
 

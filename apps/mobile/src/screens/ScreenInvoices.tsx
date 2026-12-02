@@ -90,7 +90,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
           </TouchableOpacity>
           <Text style={styles.title}>Invoices & Receipts</Text>
@@ -145,7 +145,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
                 <View style={styles.requestRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardTitle}>{r.description}</Text>
-                    <Text style={styles.cardSub}>{r.direction === 'outgoing' ? `To: ${r.recipientEmail}` : `From: ${r.creatorEmail}`}</Text>
+                    <Text style={styles.cardSub}>{r.direction === 'outgoing' ? (r.recipientEmail ? `To: ${r.recipientEmail}` : 'To: whoever scans its QR code') : `From: ${r.creatorEmail}`}</Text>
                     <Text style={[styles.cardStatus, { color: statusColor(r.status) }]}>{r.status.toUpperCase()}</Text>
                   </View>
                   <Text style={styles.cardAmount}>{money(r.amount, r.currency)}</Text>
