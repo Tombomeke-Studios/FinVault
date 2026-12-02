@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Share, FlatList } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Share, SectionList, RefreshControl } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
 import { SwipeRow } from '../components/Motion';
+import { groupByDay } from '../lib/dayGroups';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
 
@@ -11,9 +12,16 @@ interface TransactionsProps {
   data: AppData;
   onExport: () => void;
   navigate?: (route: string) => void;
+  onRefresh?: () => Promise<void>;
 }
 
-export function ScreenTransactions({ data, onExport, navigate }: TransactionsProps) {
+export function ScreenTransactions({ data, onExport, navigate, onRefresh }: TransactionsProps) {
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try { await onRefresh(); } finally { setRefreshing(false); }
+  }, [onRefresh]);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [filterWalletId, setFilterWalletId] = useState<string | null>(null);
@@ -36,6 +44,12 @@ export function ScreenTransactions({ data, onExport, navigate }: TransactionsPro
       return matchesCat && matchesSearch && matchesWallet;
     });
   }, [q, cat, filterWalletId, data.transactions]);
+
+  // Activity grouped by day with each day's net total (#129).
+  const sections = useMemo(
+    () => groupByDay(filtered, t => t.createdAt, t => getDisplayAmt(t)),
+    [filtered, data.wallets],
+  );
 
   const monthIn = useMemo(() => filtered.filter(t => getDisplayAmt(t) > 0).reduce((s, t) => s + getDisplayAmt(t), 0), [filtered]);
   const monthOut = useMemo(() => filtered.filter(t => getDisplayAmt(t) < 0).reduce((s, t) => s + getDisplayAmt(t), 0), [filtered]);
@@ -195,14 +209,33 @@ export function ScreenTransactions({ data, onExport, navigate }: TransactionsPro
   ), [q, cat, filterWalletId, monthIn, monthOut, filtered.length, data.wallets]);
 
   return (
-    <FlatList
+    <SectionList
       style={styles.container}
       contentContainerStyle={styles.outerContent}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      data={filtered}
+      sections={sections}
       keyExtractor={t => t.id}
       renderItem={renderTx}
+      stickySectionHeadersEnabled
+      renderSectionHeader={({ section }) => {
+        // A day total only makes sense in one currency (the travel wallet mixes them).
+        const cur = section.data[0]?.currency || 'EUR';
+        const oneCurrency = section.data.every((t: any) => (t.currency || 'EUR') === cur);
+        return (
+          <View style={styles.dayHeader} accessibilityRole="header">
+            <Text style={styles.dayTitle}>{section.title}</Text>
+            {oneCurrency && (
+              <Text style={[styles.dayTotal, section.total > 0 && { color: THEME.colors.pos }]}>
+                {money(section.total, cur, { signed: true })}
+              </Text>
+            )}
+          </View>
+        );
+      }}
+      refreshControl={onRefresh
+        ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={THEME.colors.accent} colors={[THEME.colors.accent]} />
+        : undefined}
       extraData={openId}
       onScrollBeginDrag={() => openId && setOpenId(null)}
       ListHeaderComponent={listHeader}
@@ -338,11 +371,20 @@ const styles = themedSheet(() => StyleSheet.create({
     color: THEME.colors.accent,
     fontWeight: '700',
   },
-  list: {
-    paddingHorizontal: 16,
-    gap: 8,
+  // Rows used to run edge to edge with no gap: the old `list` padding was lost
+  // when the list became virtualised.
+  swipeRow: { borderRadius: THEME.radius.regular, marginHorizontal: 16, marginBottom: 8 },
+  dayHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: THEME.colors.bg,
   },
-  swipeRow: { borderRadius: THEME.radius.regular },
+  dayTitle: { fontSize: 13, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.2 },
+  dayTotal: { fontSize: 13, fontWeight: '600', color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
   txCard: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1235,7 +1235,7 @@ function AppContent() {
       case 'overview':
         return <ScreenOverview loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
       case 'transactions':
-        return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} />;
+        return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'transfer':
         return <ScreenTransfer data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} />;
       case 'cards':
