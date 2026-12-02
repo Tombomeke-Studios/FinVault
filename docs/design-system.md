@@ -96,6 +96,17 @@ freezes the dark palette (the toast icons did this until it was fixed).
   **Hanken Grotesque** (body). Alternate presets: Bricolage Grotesque, Instrument
   Serif, JetBrains Mono.
 - Mobile: system font; monospace (`Menlo`/`monospace`) for stat numerals.
+- Mobile type scale `THEME.type` — spread it and add a colour
+  (`{ ...THEME.type.title, color: THEME.colors.text }`):
+
+  | Token | Size / weight | Use |
+  |---|---|---|
+  | `title` | 24 / 700, −0.5 tracking | Screen titles (all screens, via `ScreenHeader` on sub-screens) |
+  | `section` | 18 / 700 | Section headings inside a screen |
+  | `cardTitle` | 15 / 700 | Card and row titles |
+  | `body` | 14 / 400 | Body copy |
+  | `caption` | 13 / 400 | Screen subtitles, secondary lines |
+  | `overline` | 12 / 700, uppercase, 1 tracking | Group labels |
 - Numbers in data contexts always use tabular figures to avoid layout shift.
 
 ### Radius & spacing
@@ -171,6 +182,12 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   close), limits, plan upgrade, top-up, goal sheets.
 - **BankCard** — scheme map (`metal/cyan/violet/gold/accent`); exported as
   `CARD_SCHEMES` for pickers.
+- **ScreenHeader** (`UI.tsx`) — the header of every pushed screen: round 40 dp back
+  button (surface + hairline, `hitSlop` 4 → 48 dp target, "Go back"), one-line title
+  (`THEME.type.title`, `header` role), optional subtitle and a `right` slot. Use
+  **HeaderAction** (round accent button with icon + label) for the primary action.
+  Every screen that is not a tab must pass `onBack` — Budgets and Scheduled Payments
+  had none, so on iOS the only way out was the tab bar.
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
   `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
 
@@ -190,8 +207,8 @@ The EPC builder and parser are unit-tested on both apps (7 tests each).
 
 ## Accessibility checklist
 
-- Touch targets ≥48 dp (hitSlop where the visual is smaller; back arrows use 13, small
-  trash/clear icons 14).
+- Touch targets ≥48 dp (hitSlop where the visual is smaller; the 40 dp `ScreenHeader` back
+  button uses 4, small trash/clear icons 14).
 - Every icon-only control has `accessibilityLabel`; selectable items expose
   `accessibilityState`; filters/tabs use the `tab` role.
 - Disabled states: 0.5 opacity + `accessibilityState.disabled`.

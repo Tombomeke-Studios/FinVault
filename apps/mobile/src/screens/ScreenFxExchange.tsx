@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
+import { money, ScreenHeader } from '../components/UI';
 import { FadeSlideIn } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
@@ -64,12 +64,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Currency Exchange</Text>
-        </View>
+        <ScreenHeader title="Currency Exchange" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
@@ -129,8 +124,6 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   card: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line, padding: 24, marginHorizontal: 16, elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.14, shadowRadius: 8 },
   label: { color: THEME.colors.text3, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 10 },
   balance: { color: THEME.colors.text3, fontSize: 12, marginBottom: 12 },

@@ -50,8 +50,10 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   if (!wallet) {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow}>
-          <Icon name="arrowLeft" size={18} color={THEME.colors.text} />
+        <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
+          <View style={styles.backIcon}>
+            <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
+          </View>
           <Text style={styles.backLabel}>Accounts</Text>
         </TouchableOpacity>
         <Text style={styles.emptyText}>Account not found.</Text>
@@ -92,9 +94,9 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     <View style={styles.container}>
 
       {/* ── Back nav ── */}
-      <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7}>
+      <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
         <View style={styles.backIcon}>
-          <Icon name="arrowLeft" size={16} color={THEME.colors.text2} />
+          <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
         </View>
         <Text style={styles.backLabel}>Accounts</Text>
       </TouchableOpacity>
@@ -381,8 +383,8 @@ const styles = themedSheet(() => StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100, gap: 14 },
 
   /* back nav */
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  backIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, alignSelf: 'flex-start' },
+  backIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
   backLabel: { fontSize: 14, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.1 },
 
   /* ── hero card ── */

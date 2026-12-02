@@ -501,12 +501,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },

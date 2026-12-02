@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
+import { ScreenHeader } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
@@ -130,12 +131,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Security Center</Text>
-        </View>
+        <ScreenHeader title="Security Center" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
@@ -297,8 +293,6 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   sectionTitle: { fontSize: 12, fontWeight: '700', color: THEME.colors.text3, marginTop: 24, marginBottom: 12, paddingHorizontal: 16, letterSpacing: 1, textTransform: 'uppercase' as const },
   actionCard: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, alignItems: 'center', gap: 14, marginBottom: 10, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   actionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: THEME.colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

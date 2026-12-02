@@ -160,6 +160,16 @@ export const THEME = {
     cardLg: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.18, shadowRadius: 16, elevation: 6 },
     glow: (color: string) => ({ shadowColor: color, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 8 }),
   },
+  // Type scale — spread into a style and add the colour:
+  // `title: { ...THEME.type.title, color: THEME.colors.text }`.
+  type: {
+    title:    { fontSize: 24, fontWeight: '700' as const, letterSpacing: -0.5 },
+    section:  { fontSize: 18, fontWeight: '700' as const, letterSpacing: -0.3 },
+    cardTitle:{ fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.2 },
+    body:     { fontSize: 14, fontWeight: '400' as const },
+    caption:  { fontSize: 13, fontWeight: '400' as const },
+    overline: { fontSize: 12, fontWeight: '700' as const, letterSpacing: 1, textTransform: 'uppercase' as const },
+  },
   fonts: {
     display: 'System',
     body: 'System',

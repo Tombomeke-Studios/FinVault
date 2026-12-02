@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 import { THEME, themedSheet, tint, hueColor } from '../theme';
@@ -217,6 +217,41 @@ export function Bars({ data, h = 140 }: { data: { m: string; in: number; out: nu
   );
 }
 
+// ---- Screen header ----
+// One header for every screen: optional round back button (40 dp, 48 dp
+// touch target), title from the type scale, optional subtitle and a slot
+// on the right for a HeaderAction or text button.
+export function ScreenHeader({ title, subtitle, onBack, right }: {
+  title: string;
+  subtitle?: string;
+  onBack?: () => void;
+  right?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.screenHeader}>
+      {onBack && (
+        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={4} accessibilityRole="button" accessibilityLabel="Go back">
+          <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
+        </TouchableOpacity>
+      )}
+      <View style={styles.screenHeaderText}>
+        <Text style={styles.screenTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
+        {subtitle ? <Text style={styles.screenSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+/** Round accent button for a header's primary action (add, new, …). */
+export function HeaderAction({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.headerAction} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={label}>
+      <Icon name={icon} size={18} color={THEME.colors.onAccent} />
+    </TouchableOpacity>
+  );
+}
+
 // ---- Avatar ----
 export function Avatar({ initials, size = 38 }: { initials: string; size?: number }) {
   return (
@@ -228,6 +263,35 @@ export function Avatar({ initials, size = 38 }: { initials: string; size?: numbe
 
 // ---- Styles ----
 const styles = themedSheet(() => StyleSheet.create({
+  screenHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: THEME.spacing.gap,
+    paddingTop: THEME.spacing.md,
+    marginBottom: THEME.spacing.gap,
+  },
+  screenHeaderText: { flex: 1, minWidth: 0 },
+  screenTitle: { ...THEME.type.title, color: THEME.colors.text },
+  screenSubtitle: { ...THEME.type.caption, color: THEME.colors.text3, marginTop: 2 },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 1,
+    borderColor: THEME.colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerAction: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   catCircle: {
     justifyContent: 'center',
     alignItems: 'center',

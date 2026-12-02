@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
+import { money, ScreenHeader, HeaderAction } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
@@ -26,9 +26,10 @@ interface Props {
   apiUrl: string;
   wallets: { id: string; type: string; iban: string }[];
   fire: (t: string, b: string, type?: string) => void;
+  onBack: () => void;
 }
 
-export function ScreenScheduledPayments({ token, apiUrl, wallets, fire }: Props) {
+export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }: Props) {
   const [payments, setPayments] = useState<ScheduledPayment[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [target, setTarget] = useState('');
@@ -97,12 +98,11 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire }: Props)
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Scheduled Payments</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setCreateOpen(true)} accessibilityRole="button" accessibilityLabel="Schedule a payment">
-            <Icon name="plus" size={18} color={THEME.colors.onAccent} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title="Scheduled Payments"
+          onBack={onBack}
+          right={<HeaderAction icon="plus" label="Schedule a payment" onPress={() => setCreateOpen(true)} />}
+        />
       </FadeSlideIn>
 
       {payments.length === 0 ? (
@@ -163,9 +163,6 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire }: Props)
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, marginBottom: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.5 },
-  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.accent, alignItems: 'center', justifyContent: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
   emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   emptyText: { color: THEME.colors.text3, fontSize: 14, letterSpacing: 0.1 },
   ctaBtn: { backgroundColor: THEME.colors.accent, paddingVertical: 14, paddingHorizontal: 24, borderRadius: THEME.radius.regular, alignItems: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },

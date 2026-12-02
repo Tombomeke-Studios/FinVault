@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, CategoryIcon, relTime } from '../components/UI';
+import { money, CategoryIcon, relTime, ScreenHeader } from '../components/UI';
 import { FadeSlideIn, ScaleIn, CountUp } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
 
@@ -33,13 +33,7 @@ export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, o
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Transaction</Text>
-          <View style={{ width: 22 }} />
-        </View>
+        <ScreenHeader title="Transaction" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={40}>
@@ -94,8 +88,6 @@ function DetailRow({ label, value, last }: { label: string; value: string; last?
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, marginBottom: 8 },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.3 },
   heroCard: { backgroundColor: THEME.colors.glassBg, borderRadius: THEME.radius['2xl'], borderWidth: 1, borderColor: THEME.colors.line2, marginHorizontal: 16, padding: 32, alignItems: 'center', gap: 16, overflow: 'hidden', ...THEME.shadow.cardLg },
   heroIconWrap: { marginBottom: 8 },
   heroAmount: { fontSize: 44, fontWeight: '800', letterSpacing: -2, fontVariant: ['tabular-nums'] as any },
