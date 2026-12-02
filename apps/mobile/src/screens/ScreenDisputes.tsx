@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Dispute {
@@ -83,13 +83,13 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.title}>Disputes</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setReportOpen(true)} accessibilityRole="button" accessibilityLabel="Report a dispute">
+          <Tappable style={styles.addBtn} onPress={() => setReportOpen(true)} accessibilityRole="button" accessibilityLabel="Report a dispute">
             <Icon name="plus" size={18} color={THEME.colors.onAccent} />
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </FadeSlideIn>
 
@@ -98,9 +98,9 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
           <View style={styles.emptyCard}>
             <Icon name="shield" size={32} color={THEME.colors.text3} />
             <Text style={styles.emptyText}>No disputes filed</Text>
-            <TouchableOpacity style={styles.ctaBtn} onPress={() => setReportOpen(true)}>
+            <Tappable style={styles.ctaBtn} onPress={() => setReportOpen(true)}>
               <Text style={styles.ctaBtnText}>Report a transaction</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
         </FadeSlideIn>
       ) : (
@@ -124,14 +124,14 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
           <Text style={{ color: THEME.colors.text2, fontSize: 13 }}>Select transaction</Text>
           <ScrollView style={{ maxHeight: 200 }}>
             {recentTxs.map(tx => (
-              <TouchableOpacity
+              <Tappable
                 key={tx.id}
                 style={[styles.txItem, selectedTxId === tx.id && { borderColor: THEME.colors.accent, borderWidth: 2 }]}
                 onPress={() => setSelectedTxId(tx.id)}
               >
                 <Text style={styles.txDesc} numberOfLines={1}>{tx.description}</Text>
                 <Text style={styles.txAmt}>{money(tx.amount)}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </ScrollView>
           <TextInput
@@ -142,9 +142,9 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
             onChangeText={setReason}
             multiline
           />
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={submit} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={submit} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Submitting...' : 'File Dispute'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>

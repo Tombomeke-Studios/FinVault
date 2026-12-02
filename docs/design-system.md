@@ -85,12 +85,16 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Pattern | Mobile | Web |
 |---|---|---|
 | Press feedback | `PressableScale` (spring to 0.91–0.95) | `.btn:active`, `.qaction:active` scale |
+| Row & button press | `Tappable` (`Motion.tsx`): drop-in `TouchableOpacity` replacement used by every screen and sheet. Same props and single-view layout; while pressed it eases down by ~10 px whatever its size (`lib/motion.ts` `pressScaleFor`, clamped 0.94–0.985) and dims to `activeOpacity` (default 0.85), then springs back with a little overshoot. Don't add new `TouchableOpacity`s | `.btn:active` |
 | Entrance | `FadeSlideIn` (springs, 40–80ms stagger steps) | `.rise`/`.rise-d1…d6`, `.page-enter` |
-| Progress | `AnimatedProgressBar` (spring translateX) | CSS `transition: width .6s ease` |
-| Sheets/modals | `MobileSheet`: spring slide-up, fading scrim, drag-to-dismiss | `fvSheetUp` keyframes |
+| List entrance | `StaggerIn` / `StaggerChildren` + `useListEntrance(ready)`: rows rise 10 px and fade in, 220 ms each, 35 ms apart, capped after 8 rows (`lib/motion.ts` `entranceDelay`). The clock starts when the list first has content (so a list that loads late still gets it); rows that mount more than 450 ms later — scrolling a virtualised list, changing a filter — appear at rest. Used by Activity rows, Savings goals, Notifications and the Settings sections | `.stagger` |
+| Progress | `AnimatedProgressBar` (spring translateX, starting once the track is measured so it is seen filling from empty) | CSS `transition: width .6s ease` |
+| Goal reached | `CelebratePop`: when a savings goal goes from unfinished to done (`lib/goals.ts` `reachesGoal`, the same rounding as the card's "Done"), its card swells to 1.045 and springs back, 260 ms after the funding sheet starts closing; "Done" pops in (`ScaleIn`); the "Goal reached" success toast replaces "Savings updated" and brings the haptic | — |
+| Sheets/modals | `MobileSheet`: near-critically-damped spring slide-up (tension 100, friction 19: quick, no bounce past its edge), accelerating 200 ms exit, fading scrim, drag-to-dismiss. While any sheet is open the app behind recedes to 0.94 and drops 8 px (`useSheetDepth` + `SheetDepthView` around the main content in `App.tsx`; one shared, counted value, still under reduced motion) | `fvSheetUp` keyframes |
 | Screen change | `RouteTransition` in `Shell`: fade + 28px slide from the side you head to (`lib/routes.ts` `routeDirection`: tabs left/right by tab order, deeper pages from the right) | `.page-enter` |
 | Tab bar | One `accentSoft` pill springs between tabs; the newly active icon springs from 0.78 (`TabIcon`) | — |
 | First load | `OverviewSkeleton`: `Shimmer` shapes in the real layout until the first wallet fetch settles, so the screen never shows €0 first | `.shimmer` |
+| Card stack | `CardStackItem` (`ScreenCards.tsx`): the selected card eases up 4 px to full size on a slightly underdamped spring; the others recede to 0.94 and 50 % opacity; every card gives to 0.97 under the finger before the selection moves. `FlipCard` inside keeps its own transform | — |
 | Card details | `FlipCard` (`BankCard.tsx`): tap the selected card and it turns over in 3D (rotateY with perspective, slight lift mid-turn, heavy haptic) to `BankCardBack` (number, expiry, CVV); turns back after 20 s, on switching card or leaving; crossfade under reduced motion (#127) | — |
 | Activity list | `SectionList` grouped by day (`lib/dayGroups.ts`: Today / Yesterday / "Mon 30 Nov"), sticky headers with the day's net total when it is all one currency, pull to refresh; rows have 16 px side margins and 8 px gaps (#129) | — |
 | Privacy mode | Eye button next to "Total balance" hides every amount (`money()` → `€ ••••`, fixed length; `lib/privacy.ts` `maskAmount`, flag in `src/privacy.ts`, saved in SecureStore). The tree remounts via the root key so memoised lists update too; screen readers hear "Amount hidden" (#129) | — |
@@ -98,7 +102,7 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | List row actions | `SwipeRow` (`Motion.tsx`): swipe a transaction left to reveal Details / Report; rubber-bands past the ends, ticks when it passes the open point, springs open or shut; one row open at a time, closes on scroll; same actions as accessibility actions (#127) | — |
 | Money moved | `SuccessOverlay`: ring bursts out, check springs in, amount counts up, details rise, then Done. After Send, a top-up and a transfer between own accounts (#127); opened ~320 ms after a sheet closes, because iOS drops a modal opened while another is dismissing | — |
 | Balance | `RollingNumber` (via `BalanceDisplay`): odometer digits, each a 0–9 column springing to its value right-to-left with a 28 ms stagger; separators and currency stay still (`lib/odometer.ts`) (#127) | — |
-| Feedback | `Toast.tsx` — slide-down, auto-dismiss 3.5s | `Toast` in `UI.tsx` |
+| Feedback | `Toast.tsx` — drops 24 px and grows from 0.96 on a soft spring, auto-dismiss 3.5 s. Swipe up to dismiss: follows the finger up, rubber-bands down, flies off past 28 px or on a quick flick (`lib/motion.ts` `shouldDismissToast`), otherwise springs back; the timer pauses while it is held | `Toast` in `UI.tsx` |
 | Reduced motion | `useReducedMotion()` (AccessibilityInfo) skips all of the above | `prefers-reduced-motion` kill-switch in `index.css` |
 
 Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;
@@ -110,7 +114,7 @@ Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;
 
 | Moment | Haptic | Where it is wired |
 |---|---|---|
-| Any press | `tap` (light impact) | `PressableScale` on touch-down (`haptics={false}` opts out) |
+| Any press | `tap` (light impact) | `PressableScale` on touch-down; `Tappable` when the press lands, so starting a scroll on a row never buzzes (`haptics={false}` opts out of either, e.g. when `onPress` already fires `select`) |
 | A choice changes | `select` | Bottom tabs, plan picker, every `Switch` |
 | Outcome | `success` / `warning` / `error` | `fire()` in `Toast.tsx`, by toast type (`info` stays silent) |
 

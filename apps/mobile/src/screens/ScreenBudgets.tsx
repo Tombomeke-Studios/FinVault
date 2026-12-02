@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
+import { FadeSlideIn, AnimatedProgressBar, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
@@ -76,9 +76,9 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
           <Text style={styles.title}>Budgets</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setCreateOpen(true)} accessibilityRole="button" accessibilityLabel="Create budget">
+          <Tappable style={styles.addBtn} onPress={() => setCreateOpen(true)} accessibilityRole="button" accessibilityLabel="Create budget">
             <Icon name="plus" size={18} color={THEME.colors.onAccent} />
-          </TouchableOpacity>
+          </Tappable>
         </View>
         <Text style={styles.subtitle}>{new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Text>
       </FadeSlideIn>
@@ -88,9 +88,9 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
           <View style={styles.emptyCard}>
             <Icon name="chart" size={32} color={THEME.colors.text3} />
             <Text style={styles.emptyText}>No budgets set for this month</Text>
-            <TouchableOpacity style={styles.ctaBtn} onPress={() => setCreateOpen(true)}>
+            <Tappable style={styles.ctaBtn} onPress={() => setCreateOpen(true)}>
               <Text style={styles.ctaBtnText}>Set a budget</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
         </FadeSlideIn>
       ) : (
@@ -102,9 +102,9 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
               <View style={styles.card}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
                   <Text style={styles.cardTitle}>{b.category}</Text>
-                  <TouchableOpacity onPress={() => remove(b.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button" accessibilityLabel={`Delete ${b.category} budget`}>
+                  <Tappable onPress={() => remove(b.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button" accessibilityLabel={`Delete ${b.category} budget`}>
                     <Icon name="trash" size={16} color={THEME.colors.text3} />
-                  </TouchableOpacity>
+                  </Tappable>
                 </View>
                 <AnimatedProgressBar pct={pct} color={over ? '#fb7185' : THEME.colors.accent} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
@@ -122,15 +122,15 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
           <Text style={{ color: THEME.colors.text2, fontSize: 13 }}>Category</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {CATEGORIES.map(c => (
-              <TouchableOpacity key={c} style={[styles.catChip, category === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setCategory(c)}>
+              <Tappable key={c} style={[styles.catChip, category === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setCategory(c)}>
                 <Text style={[styles.catChipText, category === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           <TextInput style={styles.input} placeholder="Monthly limit" placeholderTextColor={THEME.colors.text3} value={limit} onChangeText={v => setLimit(sanitizeAmountInput(v))} keyboardType="decimal-pad" />
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Saving...' : 'Set Budget'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>

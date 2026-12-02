@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Notification {
@@ -54,19 +54,21 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;
+  // The list loads after the screen opens, so its entrance starts when it arrives.
+  const openedAt = useListEntrance(notifications.length > 0);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.title}>Notifications</Text>
           {unreadCount > 0 && (
-            <TouchableOpacity onPress={markAllRead}>
+            <Tappable onPress={markAllRead}>
               <Text style={{ color: THEME.colors.accent, fontSize: 13, fontWeight: '600' }}>Mark all read</Text>
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
       </FadeSlideIn>
@@ -80,8 +82,8 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
         </FadeSlideIn>
       ) : (
         notifications.map((n, i) => (
-          <FadeSlideIn key={n.id} delay={i * 40}>
-            <TouchableOpacity
+          <StaggerIn key={n.id} index={i} openedAt={openedAt}>
+            <Tappable
               style={[styles.card, !n.read && { borderLeftWidth: 3, borderLeftColor: THEME.colors.accent }]}
               onPress={() => !n.read && markRead(n.id)}
               activeOpacity={0.7}
@@ -89,8 +91,8 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
               <Text style={styles.cardTitle}>{n.title}</Text>
               <Text style={styles.cardBody}>{n.body}</Text>
               <Text style={styles.cardTime}>{new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
-            </TouchableOpacity>
-          </FadeSlideIn>
+            </Tappable>
+          </StaggerIn>
         ))
       )}
     </ScrollView>

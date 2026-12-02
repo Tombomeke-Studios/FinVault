@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Alert, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Mandate {
@@ -70,9 +70,9 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.title}>Direct Debits</Text>
         </View>
       </FadeSlideIn>
@@ -100,9 +100,9 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
                 <Text style={styles.cardAmount}>{money(m.amount)}</Text>
                 <Text style={styles.cardSub}>Total: {money(m.totalCharged)}</Text>
                 {m.status === 'active' && (
-                  <TouchableOpacity onPress={() => cancelMandate(m.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Tappable onPress={() => cancelMandate(m.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                     <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Cancel</Text>
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </View>
             </View>

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Platform } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, Alert, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 // iOS has no 'monospace' family; it would silently fall back to the proportional system font.
@@ -134,26 +134,26 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.title}>Security Center</Text>
         </View>
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
-        <TouchableOpacity style={styles.actionCard} onPress={() => setPwOpen(true)}>
+        <Tappable style={styles.actionCard} onPress={() => setPwOpen(true)}>
           <View style={styles.actionIcon}><Icon name="lock" size={20} color={THEME.colors.accent} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.actionTitle}>Change Password</Text>
             <Text style={styles.actionSub}>Update your account password</Text>
           </View>
           <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
 
       <FadeSlideIn delay={90}>
-        <TouchableOpacity style={styles.actionCard} onPress={async () => {
+        <Tappable style={styles.actionCard} onPress={async () => {
           if (twoFAEnabled) {
             setTwoFAOpen(true);
           } else {
@@ -175,7 +175,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
           <View style={{ backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
             <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? '#34d399' : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
           </View>
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
 
       <FadeSlideIn delay={120}>
@@ -186,9 +186,9 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
               <Text style={styles.sessionLabel}>Session</Text>
               <Text style={styles.sessionExpiry}>Expires {new Date(s.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
             </View>
-            <TouchableOpacity onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Revoke</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
         ))}
       </FadeSlideIn>
@@ -209,14 +209,14 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
                   Linked {shortDate(d.createdAt)}{d.lastUsedAt ? ` · last used ${shortDate(d.lastUsedAt)}` : ' · not used yet'}
                 </Text>
               </View>
-              <TouchableOpacity
+              <Tappable
                 onPress={() => revokeDevice(d)}
                 hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Unlink ${isThis ? 'this phone' : d.name}`}
               >
                 <Text style={{ color: THEME.colors.neg, fontSize: 13, fontWeight: '600' }}>Unlink</Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           );
         })}
@@ -227,9 +227,9 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
           <TextInput style={styles.input} placeholder="Current password" placeholderTextColor={THEME.colors.text3} value={currentPw} onChangeText={setCurrentPw} secureTextEntry />
           <TextInput style={styles.input} placeholder="New password (min 8 chars)" placeholderTextColor={THEME.colors.text3} value={newPw} onChangeText={setNewPw} secureTextEntry />
           <TextInput style={styles.input} placeholder="Confirm new password" placeholderTextColor={THEME.colors.text3} value={confirmPw} onChangeText={setConfirmPw} secureTextEntry />
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={changePassword} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={changePassword} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Changing...' : 'Change Password'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -264,7 +264,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             maxLength={6}
             autoFocus
           />
-          <TouchableOpacity
+          <Tappable
             style={[styles.ctaBtn, { width: '100%' }, (twoFALoading || twoFACode.length !== 6) && { opacity: 0.5 }]}
             disabled={twoFALoading || twoFACode.length !== 6}
             onPress={async () => {
@@ -291,7 +291,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             }}
           >
             <Text style={styles.ctaBtnText}>{twoFALoading ? 'Verifying...' : twoFAEnabled ? 'Disable 2FA' : 'Enable 2FA'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>

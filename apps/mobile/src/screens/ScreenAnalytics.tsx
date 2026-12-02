@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
+import { Tappable } from '../components/Motion';
 import { money, catColor, Donut, Bars, CategoryIcon, Delta } from '../components/UI';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
@@ -164,15 +165,15 @@ export function ScreenAnalytics({ data }: AnalyticsProps) {
                   setBudgetEditing(false);
                 }}
               />
-              <TouchableOpacity onPress={() => { const v = parseFloat(budgetInput); if (v > 0) setBudget(v); setBudgetEditing(false); }}>
+              <Tappable onPress={() => { const v = parseFloat(budgetInput); if (v > 0) setBudget(v); setBudgetEditing(false); }}>
                 <Text style={styles.budgetSave}>Save</Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => { setBudgetInput(String(budget)); setBudgetEditing(true); }} style={styles.budgetDisplay}>
+            <Tappable onPress={() => { setBudgetInput(String(budget)); setBudgetEditing(true); }} style={styles.budgetDisplay}>
               <Text style={styles.budgetText}>{money(total, 'EUR', { whole: true })} / {money(budget, 'EUR', { whole: true })}</Text>
               <Icon name="edit" size={12} color={THEME.colors.text3} />
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
         <View style={styles.progressTrack}>
