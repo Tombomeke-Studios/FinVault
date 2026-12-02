@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import { FadeSlideIn } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
 interface Props {
@@ -88,7 +89,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
             placeholder="Amount"
             placeholderTextColor={THEME.colors.text3}
             value={amt}
-            onChangeText={setAmt}
+            onChangeText={v => setAmt(sanitizeAmountInput(v))}
             keyboardType="decimal-pad"
           />
 

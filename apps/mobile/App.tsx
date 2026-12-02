@@ -30,6 +30,7 @@ import {
   storeBiometricCredential, readBiometricCredential, biometricDeviceId, clearBiometricCredential, thisDeviceName,
 } from './src/accounts';
 import { findAccount, initialsOf, type SavedAccount } from './src/lib/accounts';
+import { sanitizeAmountInput } from './src/lib/validate';
 import { THEME, themedSheet, setAppTheme, persistThemeConfig, loadPersistedThemeConfig } from './src/theme';
 import { registerForPushNotifications, sendTokenToServer } from './src/push';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1447,7 +1448,7 @@ function AppContent() {
           <TextInput
             style={styles.amountInput}
             value={depositAmt}
-            onChangeText={v => setDepositAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setDepositAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"

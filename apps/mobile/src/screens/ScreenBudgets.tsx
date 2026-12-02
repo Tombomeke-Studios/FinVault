@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
 interface Budget {
@@ -126,7 +127,7 @@ export function ScreenBudgets({ token, apiUrl, fire }: Props) {
               </TouchableOpacity>
             ))}
           </View>
-          <TextInput style={styles.input} placeholder="Monthly limit" placeholderTextColor={THEME.colors.text3} value={limit} onChangeText={setLimit} keyboardType="decimal-pad" />
+          <TextInput style={styles.input} placeholder="Monthly limit" placeholderTextColor={THEME.colors.text3} value={limit} onChangeText={v => setLimit(sanitizeAmountInput(v))} keyboardType="decimal-pad" />
           <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Saving...' : 'Set Budget'}</Text>
           </TouchableOpacity>

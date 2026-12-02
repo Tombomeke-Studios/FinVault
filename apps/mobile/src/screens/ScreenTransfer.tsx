@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import QRCode from 'react-native-qrcode-svg';
-import { classifyRecipient, isEmail, normalizeIban } from '../lib/validate';
+import { classifyRecipient, isEmail, normalizeIban, sanitizeAmountInput } from '../lib/validate';
 import { buildEpcQr, type EpcPayment } from '../lib/epc';
 import { QrScanSheet } from '../components/QrScanSheet';
 import { SuccessOverlay } from '../components/SuccessOverlay';
@@ -285,7 +285,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
           <TextInput
             style={styles.amountInput}
             value={amt}
-            onChangeText={v => setAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"

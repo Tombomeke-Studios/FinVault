@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { money, relTime, CategoryIcon } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { PressableScale } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
 
@@ -325,7 +326,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           <TextInput
             style={styles.amtInput}
             value={transferAmt}
-            onChangeText={v => setTransferAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setTransferAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"

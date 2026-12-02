@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, catColor, Donut, Bars, CategoryIcon, Delta } from '../components/UI';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
 
@@ -145,7 +146,7 @@ export function ScreenAnalytics({ data }: AnalyticsProps) {
               <TextInput
                 style={styles.budgetInput}
                 value={budgetInput}
-                onChangeText={v => setBudgetInput(v.replace(/[^0-9.]/g, ''))}
+                onChangeText={v => setBudgetInput(sanitizeAmountInput(v))}
                 keyboardType="decimal-pad"
                 autoFocus
                 onBlur={() => {

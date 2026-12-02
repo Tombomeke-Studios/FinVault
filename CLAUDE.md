@@ -282,6 +282,9 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
   `applyAndSetTheme` in App.tsx (mutate first, then setState) — never call
   `setTheme` with a new palette directly.
 - Alerts (`Alert.alert`) only for destructive confirmations — all other feedback via toasts.
+- **Mobile amount inputs go through `sanitizeAmountInput()`** (`src/lib/validate.ts`): Belgian/Dutch
+  keypads type a decimal *comma*. A filter like `replace(/[^0-9.]/g, '')` turns "12,50" into 1250 and
+  `parseFloat("12,50")` gives 12 (#130).
 - **Sign-ins go through `completeSignIn()` in App.tsx** (password, 2FA, biometric): it saves the
   session, records the account in the saved-accounts list and offers to link biometrics.
   One session is active at a time; switching accounts signs out first.

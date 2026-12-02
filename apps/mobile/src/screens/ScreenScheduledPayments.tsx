@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
 interface ScheduledPayment {
@@ -142,7 +143,7 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire }: Props)
         <View style={{ gap: 12, paddingVertical: 4 }}>
           <TextInput style={styles.input} placeholder="Recipient (email or IBAN)" placeholderTextColor={THEME.colors.text3} value={target} onChangeText={setTarget} autoCapitalize="none" />
           <TextInput style={styles.input} placeholder="Recipient name (optional)" placeholderTextColor={THEME.colors.text3} value={targetName} onChangeText={setTargetName} />
-          <TextInput style={styles.input} placeholder="Amount" placeholderTextColor={THEME.colors.text3} value={amt} onChangeText={setAmt} keyboardType="decimal-pad" />
+          <TextInput style={styles.input} placeholder="Amount" placeholderTextColor={THEME.colors.text3} value={amt} onChangeText={v => setAmt(sanitizeAmountInput(v))} keyboardType="decimal-pad" />
           <TextInput style={styles.input} placeholder="Description" placeholderTextColor={THEME.colors.text3} value={desc} onChangeText={setDesc} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {['once', 'daily', 'weekly', 'monthly'].map(f => (
