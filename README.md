@@ -167,7 +167,7 @@ Every build is also listed at expo.dev → tombomekestudios → FinVault → Bui
 
 **Option B: from GitHub** (needs the `EXPO_TOKEN` repository secret, see TODO.md):
 Actions → **Build Mobile (EAS)** → *Run workflow* → pick the branch (`dev`) and profile
-`preview`. Pushes to `main` build the `production` AAB automatically. The build itself runs
+`preview`. Pushes to `main` build the installable `preview` APK automatically (#133); pick `production` on a manual run for a Play Store AAB. The build itself runs
 on expo.dev, where the download link appears.
 
 | Profile | Output | Use |

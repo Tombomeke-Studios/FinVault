@@ -56,6 +56,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)
 - [x] Savings goals create money: balance sync, free demo goals, over-refund on delete (#137) 🐛
+- [x] iOS basics: bundle id, Info.plist, ATS for the LAN backend, simulator build profile (#136)
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
