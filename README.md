@@ -176,6 +176,11 @@ on expo.dev, where the download link appears.
 | `development` | dev-client APK | Like Expo Go, but with all native modules |
 | `production` | signed AAB | Play Store upload only; can't be installed directly |
 
+**iOS:** `npx eas-cli build --platform ios --profile preview` makes an **iOS Simulator** build
+(no Apple account needed; run it in the Simulator on a Mac with Xcode). A build for a real
+iPhone or TestFlight needs the Apple Developer Program first; see
+[docs/deployment-strategy.md → iOS](docs/deployment-strategy.md#10-ios-iphone).
+
 If the app says *"Can't reach the FinVault server (http://192.168.0.117:8000)"*: check that the
 phone is on the home Wi-Fi, then open `http://192.168.0.117:8000/api/wallets` in the phone's
 browser. A JSON "unauthorized" answer means the server is reachable and the build is at fault
