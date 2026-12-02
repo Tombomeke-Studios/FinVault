@@ -85,6 +85,7 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Pattern | Mobile | Web |
 |---|---|---|
 | Press feedback | `PressableScale` (spring to 0.91–0.95) | `.btn:active`, `.qaction:active` scale |
+| Row & button press | `Tappable` (`Motion.tsx`): drop-in `TouchableOpacity` replacement used by every screen and sheet. Same props and single-view layout; while pressed it eases down by ~10 px whatever its size (`lib/motion.ts` `pressScaleFor`, clamped 0.94–0.985) and dims to `activeOpacity` (default 0.85), then springs back with a little overshoot. Don't add new `TouchableOpacity`s | `.btn:active` |
 | Entrance | `FadeSlideIn` (springs, 40–80ms stagger steps) | `.rise`/`.rise-d1…d6`, `.page-enter` |
 | Progress | `AnimatedProgressBar` (spring translateX) | CSS `transition: width .6s ease` |
 | Sheets/modals | `MobileSheet`: spring slide-up, fading scrim, drag-to-dismiss | `fvSheetUp` keyframes |
@@ -110,7 +111,7 @@ Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;
 
 | Moment | Haptic | Where it is wired |
 |---|---|---|
-| Any press | `tap` (light impact) | `PressableScale` on touch-down (`haptics={false}` opts out) |
+| Any press | `tap` (light impact) | `PressableScale` on touch-down; `Tappable` when the press lands, so starting a scroll on a row never buzzes (`haptics={false}` opts out of either, e.g. when `onPress` already fires `select`) |
 | A choice changes | `select` | Bottom tabs, plan picker, every `Switch` |
 | Outcome | `success` / `warning` / `error` | `fire()` in `Toast.tsx`, by toast type (`info` stays silent) |
 

@@ -1,8 +1,8 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime } from '../components/UI';
-import { FadeSlideIn, ScaleIn, CountUp } from '../components/Motion';
+import { FadeSlideIn, ScaleIn, CountUp, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Transaction {
@@ -34,9 +34,9 @@ export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, o
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.headerTitle}>Transaction</Text>
           <View style={{ width: 22 }} />
         </View>
@@ -74,10 +74,10 @@ export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, o
       </FadeSlideIn>
 
       <FadeSlideIn delay={160}>
-        <TouchableOpacity style={styles.disputeBtn} onPress={onDispute}>
+        <Tappable style={styles.disputeBtn} onPress={onDispute}>
           <Icon name="alertTriangle" size={18} color="#fb7185" />
           <Text style={styles.disputeBtnText}>Report this transaction</Text>
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
     </ScrollView>
   );

@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Share, SectionList, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, Share, SectionList, RefreshControl } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
-import { SwipeRow } from '../components/Motion';
+import { SwipeRow, Tappable } from '../components/Motion';
 import { groupByDay } from '../lib/dayGroups';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
@@ -83,7 +83,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           { key: 'report', label: 'Report', icon: 'alertTriangle', color: THEME.colors.neg, onPress: () => navigate?.('disputes') },
         ]}
       >
-      <TouchableOpacity
+      <Tappable
         style={[styles.card, styles.txCard]}
         activeOpacity={0.7}
         onPress={() => (openId === t.id ? setOpenId(null) : navigate?.(`tx:${t.id}`))}
@@ -101,7 +101,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           </Text>
           <Icon name="chevRight" size={14} color={THEME.colors.text3} style={{ marginTop: 2 }} />
         </View>
-      </TouchableOpacity>
+      </Tappable>
       </SwipeRow>
     );
   }, [data.wallets, navigate, openId]);
@@ -114,7 +114,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           <Text style={styles.title}>Activity</Text>
           <Text style={styles.subtitle}>Your ledger transactions.</Text>
         </View>
-        <TouchableOpacity
+        <Tappable
           style={styles.exportBtn}
           onPress={exportCsv}
           disabled={filtered.length === 0}
@@ -123,7 +123,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           accessibilityLabel="Export transactions"
         >
           <Icon name="download" size={16} color={THEME.colors.text} />
-        </TouchableOpacity>
+        </Tappable>
       </View>
 
       {/* Summary grid */}
@@ -155,7 +155,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       {/* Categories */}
       <View style={styles.categories}>
         {(['all', 'deposit', 'transfer'] as const).map(c => (
-          <TouchableOpacity
+          <Tappable
             key={c}
             onPress={() => setCat(c)}
             style={[styles.catBtn, cat === c ? styles.catBtnActive : null]}
@@ -165,23 +165,23 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
             <Text style={[styles.catText, cat === c ? styles.catTextActive : null]}>
               {c === 'all' ? 'All' : c === 'deposit' ? 'Deposits' : 'Transfers'}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         ))}
       </View>
 
       {/* Wallet filter chips (#5) */}
       {data.wallets.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, marginBottom: 12 }}>
-          <TouchableOpacity
+          <Tappable
             onPress={() => setFilterWalletId(null)}
             style={[styles.catBtn, !filterWalletId ? styles.catBtnActive : null]}
             accessibilityRole="tab"
             accessibilityState={{ selected: !filterWalletId }}
           >
             <Text style={[styles.catText, !filterWalletId ? styles.catTextActive : null]}>All wallets</Text>
-          </TouchableOpacity>
+          </Tappable>
           {data.wallets.map(w => (
-            <TouchableOpacity
+            <Tappable
               key={w.id}
               onPress={() => setFilterWalletId(w.id)}
               style={[styles.catBtn, filterWalletId === w.id ? styles.catBtnActive : null]}
@@ -189,7 +189,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
               accessibilityState={{ selected: filterWalletId === w.id }}
             >
               <Text style={[styles.catText, filterWalletId === w.id ? styles.catTextActive : null]}>{walletName(w)}</Text>
-            </TouchableOpacity>
+            </Tappable>
           ))}
         </ScrollView>
       )}
@@ -200,9 +200,9 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           <Text style={{ color: THEME.colors.accent, fontSize: 13, fontWeight: '600' }}>
             Showing: {walletName(data.wallets.find(w => w.id === filterWalletId) || data.wallets[0])}
           </Text>
-          <TouchableOpacity onPress={() => setFilterWalletId(null)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button" accessibilityLabel="Clear account filter">
+          <Tappable onPress={() => setFilterWalletId(null)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button" accessibilityLabel="Clear account filter">
             <Icon name="x" size={16} color={THEME.colors.accent} />
-          </TouchableOpacity>
+          </Tappable>
         </View>
       )}
     </>

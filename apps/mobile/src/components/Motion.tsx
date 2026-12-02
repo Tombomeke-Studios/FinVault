@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type NativeSyntheticEvent, type NativeScrollEvent, type PressableProps, type StyleProp, type LayoutChangeEvent, type GestureResponderEvent } from 'react-native';
 import { THEME } from '../theme';
 import { haptic } from '../haptics';
 import { Icon } from './Icon';
 import { odometerCells } from '../lib/odometer';
+import { pressScaleFor } from '../lib/motion';
 
 /**
  * Shared motion primitives — one source of truth for press feedback,
@@ -78,6 +79,72 @@ export function PressableScale({
         {children}
       </Animated.View>
     </Pressable>
+  );
+}
+
+// ── Tappable — drop-in TouchableOpacity with a springy press ────────
+// Same props and the same single-view layout as TouchableOpacity (the style
+// lands on the touchable itself), so swapping it in never moves anything.
+// While pressed it eases down by ~10 px whatever its size (lib/motion.ts
+// `pressScaleFor`) and dims slightly; on release it springs back with a
+// little overshoot. Unlike PressableScale it ticks when the press *lands*,
+// not on touch-down: rows sit in scroll views, and a tick on touch-down would
+// buzz on every scroll that starts on a row.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export type TappableProps = Omit<PressableProps, 'style' | 'children'> & {
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+  /** Opacity multiplier while pressed (TouchableOpacity's prop; default 0.85). */
+  activeOpacity?: number;
+  /** Fixed pressed scale; by default it is derived from the measured width. */
+  scaleTo?: number;
+  /** Light tick when the press lands (default on; off for surfaces that tick themselves). */
+  haptics?: boolean;
+};
+
+export function Tappable({
+  style, children, activeOpacity = 0.85, scaleTo, haptics = true, disabled,
+  onPress, onPressIn, onPressOut, onLayout, ...rest
+}: TappableProps) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const dim = useRef(new Animated.Value(0)).current; // 0 = rest, 1 = pressed
+  const width = useRef(0);
+  const reduced = useReducedMotion();
+
+  const flat = (StyleSheet.flatten(style) || {}) as ViewStyle;
+  const restOpacity = typeof flat.opacity === 'number' ? flat.opacity : 1;
+  const ownTransform = (flat.transform as any[]) || [];
+
+  const pressIn = (e: GestureResponderEvent) => {
+    onPressIn?.(e);
+    if (reduced) { dim.setValue(1); return; }
+    const to = scaleTo ?? pressScaleFor(width.current);
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+    Animated.timing(dim, { toValue: 1, duration: 90, useNativeDriver: true }).start();
+  };
+  const pressOut = (e: GestureResponderEvent) => {
+    onPressOut?.(e);
+    if (reduced) { dim.setValue(0); return; }
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 9 }).start();
+    Animated.timing(dim, { toValue: 0, duration: 180, useNativeDriver: true }).start();
+  };
+
+  return (
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      onPress={onPress ? (e: GestureResponderEvent) => { if (haptics) haptic.tap(); onPress(e); } : undefined}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
+      onLayout={(e: LayoutChangeEvent) => { width.current = e.nativeEvent.layout.width; onLayout?.(e); }}
+      style={[style, {
+        opacity: dim.interpolate({ inputRange: [0, 1], outputRange: [restOpacity, restOpacity * activeOpacity] }),
+        transform: [...ownTransform, { scale }],
+      }]}
+    >
+      {children}
+    </AnimatedPressable>
   );
 }
 

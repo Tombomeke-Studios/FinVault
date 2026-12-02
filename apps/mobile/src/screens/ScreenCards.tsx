@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Animated, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, TextInput, Animated, Pressable } from 'react-native';
 import { Icon } from '../components/Icon';
 import { BankCard, FlipCard, CARD_SCHEMES } from '../components/BankCard';
 import { MobileCardDetail, LimitsSheet, MobileSheet } from '../components/MobileExtras';
-import { useReducedMotion } from '../components/Motion';
+import { useReducedMotion, Tappable } from '../components/Motion';
 import { haptic } from '../haptics';
 import { THEME, themedSheet } from '../theme';
 import { money, Ring } from '../components/UI';
@@ -232,10 +232,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             <Text style={styles.title}>Cards</Text>
             <Text style={styles.subtitle}>Physical and virtual vault cards.</Text>
           </View>
-          <TouchableOpacity style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
+          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newCardBtnText}>New Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         {/* Card visual stack */}
@@ -317,7 +317,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             </View>
           ))}
 
-          <TouchableOpacity style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
+          <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: 'rgba(168, 85, 247, 0.16)' }]}>
                 <Icon name="eye" size={16} color="#c084fc" />
@@ -328,9 +328,9 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
-          <TouchableOpacity style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
+          <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: 'rgba(14, 165, 233, 0.16)' }]}>
                 <Icon name="settings" size={16} color="#38bdf8" />
@@ -341,10 +341,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
           {activeCard.walletId && navigate && (
-            <TouchableOpacity
+            <Tappable
               style={[styles.controlRow, { borderTopWidth: 1, borderTopColor: THEME.colors.line, borderBottomWidth: 0 }]}
               onPress={() => navigate(`account:${activeCard.walletId}`)}
             >
@@ -358,7 +358,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 </View>
               </View>
               <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
       </ScrollView>
@@ -398,7 +398,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
           <Text style={styles.label}>Card Type</Text>
           <View style={styles.quickChips}>
             {(['physical', 'virtual'] as const).map(k => (
-              <TouchableOpacity
+              <Tappable
                 key={k}
                 style={[styles.typeBtn, newCardKind === k && styles.typeBtnActive]}
                 onPress={() => setNewCardKind(k)}
@@ -413,7 +413,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <Text style={[styles.typeBtnText, newCardKind === k && styles.typeBtnTextActive]}>
                   {k === 'physical' ? 'Physical' : 'Virtual'}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
@@ -423,7 +423,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               const scheme = CARD_SCHEMES[sc];
               const selected = newCardScheme === sc;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={sc}
                   style={[styles.colorChip, selected && styles.colorChipActive]}
                   onPress={() => setNewCardScheme(sc)}
@@ -437,12 +437,12 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                   <Text style={[styles.colorChipText, selected && styles.colorChipTextActive]}>
                     {sc}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, !newCardName && { opacity: 0.5 }]}
             onPress={handleOrderCard}
             disabled={!newCardName}
@@ -450,7 +450,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             accessibilityState={{ disabled: !newCardName }}
           >
             <Text style={styles.submitBtnText}>Order Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>

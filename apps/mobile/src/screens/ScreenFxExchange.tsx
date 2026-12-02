@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
@@ -65,9 +65,9 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
+          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
             <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={styles.title}>Currency Exchange</Text>
         </View>
       </FadeSlideIn>
@@ -77,9 +77,9 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>From</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => wallets.some(w => w.currency === c)).map(c => (
-              <TouchableOpacity key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)}>
                 <Text style={[styles.chipText, fromCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           {fromWallet && <Text style={styles.balance}>Balance: {money(fromWallet.balance, fromWallet.currency)}</Text>}
@@ -101,9 +101,9 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>To</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => c !== fromCurrency).map(c => (
-              <TouchableOpacity key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)}>
                 <Text style={[styles.chipText, toCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           {toWallet && <Text style={styles.balance}>Balance: {money(toWallet.balance, toWallet.currency)}</Text>}
@@ -114,13 +114,13 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
             </View>
           )}
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.ctaBtn, { marginTop: 16 }, (!fromWallet || !toWallet || val <= 0 || !rate) && { opacity: 0.5 }]}
             onPress={exchange}
             disabled={loading || !fromWallet || !toWallet || val <= 0 || !rate}
           >
             <Text style={styles.ctaBtnText}>{loading ? 'Exchanging...' : 'Exchange'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </FadeSlideIn>
     </ScrollView>
