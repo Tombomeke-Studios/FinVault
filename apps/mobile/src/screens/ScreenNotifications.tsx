@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { FadeSlideIn, Tappable } from '../components/Motion';
+import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Notification {
@@ -54,6 +54,8 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;
+  // The list loads after the screen opens, so its entrance starts when it arrives.
+  const openedAt = useListEntrance(notifications.length > 0);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
@@ -80,7 +82,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
         </FadeSlideIn>
       ) : (
         notifications.map((n, i) => (
-          <FadeSlideIn key={n.id} delay={i * 40}>
+          <StaggerIn key={n.id} index={i} openedAt={openedAt}>
             <Tappable
               style={[styles.card, !n.read && { borderLeftWidth: 3, borderLeftColor: THEME.colors.accent }]}
               onPress={() => !n.read && markRead(n.id)}
@@ -90,7 +92,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
               <Text style={styles.cardBody}>{n.body}</Text>
               <Text style={styles.cardTime}>{new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
             </Tappable>
-          </FadeSlideIn>
+          </StaggerIn>
         ))
       )}
     </ScrollView>

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-nati
 import { Icon } from '../components/Icon';
 import { money, Ring, catColor } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn, AnimatedProgressBar, Tappable } from '../components/Motion';
+import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
@@ -133,6 +133,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
   };
 
   const activeGoal = goals.find((g: any) => g.id === activeGoalId);
+  const openedAt = useListEntrance(goals.length > 0);
 
   const handleAddSavings = async () => {
     const val = parseFloat(addAmt);
@@ -277,7 +278,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
             const done = pct >= 100;
             return (
-              <FadeSlideIn key={g.id} delay={idx * 50} style={[styles.card, styles.goalCard]}>
+              <StaggerIn key={g.id} index={idx} openedAt={openedAt} style={[styles.card, styles.goalCard]}>
                 <View style={styles.goalRow}>
                   <Ring pct={pct} size={54} thickness={6} color={catColor(g.hue)}>
                     <Icon name={g.icon} size={18} color={catColor(g.hue)} />
@@ -332,7 +333,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <Icon name="trash" size={15} color={THEME.colors.neg} />
                   </Tappable>
                 </View>
-              </FadeSlideIn>
+              </StaggerIn>
             );
           })}
           {goals.length === 0 && (

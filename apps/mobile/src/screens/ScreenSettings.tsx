@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { Icon } from '../components/Icon';
-import { Tappable } from '../components/Motion';
+import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
 import { Avatar, relTime } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
@@ -99,8 +99,11 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     fire('Theme updated', `Theme preset changed to ${name}!`, 'success');
   };
 
+  const openedAt = useListEntrance();
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <StaggerChildren openedAt={openedAt}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Settings</Text>
@@ -277,6 +280,8 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         ))}
       </View>
 
+      </StaggerChildren>
+
       {/* Security activity sheet */}
       <MobileSheet open={securityOpen} onClose={() => setSecurityOpen(false)} title="Security activity">
         <View style={{ gap: 4, paddingBottom: 8 }}>
@@ -306,6 +311,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         </View>
       </MobileSheet>
 
+      <StaggerChildren openedAt={openedAt} from={7}>
       {/* Account switcher (#121) */}
       {onSwitchAccount && (
         <Tappable
@@ -329,6 +335,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         <Icon name="logout" size={16} color={THEME.colors.neg} />
         <Text style={styles.logoutText}>Sign out of FinVault</Text>
       </Tappable>
+      </StaggerChildren>
     </ScrollView>
   );
 }

@@ -4,7 +4,7 @@ import { THEME } from '../theme';
 import { haptic } from '../haptics';
 import { Icon } from './Icon';
 import { odometerCells } from '../lib/odometer';
-import { pressScaleFor } from '../lib/motion';
+import { entranceDelay, pressScaleFor } from '../lib/motion';
 
 /**
  * Shared motion primitives — one source of truth for press feedback,
@@ -181,6 +181,70 @@ export function FadeSlideIn({
     >
       {children}
     </Animated.View>
+  );
+}
+
+// ── StaggerIn + useListEntrance — quick list entrance ───────────────
+// A list's rows rise 10 px and fade in, 220 ms each, 35 ms apart, the first
+// time the list has content. `useListEntrance(ready)` starts the clock when
+// `ready` first turns true (so a list that loads after the screen opens still
+// gets its entrance); rows that mount later, because the user scrolled a
+// virtualised list or changed a filter, appear at rest (lib/motion.ts
+// `entranceDelay`). Quicker than FadeSlideIn, which suits single hero blocks.
+export function useListEntrance(ready = true): number | null {
+  const openedAt = useRef<number | null>(null);
+  if (ready && openedAt.current === null) openedAt.current = Date.now();
+  return openedAt.current;
+}
+
+export function StaggerIn({ index, openedAt, style, children }: {
+  index: number;
+  /** From useListEntrance(); null means the list is not showing yet. */
+  openedAt: number | null;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  // Decided once, at mount: a row never restarts its entrance on re-render.
+  const [delay] = useState(() => (openedAt === null ? null : entranceDelay(index, Date.now() - openedAt)));
+  const progress = useRef(new Animated.Value(delay === null ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (delay === null) return;
+    if (reduced) { progress.setValue(1); return; }
+    const anim = Animated.timing(progress, {
+      toValue: 1, duration: 220, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [reduced]);
+
+  if (delay === null) return <View style={style}>{children}</View>;
+  return (
+    <Animated.View
+      style={[style, {
+        opacity: progress,
+        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+      }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Staggers each direct child of a screen section by section (StaggerIn per child, no extra wrapper around the group, so a parent's `gap` still applies). */
+export function StaggerChildren({ openedAt, from = 0, children }: {
+  openedAt: number | null;
+  /** Index of the first child, to continue a stagger split around something that must stay unwrapped (a sheet). */
+  from?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      {React.Children.toArray(children).map((child, i) => (
+        <StaggerIn key={(child as any).key ?? i} index={from + i} openedAt={openedAt}>{child}</StaggerIn>
+      ))}
+    </>
   );
 }
 

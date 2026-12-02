@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput, ScrollView, Share, SectionList, Refr
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
-import { SwipeRow, Tappable } from '../components/Motion';
+import { SwipeRow, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { groupByDay } from '../lib/dayGroups';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
@@ -70,10 +70,20 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
     } catch { /* share sheet unavailable — stay silent */ }
   };
 
+  // Rows rise in once, when the activity first shows; later rows (scrolling,
+  // filters) appear at rest. Position across all day sections drives the stagger.
+  const openedAt = useListEntrance(sections.length > 0);
+  const orderOf = useMemo(() => {
+    const m = new Map<string, number>();
+    sections.forEach(sec => sec.data.forEach((t: any) => m.set(t.id, m.size)));
+    return m;
+  }, [sections]);
+
   const renderTx = useCallback(({ item: t }: { item: typeof filtered[0] }) => {
     const displayCat = t.type === 'deposit' ? 'deposit' : 'transfer';
     const amt = getDisplayAmt(t);
     return (
+      <StaggerIn index={orderOf.get(t.id) ?? 0} openedAt={openedAt}>
       <SwipeRow
         style={styles.swipeRow}
         open={openId === t.id}
@@ -103,8 +113,9 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
         </View>
       </Tappable>
       </SwipeRow>
+      </StaggerIn>
     );
-  }, [data.wallets, navigate, openId]);
+  }, [data.wallets, navigate, openId, orderOf, openedAt]);
 
   const listHeader = useMemo(() => (
     <>

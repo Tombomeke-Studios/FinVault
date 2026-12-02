@@ -87,6 +87,7 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Press feedback | `PressableScale` (spring to 0.91–0.95) | `.btn:active`, `.qaction:active` scale |
 | Row & button press | `Tappable` (`Motion.tsx`): drop-in `TouchableOpacity` replacement used by every screen and sheet. Same props and single-view layout; while pressed it eases down by ~10 px whatever its size (`lib/motion.ts` `pressScaleFor`, clamped 0.94–0.985) and dims to `activeOpacity` (default 0.85), then springs back with a little overshoot. Don't add new `TouchableOpacity`s | `.btn:active` |
 | Entrance | `FadeSlideIn` (springs, 40–80ms stagger steps) | `.rise`/`.rise-d1…d6`, `.page-enter` |
+| List entrance | `StaggerIn` / `StaggerChildren` + `useListEntrance(ready)`: rows rise 10 px and fade in, 220 ms each, 35 ms apart, capped after 8 rows (`lib/motion.ts` `entranceDelay`). The clock starts when the list first has content (so a list that loads late still gets it); rows that mount more than 450 ms later — scrolling a virtualised list, changing a filter — appear at rest. Used by Activity rows, Savings goals, Notifications and the Settings sections | `.stagger` |
 | Progress | `AnimatedProgressBar` (spring translateX) | CSS `transition: width .6s ease` |
 | Sheets/modals | `MobileSheet`: spring slide-up, fading scrim, drag-to-dismiss | `fvSheetUp` keyframes |
 | Screen change | `RouteTransition` in `Shell`: fade + 28px slide from the side you head to (`lib/routes.ts` `routeDirection`: tabs left/right by tab order, deeper pages from the right) | `.page-enter` |
