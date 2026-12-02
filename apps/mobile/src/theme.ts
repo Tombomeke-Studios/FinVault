@@ -28,12 +28,14 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 // Accent hex per mode: dark mode uses bright pastels (dark text on top),
 // light mode uses deep inks (white text on top) — same hues as the web
-// ACCENTS map in apps/web-dashboard/src/theme.ts.
+// ACCENTS map in apps/web-dashboard/src/theme.ts. Every pair meets WCAG AA
+// (4.5:1) against its on-accent colour; theme.test.ts enforces it, so a new
+// or retuned accent that fails will not pass CI.
 export const ACCENTS: Record<string, { dark: string; light: string }> = {
-  emerald: { dark: '#34d399', light: '#0ea271' },
+  emerald: { dark: '#34d399', light: '#087f59' },
   indigo:  { dark: '#8a93f8', light: '#4f46e5' },
   violet:  { dark: '#c184f9', light: '#9333ea' },
-  azure:   { dark: '#56b8f5', light: '#0284c7' },
+  azure:   { dark: '#56b8f5', light: '#0271ad' },
   amber:   { dark: '#fbbf24', light: '#b45309' },
   rose:    { dark: '#fb7185', light: '#e11d48' },
 };
@@ -52,7 +54,7 @@ const DARK_COLORS = {
   onAccent: '#0a0a0f',
   text: '#f7f7f9',
   text2: '#b8b8c2',
-  text3: '#8c8c9e',
+  text3: '#9494a6',
   pos: '#34d399',
   neg: '#f87171',
   warn: '#fbbf24',
@@ -67,16 +69,16 @@ const LIGHT_COLORS = {
   surfaceHi: '#e6e3da',
   line: 'rgba(24, 24, 32, 0.10)',
   line2: 'rgba(24, 24, 32, 0.16)',
-  accent: '#0ea271',
-  accentSoft: 'rgba(14, 162, 113, 0.12)',
-  accentLine: 'rgba(14, 162, 113, 0.30)',
+  accent: '#087f59',
+  accentSoft: 'rgba(8, 127, 89, 0.12)',
+  accentLine: 'rgba(8, 127, 89, 0.30)',
   onAccent: '#ffffff',
   text: '#23222c',
-  text2: '#5d5c68',
-  text3: '#8b8a95',
-  pos: '#0f9d6c',
-  neg: '#d24848',
-  warn: '#a06c00',
+  text2: '#4b4a55',
+  text3: '#696873',
+  pos: '#0a7a53',
+  neg: '#bb3636',
+  warn: '#8a5d00',
   glassBg: 'rgba(255, 255, 255, 0.70)',
 };
 
@@ -90,6 +92,23 @@ export function buildColors(cfg: MobileThemeConfig): typeof DARK_COLORS {
     accentLine: hexToRgba(accentHex, cfg.mode === 'light' ? 0.30 : 0.32),
     onAccent: cfg.mode === 'light' ? '#ffffff' : '#0a0a0f',
   };
+}
+
+/** WCAG 2.x relative luminance of a #rgb / #rrggbb colour. */
+export function relativeLuminance(hex: string): number {
+  const h = hex.replace('#', '');
+  const x = h.length === 3 ? h.split('').map(c => c + c).join('') : h.slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map(i => {
+    const v = parseInt(x.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio between two opaque hex colours (1 – 21). */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a), lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 export const THEME = {

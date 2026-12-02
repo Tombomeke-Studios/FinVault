@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   THEME, ACCENTS, hexToRgba, buildColors, setAppTheme, getThemeConfig,
-  getThemeVersion, subscribeTheme, themedSheet,
+  getThemeVersion, subscribeTheme, themedSheet, contrastRatio,
 } from './theme';
 
 // The engine mutates the shared THEME singleton — restore dark/emerald
@@ -73,4 +73,41 @@ describe('themedSheet', () => {
     void sheet.a; void sheet.a;
     expect(builds).toBe(2);
   });
+});
+
+describe('contrastRatio', () => {
+  it('matches the WCAG reference values', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#ffffff', '#ffffff')).toBeCloseTo(1, 5);
+    expect(contrastRatio('#777', '#fff')).toBeCloseTo(4.48, 2);
+  });
+});
+
+// WCAG AA for normal-size text is 4.5:1. The app uses 11–13 px labels in
+// text3 on cards and inputs, and small bold labels on accent fills, so every
+// mode × accent must clear it.
+describe('palette contrast (WCAG AA)', () => {
+  const AA = 4.5;
+  for (const mode of ['dark', 'light'] as const) {
+    for (const accent of Object.keys(ACCENTS)) {
+      it(`${mode}/${accent}: on-accent text on the accent fill`, () => {
+        const c = buildColors({ mode, accent });
+        expect(contrastRatio(c.onAccent, c.accent)).toBeGreaterThanOrEqual(AA);
+      });
+    }
+    it(`${mode}: text, text2, text3 on every surface`, () => {
+      const c = buildColors({ mode, accent: 'emerald' });
+      for (const fg of [c.text, c.text2, c.text3]) {
+        for (const bg of [c.bg, c.surface, c.surface2]) {
+          expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(AA);
+        }
+      }
+    });
+    it(`${mode}: pos, neg and warn on the card surface`, () => {
+      const c = buildColors({ mode, accent: 'emerald' });
+      for (const fg of [c.pos, c.neg, c.warn]) {
+        expect(contrastRatio(fg, c.surface)).toBeGreaterThanOrEqual(AA);
+      }
+    });
+  }
 });

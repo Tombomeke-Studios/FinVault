@@ -14,7 +14,7 @@ Dark-first fintech look: emerald accent, soft-radius surfaces, spring-physics mo
 | Line | `rgba(255,255,255,.085)` | `--line` | Hairline borders |
 | Accent | `#34d399` | `--accent` (oklch h158) | Primary actions, positive |
 | On-accent | `#0a0a0f` | `--on-accent` | Text on accent fills |
-| Text / 2 / 3 | `#f7f7f9 / #b8b8c2 / #8c8c9e` | `--text/-2/-3` | Hierarchy |
+| Text / 2 / 3 | `#f7f7f9 / #b8b8c2 / #9494a6` | `--text/-2/-3` | Hierarchy |
 | Negative | `#f87171` | `--neg` | Outflows, destructive |
 | Warn | `#fbbf24` | `--warn` | Caution states |
 
@@ -36,6 +36,12 @@ travel = `#38bdf8` (sky).
   the background layer is the solid `adaptiveIcon.backgroundColor: "#062437"` in
   `app.json`. **Android launchers use the adaptive icon, not `icon.png`** — when the
   brand mark changes, regenerate all three together or the launcher keeps the old art.
+
+- **Mobile light palette:** text `#23222c / #4b4a55 / #696873`, pos `#0a7a53`, neg `#bb3636`,
+  warn `#8a5d00`; light accents are deep inks (emerald `#087f59`, azure `#0271ad`, …) so white
+  on-accent text reaches 4.5:1. `theme.test.ts` checks every mode × accent against WCAG AA
+  (`contrastRatio()` in `theme.ts`): on-accent on accent, text/text2/text3 on bg/surface/surface2,
+  pos/neg/warn on surface. Retune a colour and the test tells you if it broke contrast.
 
 - Web colors are **OKLCH** and derive accent variants from `--accent-h/c/l`.
 
@@ -172,6 +178,8 @@ The EPC builder and parser are unit-tested on both apps (7 tests each).
   `accessibilityState`; filters/tabs use the `tab` role.
 - Disabled states: 0.5 opacity + `accessibilityState.disabled`.
 - Progress bars expose `accessibilityValue`; toasts use polite live regions.
+- Text contrast ≥ 4.5:1 (WCAG AA) in both modes and with every accent — enforced for the
+  palette by `theme.test.ts`. Small text (≤ 12 px) may use `text3`; never a lighter ad-hoc grey.
 - Color is never the only signal (badges pair icon/text with color).
 - Back arrows are `accessibilityLabel="Go back"`; icon/colour pickers use the `radio`
   role with `accessibilityState.selected`.
