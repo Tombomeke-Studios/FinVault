@@ -43,18 +43,22 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] Parallax scroll effect on Overview hero card
 - [ ] Search functionality in web top bar (currently non-functional input)
 
-## Active — `fix/fresh-clone-startup` (PR #103)
+## Active — `claude/keen-gates-q6ydh0` (usability round)
+
+- [ ] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
+
+## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
 - [x] A fresh clone cannot start the backend: every service needs a .env and pushed tables (#101) 🐛
 - [x] The mobile app only reaches the backend on one home network (#102) 🐛 — resolved by `src/config.ts`
   (#106): `EXPO_PUBLIC_API_URL` wins, the default is the home server; a local backend is one line in
   `apps/mobile/.env`. This branch's `apiUrl.ts` (dev-server host) was dropped in the merge with `dev`
 
-## Active — `fix/valid-ibans`
+## Done — `fix/valid-ibans` (merged into `dev` via PR #99, issue #98)
 
 - [x] Every generated IBAN is 22 characters, so QR payments and IBAN transfers to FinVault accounts always fail (#98) 🐛
 
-## Active — `claude/keen-gates-q6ydh0` (motion round 2)
+## Done — `claude/keen-gates-q6ydh0` motion round 2 (merged into `dev` via PR #126, issue #127 auto-closed, 2026-11-28)
 
 - [x] Card flip, swipeable transaction rows, rolling balance, success moments for every money movement (#127)
 
