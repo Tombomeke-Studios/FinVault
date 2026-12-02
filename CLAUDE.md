@@ -285,6 +285,10 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 - **Mobile amount inputs go through `sanitizeAmountInput()`** (`src/lib/validate.ts`): Belgian/Dutch
   keypads type a decimal *comma*. A filter like `replace(/[^0-9.]/g, '')` turns "12,50" into 1250 and
   `parseFloat("12,50")` gives 12 (#130).
+- **Keyboard on iOS:** iOS does not resize the window for the keyboard, and `decimal-pad` has no
+  return key. A screen-level `ScrollView` holding a `TextInput` sets `automaticallyAdjustKeyboardInsets`
+  and `keyboardDismissMode="on-drag"` (Transfer, FX, Analytics); inputs in `MobileSheet` are covered
+  by its `KeyboardAvoidingView`.
 - **Sign-ins go through `completeSignIn()` in App.tsx** (password, 2FA, biometric): it saves the
   session, records the account in the saved-accounts list and offers to link biometrics.
   One session is active at a time; switching accounts signs out first.
