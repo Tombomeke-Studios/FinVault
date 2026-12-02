@@ -213,7 +213,7 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 | `babel.config.js` | **Required for standalone builds** — `babel-preset-expo`; Expo Go provides this implicitly but EAS-built APKs crash without it |
 | `eas.json` | EAS Build profiles: `development` (dev-client APK), `preview` (sideloadable APK), `production` (signed AAB for Play Store); all profiles set `EXPO_USE_METRO_WORKSPACE_ROOT=1` for monorepo support |
 | `metro.config.js` | **Critical for monorepo** — sets `watchFolders` to monorepo root and `nodeModulesPaths` to both workspace + root `node_modules`; without this, hoisted native packages are not compiled in and the standalone APK crashes instantly |
-| `app.config.js` | Dynamic layer over `app.json`: adds `expo-build-properties` with Android `usesCleartextTraffic` = true only when the bundled `EXPO_PUBLIC_API_URL` is `http://` |
+| `app.config.js` | Dynamic layer over `app.json`: only when the bundled `EXPO_PUBLIC_API_URL` is `http://`, adds `expo-build-properties` with Android `usesCleartextTraffic` = true and an iOS App Transport Security exception for that one host (`NSExceptionDomains` + `NSAllowsLocalNetworking`, arbitrary loads stay off). Check with `EXPO_PUBLIC_API_URL=… npx expo config --type public` |
 | `src/config.ts` | `API_URL` (`EXPO_PUBLIC_API_URL`, default = home server `http://192.168.0.117:8000`), `DEMO_MODE_ENABLED` (dev bundles only unless `EXPO_PUBLIC_DEMO_MODE`), `UNREACHABLE_MESSAGE`. Tests: `config.test.ts` |
 | `src/session.ts` | SecureStore token persistence: `saveSession/loadSession/clearSession/tryRefreshSession/revokeSession` |
 | `src/biometrics.ts` | OS biometric prompt (expo-local-authentication): `isBiometricAvailable/authenticateBiometric` (device PIN not accepted), `biometricLabel()` ("Fingerprint"/"Face ID"/…) |
@@ -302,9 +302,11 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 - **Mobile demo fallback is dev-only:** every network `catch` in `App.tsx` must check
   `DEMO_MODE_ENABLED` before simulating anything; release builds show `UNREACHABLE_MESSAGE`.
   Never fake a balance change on a failed request.
-- **Plain-HTTP backend:** Android release builds block cleartext unless `app.config.js` turns
-  it on (it does when the API URL is `http://`). Expo Go allows HTTP, so "works in Expo Go,
-  fails in the APK" means cleartext or a wrong `EXPO_PUBLIC_API_URL`. Keep `DEFAULT_API_URL`
+- **Plain-HTTP backend:** Android and iOS release builds block cleartext unless `app.config.js` turns
+  it on (it does when the API URL is `http://`: Android cleartext, an iOS ATS exception for that host).
+  Expo Go allows HTTP, so "works in Expo Go, fails in the APK/IPA" means cleartext/ATS or a wrong
+  `EXPO_PUBLIC_API_URL`. (`expo config --type introspect` shows a stale base ATS dict; the real SDK 54
+  template has arbitrary loads off.) Keep `DEFAULT_API_URL`
   in `app.config.js` and `src/config.ts` in sync.
 - **Android launcher icon ≠ `icon.png`:** Android uses `android.adaptiveIcon`
   (foreground/monochrome PNGs + `backgroundColor`), which takes precedence over
