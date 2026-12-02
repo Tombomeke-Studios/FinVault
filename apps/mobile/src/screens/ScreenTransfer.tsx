@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
+import { money, Avatar } from '../components/UI';
+import { PressableScale } from '../components/Motion';
+import { initialsOf } from '../lib/accounts';
+import { haptic } from '../haptics';
 import QRCode from 'react-native-qrcode-svg';
 import { classifyRecipient, isEmail, normalizeIban, sanitizeAmountInput } from '../lib/validate';
 import { buildEpcQr, type EpcPayment } from '../lib/epc';
@@ -34,6 +37,8 @@ export interface ReferenceRequest {
   payee: string;
   status: string;
 }
+
+const QUICK_AMOUNTS = [10, 20, 50, 100];
 
 export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, lookupReference, payReference }: TransferProps) {
   const [mode, setMode] = useState<'send' | 'request'>('send');
@@ -211,24 +216,30 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
           </View>
         )}
 
-        {/* Saved payees prefill the form (#25) */}
+        {/* Saved payees as one-tap contact bubbles (#25, #129) */}
         {mode === 'send' && (beneficiaries?.length ?? 0) > 0 && (
           <View>
             <Text style={styles.label}>Saved payees</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {beneficiaries!.map(b => (
-                  <TouchableOpacity
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 2 }}>
+              {beneficiaries!.map(b => {
+                const target = b.email || b.iban || '';
+                const picked = !!target && recipient.trim().toLowerCase() === target.toLowerCase();
+                return (
+                  <PressableScale
                     key={b.id}
-                    onPress={() => { setRecipient(b.email || b.iban || ''); setRecipientName(b.name); setFormError(''); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Use payee ${b.name}`}
-                    style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: THEME.radius.pill, backgroundColor: THEME.colors.surface2, borderWidth: 1, borderColor: THEME.colors.line }}
+                    haptics={false}
+                    onPress={() => { haptic.select(); setRecipient(target); setRecipientName(b.name); setFormError(''); }}
+                    accessibilityLabel={`Send to ${b.name}`}
+                    accessibilityState={{ selected: picked }}
+                    innerStyle={styles.payee}
                   >
-                    <Text style={{ color: THEME.colors.text, fontWeight: '600', fontSize: 13 }}>{b.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+                    <View style={[styles.payeeRing, picked && styles.payeeRingOn]}>
+                      <Avatar initials={initialsOf(b.name, target)} size={46} />
+                    </View>
+                    <Text style={[styles.payeeName, picked && { color: THEME.colors.accent }]} numberOfLines={1}>{b.name.split(' ')[0]}</Text>
+                  </PressableScale>
+                );
+              })}
             </ScrollView>
           </View>
         )}
@@ -290,6 +301,24 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"
           />
+          {/* Quick amounts (#129) */}
+          <View style={styles.quickRow}>
+            {QUICK_AMOUNTS.map(q => {
+              const on = parseFloat(amt) === q;
+              return (
+                <TouchableOpacity
+                  key={q}
+                  onPress={() => { haptic.select(); setAmt(String(q)); if (formError) setFormError(''); }}
+                  style={[styles.quickChip, on && styles.quickChipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Amount ${q} euro`}
+                >
+                  <Text style={[styles.quickText, on && styles.quickTextOn]}>€{q}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {/* Reference/Description */}
@@ -482,6 +511,24 @@ const styles = themedSheet(() => StyleSheet.create({
     color: THEME.colors.text,
     fontSize: 15,
   },
+  payee: { alignItems: 'center', width: 60, gap: 6 },
+  payeeRing: { padding: 2, borderRadius: 27, borderWidth: 2, borderColor: 'transparent' },
+  payeeRingOn: { borderColor: THEME.colors.accent },
+  payeeName: { fontSize: 12, fontWeight: '600', color: THEME.colors.text2, maxWidth: 60 },
+  quickRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  quickChip: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: THEME.radius.pill,
+    borderWidth: 1,
+    borderColor: THEME.colors.line,
+    backgroundColor: THEME.colors.surface2,
+  },
+  quickChipOn: { borderColor: THEME.colors.accentLine, backgroundColor: THEME.colors.accentSoft },
+  quickText: { fontSize: 14, fontWeight: '700', color: THEME.colors.text2 },
+  quickTextOn: { color: THEME.colors.accent },
   amountInput: {
     backgroundColor: THEME.colors.surface2,
     borderWidth: 1,

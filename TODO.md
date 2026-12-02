@@ -46,7 +46,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
-- [ ] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
+- [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
