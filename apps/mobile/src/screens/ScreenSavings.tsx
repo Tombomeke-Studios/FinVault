@@ -284,7 +284,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                   </Ring>
                   <View style={styles.goalMeta}>
                     <View style={styles.goalTitleRow}>
-                      <Text style={styles.goalName}>{g.name}</Text>
+                      <Text style={styles.goalName} numberOfLines={1}>{g.name}</Text>
                       {done ? (
                         <Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text>
                       ) : (
@@ -589,6 +589,8 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
   },
   goalName: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 15,
     fontWeight: 'bold',
     color: THEME.colors.text,

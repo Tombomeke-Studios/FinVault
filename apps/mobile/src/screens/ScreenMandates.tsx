@@ -81,18 +81,18 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
           <FadeSlideIn key={m.id} delay={i * 60}>
             <View style={styles.card}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{m.description || m.payeeEmail}</Text>
+                <Text style={styles.cardTitle} numberOfLines={1}>{m.description || m.payeeEmail}</Text>
                 <Text style={styles.cardSub}>{intervalLabel(m.intervalDays)} · {m.chargeCount} charges</Text>
                 <Text style={styles.cardSub}>Next: {new Date(m.nextChargeAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
                 <Text style={[styles.cardStatus, m.status === 'active' ? { color: THEME.colors.accent } : { color: THEME.colors.text3 }]}>
                   {m.status.toUpperCase()}
                 </Text>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+              <View style={{ alignItems: 'flex-end', gap: 6, marginLeft: 12 }}>
                 <Text style={styles.cardAmount}>{money(m.amount)}</Text>
                 <Text style={styles.cardSub}>Total: {money(m.totalCharged)}</Text>
                 {m.status === 'active' && (
-                  <TouchableOpacity onPress={() => cancelMandate(m.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <TouchableOpacity onPress={() => cancelMandate(m.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
                     <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
                   </TouchableOpacity>
                 )}
@@ -111,5 +111,5 @@ const styles = themedSheet(() => StyleSheet.create({
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5 },
+  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
 }));

@@ -279,7 +279,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               <View style={[styles.controlCircle, { backgroundColor: activeCard.frozen ? tint(THEME.colors.neg) : THEME.colors.accentSoft }]}>
                 <Icon name="snow" size={16} color={activeCard.frozen ? THEME.colors.neg : THEME.colors.accent} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>Freeze Card</Text>
                 <Text style={styles.controlDesc}>Temporarily lock this card</Text>
               </View>
@@ -303,7 +303,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <View style={[styles.controlCircle, { backgroundColor: tint(ctrl.hue) }]}>
                   <Icon name={ctrl.icon} size={16} color={ctrl.hue} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>{ctrl.label}</Text>
                   <Text style={styles.controlDesc}>{ctrl.desc}</Text>
                 </View>
@@ -322,7 +322,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.violet) }]}>
                 <Icon name="eye" size={16} color={THEME.colors.violet} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>View Card Details</Text>
                 <Text style={styles.controlDesc}>Reveal card number, CVV, and expiry</Text>
               </View>
@@ -335,7 +335,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.sky) }]}>
                 <Icon name="settings" size={16} color={THEME.colors.sky} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>Card Limits & Controls</Text>
                 <Text style={styles.controlDesc}>Set spending limits & switch features</Text>
               </View>
@@ -352,7 +352,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <View style={[styles.controlCircle, { backgroundColor: THEME.colors.accentSoft }]}>
                   <Icon name="card" size={16} color={THEME.colors.accent} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>View Linked Account</Text>
                   <Text style={styles.controlDesc}>Balance, activity & add money</Text>
                 </View>
@@ -558,9 +558,14 @@ const styles = themedSheet(() => StyleSheet.create({
     borderBottomColor: THEME.colors.line,
   },
   controlLabelCol: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginRight: 12,
+  },
+  controlTextCol: {
+    flex: 1,
   },
   controlCircle: {
     width: 38,

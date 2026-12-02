@@ -100,7 +100,7 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
           <FadeSlideIn key={d.id} delay={i * 60}>
             <View style={styles.card}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{d.reason}</Text>
+                <Text style={styles.cardTitle} numberOfLines={2}>{d.reason}</Text>
                 <Text style={styles.cardSub}>Transaction: {d.transactionId.slice(0, 8)}...</Text>
                 <Text style={[styles.cardStatus, { color: statusColor(d.status) }]}>{d.status.toUpperCase()}</Text>
                 {d.resolution && <Text style={styles.cardSub}>Resolution: {d.resolution}</Text>}
@@ -151,7 +151,7 @@ const styles = themedSheet(() => StyleSheet.create({
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardDate: { color: THEME.colors.text3, fontSize: 12, letterSpacing: 0.2 },
+  cardDate: { color: THEME.colors.text3, fontSize: 12, letterSpacing: 0.2, marginLeft: 12 },
   input: { backgroundColor: THEME.colors.surface, color: THEME.colors.text, borderRadius: THEME.radius.regular, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 14, paddingVertical: 13, fontSize: 15 },
   txItem: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.regular, padding: 12, marginBottom: 6, borderWidth: 1, borderColor: THEME.colors.line },
   txDesc: { color: THEME.colors.text, fontSize: 13, flex: 1, letterSpacing: -0.1 },

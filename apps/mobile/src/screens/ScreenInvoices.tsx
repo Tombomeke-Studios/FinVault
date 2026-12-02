@@ -113,7 +113,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
             <FadeSlideIn key={r.id} delay={i * 50}>
               <View style={styles.card}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>{r.description}</Text>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{r.description}</Text>
                   <Text style={styles.cardSub}>Ref: {r.transactionRef}</Text>
                   <Text style={styles.cardSub}>{new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
                 </View>
@@ -133,7 +133,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
               <View style={styles.requestCard}>
                 <View style={styles.requestRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{r.description}</Text>
+                    <Text style={styles.cardTitle} numberOfLines={2}>{r.description}</Text>
                     <Text style={styles.cardSub}>{r.direction === 'outgoing' ? (r.recipientEmail ? `To: ${r.recipientEmail}` : 'To: whoever scans its QR code') : `From: ${r.creatorEmail}`}</Text>
                     <Text style={[styles.cardStatus, { color: statusColor(r.status) }]}>{r.status.toUpperCase()}</Text>
                   </View>
@@ -178,5 +178,5 @@ const styles = themedSheet(() => StyleSheet.create({
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5 },
+  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5, marginLeft: 12, fontVariant: ['tabular-nums'] },
 }));

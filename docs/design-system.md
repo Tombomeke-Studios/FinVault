@@ -109,6 +109,16 @@ freezes the dark palette (the toast icons did this until it was fixed).
   | `overline` | 12 / 700, uppercase, 1 tracking | Group labels |
 - Numbers in data contexts always use tabular figures to avoid layout shift.
 
+### Text that can grow (mobile)
+- Names, descriptions and payees in list rows: `numberOfLines` (1 for names/IBANs,
+  2 for descriptions) with the text column `flex: 1` and a 12 px gap before the amount
+  or trailing control, so long text never pushes an amount or a `Switch` off the card.
+- Large balances (account cards, account hero): `numberOfLines={1} adjustsFontSizeToFit
+  minimumFontScale={0.6}` so a seven-figure balance shrinks instead of clipping.
+- Amount columns use `fontVariant: ['tabular-nums']`.
+- Carousels with `snapToInterval`: the card width must be the same constant the interval
+  uses (`ACCOUNT_CARD_W` on Overview), or each swipe drifts.
+
 ### Radius & spacing
 - Mobile `THEME.radius`: xs 4 · sm 8 · regular 12 · lg 16 · xl 22 · pill 999.
 - 4/8-pt spacing rhythm; screens use 16px padding, 88px bottom padding to clear nav.

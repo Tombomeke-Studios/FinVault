@@ -137,7 +137,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           </Text>
 
           {/* Big balance */}
-          <Text style={[styles.heroBalance, { color: ac.main }]}>
+          <Text style={[styles.heroBalance, { color: ac.main }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {money(wallet.balance, wallet.currency)}
           </Text>
 

@@ -82,7 +82,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
               onPress={() => !n.read && markRead(n.id)}
               activeOpacity={0.7}
             >
-              <Text style={styles.cardTitle}>{n.title}</Text>
+              <Text style={styles.cardTitle} numberOfLines={2}>{n.title}</Text>
               <Text style={styles.cardBody}>{n.body}</Text>
               <Text style={styles.cardTime}>{new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
             </TouchableOpacity>

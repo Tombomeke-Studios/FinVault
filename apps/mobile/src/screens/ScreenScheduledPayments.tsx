@@ -120,16 +120,16 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
           <FadeSlideIn key={p.id} delay={i * 60}>
             <View style={styles.card}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{p.targetName || p.targetEmail || p.targetIban}</Text>
-                <Text style={styles.cardSub}>{freqLabel(p.frequency)} · {p.description}</Text>
+                <Text style={styles.cardTitle} numberOfLines={1}>{p.targetName || p.targetEmail || p.targetIban}</Text>
+                <Text style={styles.cardSub} numberOfLines={1}>{freqLabel(p.frequency)} · {p.description}</Text>
                 <Text style={[styles.cardStatus, p.status === 'active' ? { color: THEME.colors.accent } : { color: THEME.colors.text3 }]}>
                   {p.status.toUpperCase()}
                 </Text>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+              <View style={{ alignItems: 'flex-end', gap: 6, marginLeft: 12 }}>
                 <Text style={styles.cardAmount}>{money(p.amount)}</Text>
                 {p.status === 'active' && (
-                  <TouchableOpacity onPress={() => cancel(p.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <TouchableOpacity onPress={() => cancel(p.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
                     <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
                   </TouchableOpacity>
                 )}
@@ -169,7 +169,7 @@ const styles = themedSheet(() => StyleSheet.create({
   cardTitle: { color: THEME.colors.text, fontWeight: '600', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5 },
+  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   input: { backgroundColor: THEME.colors.surface, color: THEME.colors.text, borderRadius: THEME.radius.regular, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 14, paddingVertical: 13, fontSize: 15 },
   freqChip: { backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, paddingVertical: 8, paddingHorizontal: 14, borderRadius: THEME.radius.pill },
   freqText: { color: THEME.colors.text2, fontSize: 13, fontWeight: '600' },
