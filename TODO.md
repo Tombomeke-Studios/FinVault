@@ -43,6 +43,13 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] Parallax scroll effect on Overview hero card
 - [ ] Search functionality in web top bar (currently non-functional input)
 
+## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
+
+- [ ] Retry with a refreshed session on any 401, not only at launch (#138) 🐛
+- [ ] Show real account names (blank source-wallet picker, "Account" on Home) (#139) 🐛
+- [ ] Remove fake data and dead controls from release builds (#140) 🐛
+- [ ] Review screen with the payee's checked name before money leaves (#141)
+
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
