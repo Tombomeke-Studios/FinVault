@@ -14,6 +14,9 @@ interface OverviewProps {
   onRefresh?: () => Promise<void>;
   /** First load still running: show skeletons instead of zero balances (#125). */
   loading?: boolean;
+  /** Privacy mode (#129). */
+  amountsHidden?: boolean;
+  onToggleAmounts?: () => void;
 }
 
 // Placeholder shapes in the layout of the real screen, so content settles in
@@ -67,7 +70,7 @@ const QUICK_ACTIONS = [
 const ACCOUNT_CARD_W = 222;
 const ACCOUNT_CARD_GAP = 12;
 
-export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: OverviewProps) {
+export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, amountsHidden, onToggleAmounts }: OverviewProps) {
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -124,7 +127,20 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
 
         <View style={styles.heroTop}>
           <View>
-            <Text style={styles.heroLabel}>Total balance</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.heroLabel}>Total balance</Text>
+              {onToggleAmounts && (
+                <PressableScale
+                  onPress={onToggleAmounts}
+                  haptics={false}
+                  hitSlop={14}
+                  accessibilityLabel={amountsHidden ? 'Show amounts' : 'Hide amounts'}
+                  accessibilityState={{ selected: !!amountsHidden }}
+                >
+                  <Icon name={amountsHidden ? 'eyeOff' : 'eye'} size={15} color={THEME.colors.text2} />
+                </PressableScale>
+              )}
+            </View>
             <BalanceDisplay value={totalEUR} formatter={(v) => money(v)} size={40} />
             <View style={{ marginTop: 8 }}>
               <Delta value={deltaBalance} />

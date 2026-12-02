@@ -3,6 +3,8 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 import { THEME, themedSheet } from '../theme';
+import { amountsHidden } from '../privacy';
+import { maskAmount } from '../lib/privacy';
 
 // ---- Formatters ----
 // `whole` drops cents via Intl options — never strip ".00" from the formatted
@@ -14,8 +16,9 @@ export function money(val: number, currency = 'EUR', opts?: { signed?: boolean; 
     currency,
     ...(opts?.whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   });
-  if (opts?.signed && val > 0) return '+' + formatted;
-  return formatted;
+  const out = opts?.signed && val > 0 ? '+' + formatted : formatted;
+  // Privacy mode (#129): every amount in the app hides at once.
+  return amountsHidden() ? maskAmount(out) : out;
 }
 
 export function relTime(ts: number) {

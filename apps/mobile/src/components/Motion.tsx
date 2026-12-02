@@ -406,7 +406,7 @@ export function RollingNumber({ value, formatter, style }: { value: number; form
   const cells = odometerCells(text);
   const lineHeight = Math.round(((style.fontSize as number) || 16) * 1.2);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end' }} accessible accessibilityRole="text" accessibilityLabel={text}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end' }} accessible accessibilityRole="text" accessibilityLabel={text.includes('••••') ? 'Amount hidden' : text}>
       {cells.map((c, i) => c.digit === null
         ? <Text key={c.key} style={[style, { lineHeight }]} importantForAccessibility="no">{c.char}</Text>
         : <DigitColumn key={c.key} digit={c.digit} lineHeight={lineHeight} delay={(cells.length - 1 - i) * 28} textStyle={style} />)}

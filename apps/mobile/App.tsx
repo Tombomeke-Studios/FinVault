@@ -35,6 +35,7 @@ import { registerForPushNotifications, sendTokenToServer } from './src/push';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from './src/haptics';
 import { SuccessOverlay } from './src/components/SuccessOverlay';
+import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
 
@@ -417,6 +418,18 @@ function AppContent() {
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioLabel, setBioLabel] = useState('Biometrics');
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Privacy mode (#129): money() reads the module flag; this state re-renders
+  // (and remounts, via the root key) the tree when it flips.
+  const [hideAmounts, setHideAmounts] = useState(false);
+  useEffect(() => { loadAmountsHidden().then(setHideAmounts); }, []);
+  const toggleHideAmounts = useCallback(() => {
+    setHideAmounts(prev => {
+      const next = !prev;
+      setAmountsHidden(next);
+      haptic.select();
+      return next;
+    });
+  }, []);
   // Full-screen success moment for money moved from App-level flows (#127).
   const [success, setSuccess] = useState<{ title: string; amount: number; currency: string; detail?: string } | null>(null);
   // Remounts the sign-in screen in a given starting state (switch / add account).
@@ -1233,7 +1246,7 @@ function AppContent() {
     }
     switch (route) {
       case 'overview':
-        return <ScreenOverview loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
       case 'transactions':
         return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'transfer':
@@ -1268,14 +1281,14 @@ function AppContent() {
       case 'disputes':
         return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={() => setRoute('settings')} />;
       default:
-        return <ScreenOverview loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
     }
   };
 
   return (
     // Key forces a clean remount on theme switch so every component re-reads
     // the mutated THEME object (inline styles + themedSheet proxies).
-    <View key={`${theme.mode}-${theme.accent}`} style={[styles.container, { paddingTop: insets.top }]}>
+    <View key={`${theme.mode}-${theme.accent}-${hideAmounts ? 'h' : 'v'}`} style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle={THEME.statusBarStyle} backgroundColor={THEME.colors.bg} />
 
       {/* Session restore splash, Auth screen, or Main application shell */}
