@@ -1,15 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Animated, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, TextInput, Animated, Pressable } from 'react-native';
 import { Icon } from '../components/Icon';
 import { BankCard, FlipCard, CARD_SCHEMES } from '../components/BankCard';
 import { MobileCardDetail, LimitsSheet, MobileSheet } from '../components/MobileExtras';
-import { useReducedMotion } from '../components/Motion';
+import { useReducedMotion, Tappable } from '../components/Motion';
 import { haptic } from '../haptics';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
+import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
-/* Animated selection state for the stacked card list. */
+/* Animated selection state for the stacked card list. The selected card
+   eases up and comes to full size; the others recede (smaller, dimmer). On
+   touch the card also gives under the finger, so a tap on a dimmed card is
+   felt before it is selected. FlipCard inside keeps its own 3D transform. */
 function CardStackItem({ active, onPress, label, children }: {
   active: boolean;
   onPress: () => void;
@@ -17,23 +22,35 @@ function CardStackItem({ active, onPress, label, children }: {
   children: React.ReactNode;
 }) {
   const anim = useRef(new Animated.Value(active ? 1 : 0)).current;
+  const press = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotion();
 
   useEffect(() => {
     if (reduced) { anim.setValue(active ? 1 : 0); return; }
-    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 55, friction: 10, useNativeDriver: true }).start();
+    // Slightly underdamped: the newly selected card overshoots a hair and settles.
+    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 70, friction: 9, useNativeDriver: true }).start();
   }, [active, reduced]);
+
+  const pressTo = (toValue: number) => {
+    if (reduced) return;
+    Animated.spring(press, { toValue, speed: toValue < 1 ? 50 : 22, bounciness: toValue < 1 ? 0 : 8, useNativeDriver: true }).start();
+  };
 
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => pressTo(0.97)}
+      onPressOut={() => pressTo(1)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
       <Animated.View style={{
-        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
-        transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }),
+        transform: [
+          { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) },
+          { scale: Animated.multiply(anim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }), press) },
+        ],
       }}>
         {children}
       </Animated.View>
@@ -86,7 +103,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${id}/freeze`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${id}/freeze`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -98,6 +115,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === id ? updated : c));
         fire(updated.frozen ? 'Card frozen' : 'Card unfrozen', updated.frozen ? 'Payments temporarily locked.' : 'Payments re-enabled.', 'success');
+      } else {
+        fire("Couldn't change the card lock", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to toggle card lock: ' + e.message, 'error');
@@ -116,7 +135,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
       return;
     }
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${id}/controls`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${id}/controls`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ [field]: newVal })
@@ -125,6 +144,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === id ? updated : c));
         fire(updated[field] ? `${label} enabled` : `${label} disabled`, '', 'success');
+      } else {
+        fire("Couldn't update the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', `Failed to toggle ${label}: ` + e.message, 'error');
@@ -160,7 +181,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
     try {
       const walletId = data.wallets[0]?.id;
-      const res = await fetch(`${apiUrl}/api/cards`, {
+      const res = await authFetch(`${apiUrl}/api/cards`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -182,20 +203,24 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         setNewCardName('');
         setSelCardIdx(cards.length);
         fire('Success', `Your new ${created.kind} card (${created.name}) has been ordered!`, 'success');
+      } else {
+        fire("Couldn't order the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to order card: ' + e.message, 'error');
     }
   };
 
-  const handleSaveLimits = async (newLimit: number) => {
+  // True when the limit was saved; the sheet stays open otherwise (#140).
+  const handleSaveLimits = async (newLimit: number): Promise<boolean> => {
     if (!token || token === 'mock-token') {
       setCards(cs => cs.map((c, i) => i === selCardIdx ? { ...c, limit: newLimit } : c));
-      return;
+      fire('Limit saved', `Monthly limit set to ${money(newLimit, 'EUR', { whole: true })}.`, 'success');
+      return true;
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${activeCard.id}/limit`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${activeCard.id}/limit`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -206,11 +231,14 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
       if (res.ok) {
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === activeCard.id ? updated : c));
-        fire('Success', `Cap limit updated to ${money(updated.limit)}.`, 'success');
+        fire('Limit saved', `Monthly limit set to ${money(updated.limit, 'EUR', { whole: true })}.`, 'success');
+        return true;
       }
-    } catch (e: any) {
-      fire('Error', 'Failed to save limits: ' + e.message, 'error');
+      fire("Couldn't save the limit", await errorText(res, 'Please try again.'), 'error');
+    } catch {
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
+    return false;
   };
 
   if (!activeCard) {
@@ -232,10 +260,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             <Text style={styles.title}>Cards</Text>
             <Text style={styles.subtitle}>Physical and virtual vault cards.</Text>
           </View>
-          <TouchableOpacity style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
+          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)} accessibilityRole="button" accessibilityLabel="Order a new card">
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newCardBtnText}>New Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         {/* Card visual stack */}
@@ -276,10 +304,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         <View style={[styles.cardBg, styles.controlsCard]}>
           <View style={styles.controlRow}>
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: activeCard.frozen ? 'rgba(248, 113, 113, 0.16)' : 'rgba(52, 211, 153, 0.16)' }]}>
+              <View style={[styles.controlCircle, { backgroundColor: activeCard.frozen ? tint(THEME.colors.neg) : THEME.colors.accentSoft }]}>
                 <Icon name="snow" size={16} color={activeCard.frozen ? THEME.colors.neg : THEME.colors.accent} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>Freeze Card</Text>
                 <Text style={styles.controlDesc}>Temporarily lock this card</Text>
               </View>
@@ -294,16 +322,16 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
           {/* Card control toggles (#14) */}
           {[
-            { field: 'contactlessEnabled' as const, icon: 'card', label: 'Contactless', desc: 'Tap-to-pay transactions', hue: 'rgba(52,211,153,0.14)' },
-            { field: 'foreignEnabled' as const, icon: 'globe', label: 'Foreign Payments', desc: 'Transactions abroad', hue: 'rgba(56,189,248,0.14)' },
-            { field: 'cashWithdrawalEnabled' as const, icon: 'dollarSign', label: 'ATM Withdrawals', desc: 'Cash machine access', hue: 'rgba(251,191,36,0.14)' },
+            { field: 'contactlessEnabled' as const, icon: 'card', label: 'Contactless', desc: 'Tap-to-pay transactions', hue: THEME.colors.accent },
+            { field: 'foreignEnabled' as const, icon: 'globe', label: 'Foreign Payments', desc: 'Transactions abroad', hue: THEME.colors.sky },
+            { field: 'cashWithdrawalEnabled' as const, icon: 'dollarSign', label: 'ATM Withdrawals', desc: 'Cash machine access', hue: THEME.colors.warn },
           ].map(ctrl => (
             <View key={ctrl.field} style={styles.controlRow}>
               <View style={styles.controlLabelCol}>
-                <View style={[styles.controlCircle, { backgroundColor: ctrl.hue }]}>
-                  <Icon name={ctrl.icon} size={16} color={THEME.colors.text2} />
+                <View style={[styles.controlCircle, { backgroundColor: tint(ctrl.hue) }]}>
+                  <Icon name={ctrl.icon} size={16} color={ctrl.hue} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>{ctrl.label}</Text>
                   <Text style={styles.controlDesc}>{ctrl.desc}</Text>
                 </View>
@@ -317,48 +345,48 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             </View>
           ))}
 
-          <TouchableOpacity style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
+          <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)} accessibilityRole="button">
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(168, 85, 247, 0.16)' }]}>
-                <Icon name="eye" size={16} color="#c084fc" />
+              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.violet) }]}>
+                <Icon name="eye" size={16} color={THEME.colors.violet} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>View Card Details</Text>
                 <Text style={styles.controlDesc}>Reveal card number, CVV, and expiry</Text>
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
-          <TouchableOpacity style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
+          <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)} accessibilityRole="button">
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(14, 165, 233, 0.16)' }]}>
-                <Icon name="settings" size={16} color="#38bdf8" />
+              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.sky) }]}>
+                <Icon name="settings" size={16} color={THEME.colors.sky} />
               </View>
-              <View>
-                <Text style={styles.controlTitle}>Card Limits & Controls</Text>
-                <Text style={styles.controlDesc}>Set spending limits & switch features</Text>
+              <View style={styles.controlTextCol}>
+                <Text style={styles.controlTitle}>Monthly limit</Text>
+                <Text style={styles.controlDesc}>{money(activeCard.limit, 'EUR', { whole: true })} per month · tap to change</Text>
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
           {activeCard.walletId && navigate && (
-            <TouchableOpacity
+            <Tappable
               style={[styles.controlRow, { borderTopWidth: 1, borderTopColor: THEME.colors.line, borderBottomWidth: 0 }]}
               onPress={() => navigate(`account:${activeCard.walletId}`)}
             >
               <View style={styles.controlLabelCol}>
-                <View style={[styles.controlCircle, { backgroundColor: 'rgba(52,211,153,0.14)' }]}>
+                <View style={[styles.controlCircle, { backgroundColor: THEME.colors.accentSoft }]}>
                   <Icon name="card" size={16} color={THEME.colors.accent} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>View Linked Account</Text>
                   <Text style={styles.controlDesc}>Balance, activity & add money</Text>
                 </View>
               </View>
               <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
       </ScrollView>
@@ -377,7 +405,6 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         card={activeCard}
         open={limitsOpen}
         onClose={() => setLimitsOpen(false)}
-        fire={fire}
         onSaveLimits={handleSaveLimits}
       />
 
@@ -398,7 +425,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
           <Text style={styles.label}>Card Type</Text>
           <View style={styles.quickChips}>
             {(['physical', 'virtual'] as const).map(k => (
-              <TouchableOpacity
+              <Tappable
                 key={k}
                 style={[styles.typeBtn, newCardKind === k && styles.typeBtnActive]}
                 onPress={() => setNewCardKind(k)}
@@ -413,7 +440,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <Text style={[styles.typeBtnText, newCardKind === k && styles.typeBtnTextActive]}>
                   {k === 'physical' ? 'Physical' : 'Virtual'}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
@@ -423,7 +450,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               const scheme = CARD_SCHEMES[sc];
               const selected = newCardScheme === sc;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={sc}
                   style={[styles.colorChip, selected && styles.colorChipActive]}
                   onPress={() => setNewCardScheme(sc)}
@@ -437,12 +464,12 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                   <Text style={[styles.colorChipText, selected && styles.colorChipTextActive]}>
                     {sc}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, !newCardName && { opacity: 0.5 }]}
             onPress={handleOrderCard}
             disabled={!newCardName}
@@ -450,7 +477,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             accessibilityState={{ disabled: !newCardName }}
           >
             <Text style={styles.submitBtnText}>Order Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>
@@ -474,12 +501,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },
@@ -559,9 +585,14 @@ const styles = themedSheet(() => StyleSheet.create({
     borderBottomColor: THEME.colors.line,
   },
   controlLabelCol: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginRight: 12,
+  },
+  controlTextCol: {
+    flex: 1,
   },
   controlCircle: {
     width: 38,
@@ -628,7 +659,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   typeBtnActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   typeBtnText: {
     color: THEME.colors.text2,
@@ -660,7 +691,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   colorChipActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   colorChipText: {
     color: THEME.colors.text2,

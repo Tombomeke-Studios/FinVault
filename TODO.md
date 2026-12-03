@@ -37,24 +37,49 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 **Feature polish (future milestone)**
 - [x] TOTP 2FA — real working implementation: setup with QR/secret, verify, enable/disable, 2FA gate on login
 - [x] Push notifications — expo-notifications + expo-server-sdk: token registration, server-side sending on transfers
-- [ ] Scheduled payment executor — cron job that actually runs due payments
+- [x] Scheduled payment executor — cron job that actually runs due payments (done in #140)
 - [ ] App Store submission (the iOS build itself is in the Final Work MVP below)
 - [ ] iOS build profile + App Store submission
 - [ ] Parallax scroll effect on Overview hero card
 - [ ] Search functionality in web top bar (currently non-functional input)
 
-## Active — `fix/fresh-clone-startup` (PR #103)
+## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
+
+- [x] Remove fake data and dead controls from release builds (#140) 🐛
+- [x] Review screen with the payee's checked name before money leaves (#141)
+- [x] Document how teammates test the iPhone build with TestFlight (#149)
+- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
+- [ ] Review step with payee name check on the web dashboard Send screen (#147)
+
+## Active — `claude/keen-gates-q6ydh0` (usability round)
+
+- [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
+- [x] Every card has the same number, CVV and holder name (#143) 🐛
+- [x] Retry with a refreshed session on any 401, not only at launch (#138) 🐛
+- [x] Show API errors and loading states instead of silent failures and false empty states (#145) 🐛
+- [x] Show real account names (blank source-wallet picker, "Account" on Home) (#139) 🐛
+- [x] Back navigation follows where you came from (#144) 🐛
+- [x] Fix wrong labels, icons and states across the mobile app (#146) 🐛
+- [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
+- [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
+- [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)
+- [x] Savings goals create money: balance sync, free demo goals, over-refund on delete (#137) 🐛
+- [x] iOS basics: bundle id, Info.plist, ATS for the LAN backend, simulator build profile (#136)
+- [x] Smoother, Revolut-like motion: spring presses everywhere, list entrances, sheet depth, toast swipe (#134)
+- [x] Styling pass: WCAG AA in light mode, theme hue tokens, one screen header, empty states, no overflow (#135)
+
+## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
 - [x] A fresh clone cannot start the backend: every service needs a .env and pushed tables (#101) 🐛
 - [x] The mobile app only reaches the backend on one home network (#102) 🐛 — resolved by `src/config.ts`
   (#106): `EXPO_PUBLIC_API_URL` wins, the default is the home server; a local backend is one line in
   `apps/mobile/.env`. This branch's `apiUrl.ts` (dev-server host) was dropped in the merge with `dev`
 
-## Active — `fix/valid-ibans`
+## Done — `fix/valid-ibans` (merged into `dev` via PR #99, issue #98)
 
 - [x] Every generated IBAN is 22 characters, so QR payments and IBAN transfers to FinVault accounts always fail (#98) 🐛
 
-## Active — `claude/keen-gates-q6ydh0` (motion round 2)
+## Done — `claude/keen-gates-q6ydh0` motion round 2 (merged into `dev` via PR #126, issue #127 auto-closed, 2026-11-28)
 
 - [x] Card flip, swipeable transaction rows, rolling balance, success moments for every money movement (#127)
 

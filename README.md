@@ -167,7 +167,7 @@ Every build is also listed at expo.dev → tombomekestudios → FinVault → Bui
 
 **Option B: from GitHub** (needs the `EXPO_TOKEN` repository secret, see TODO.md):
 Actions → **Build Mobile (EAS)** → *Run workflow* → pick the branch (`dev`) and profile
-`preview`. Pushes to `main` build the `production` AAB automatically. The build itself runs
+`preview`. Pushes to `main` build the installable `preview` APK automatically (#133); pick `production` on a manual run for a Play Store AAB. The build itself runs
 on expo.dev, where the download link appears.
 
 | Profile | Output | Use |
@@ -175,6 +175,12 @@ on expo.dev, where the download link appears.
 | `preview` | APK | Install directly on your phone (this is what you want for testing) |
 | `development` | dev-client APK | Like Expo Go, but with all native modules |
 | `production` | signed AAB | Play Store upload only; can't be installed directly |
+
+**iOS:** `npx eas-cli build --platform ios --profile preview` makes an **iOS Simulator** build
+(no Apple account needed; run it in the Simulator on a Mac with Xcode). A build for a real
+iPhone or TestFlight needs the Apple Developer Program first; see
+[docs/deployment-strategy.md → iOS](docs/deployment-strategy.md#10-ios-iphone).
+Teammates testing on an iPhone: [docs/iphone-testing.md](docs/iphone-testing.md) (TestFlight, no Mac needed).
 
 If the app says *"Can't reach the FinVault server (http://192.168.0.117:8000)"*: check that the
 phone is on the home Wi-Fi, then open `http://192.168.0.117:8000/api/wallets` in the phone's

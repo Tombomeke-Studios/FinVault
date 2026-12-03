@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { Icon } from '../components/Icon';
-import { Avatar, relTime } from '../components/UI';
+import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
+import { Avatar, relTime, EmptyState } from '../components/UI';
+import { DEMO_MODE_ENABLED } from '../config';
+import { loadPushEnabled, setPushEnabled } from '../push';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, ACCENTS } from '../theme';
 import type { AppData, ThemeConfig } from '../../App';
+import { authFetch } from '../api';
 
 interface SettingsProps {
   data: AppData;
@@ -44,7 +48,7 @@ function auditIcon(action: string): { icon: string; color: string } {
   const a = action.toLowerCase();
   if (a.includes('failed') || a.includes('frozen') || a.includes('blocked')) return { icon: 'alertTriangle', color: THEME.colors.warn };
   if (a.includes('signed out') || a.includes('revoked')) return { icon: 'logout', color: THEME.colors.text2 };
-  if (a.includes('refresh')) return { icon: 'repeat', color: '#60a5fa' };
+  if (a.includes('refresh')) return { icon: 'repeat', color: THEME.colors.info };
   if (a.includes('login')) return { icon: 'lock', color: THEME.colors.accent };
   return { icon: 'shield', color: THEME.colors.text2 };
 }
@@ -70,24 +74,47 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     try { await onToggleBiometric(v); } finally { setBioBusy(false); }
   };
   const [pushNotifs, setPushNotifs] = useState(true);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => { loadPushEnabled().then(setPushNotifs); }, []);
+
+  // Saved for real (#140): off removes this account's push token on the server.
+  const togglePush = async (v: boolean) => {
+    if (!token || token === 'mock-token' || !apiUrl) { setPushNotifs(v); return; }
+    setPushBusy(true);
+    setPushNotifs(v);
+    const ok = await setPushEnabled(apiUrl, token, v);
+    setPushBusy(false);
+    if (ok) {
+      fire(v ? 'Notifications on' : 'Notifications off', v ? 'You will be notified about your transactions.' : 'This phone will no longer get transaction notifications.', 'success');
+    } else {
+      setPushNotifs(!v);
+      fire("Couldn't change notifications", v ? 'Allow notifications for FinVault in your phone settings, then try again.' : 'Check your connection and try again.', 'error');
+    }
+  };
   const [securityOpen, setSecurityOpen] = useState(false);
   const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [logsError, setLogsError] = useState(false);
   const [logsLoading, setLogsLoading] = useState(false);
 
   const openSecurityActivity = async () => {
     setSecurityOpen(true);
+    setLogsError(false);
+    // The invented events (incl. a "failed login" from an unknown IP) are for
+    // demo builds only; a real account never sees made-up security activity (#140).
     if (!token || token === 'mock-token') {
-      setLogs(MOCK_AUDIT);
+      setLogs(DEMO_MODE_ENABLED ? MOCK_AUDIT : []);
       return;
     }
     setLogsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/users/audit-logs`, {
+      const res = await authFetch(`${apiUrl}/api/users/audit-logs`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setLogs(res.ok ? await res.json() : MOCK_AUDIT);
+      if (res.ok) setLogs(await res.json());
+      else { setLogs([]); setLogsError(true); }
     } catch {
-      setLogs(MOCK_AUDIT);
+      setLogs([]);
+      setLogsError(true);
     } finally {
       setLogsLoading(false);
     }
@@ -98,8 +125,11 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     fire('Theme updated', `Theme preset changed to ${name}!`, 'success');
   };
 
+  const openedAt = useListEntrance();
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <StaggerChildren openedAt={openedAt}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Settings</Text>
@@ -112,12 +142,12 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         <View style={styles.profileMeta}>
           <Text style={styles.profileName}>{data.user.firstName} {data.user.lastName}</Text>
           <Text style={styles.profileEmail}>{data.user.email}</Text>
-          <Text style={styles.profilePlan}>{data.user.plan} · Since {data.user.memberSince}</Text>
+          <Text style={styles.profilePlan}>{data.user.plan}{data.user.memberSince ? ` · Since ${data.user.memberSince}` : ''}</Text>
         </View>
       </View>
 
       {/* Membership Upgrade Card */}
-      <TouchableOpacity style={[styles.card, styles.upgradeCard]} onPress={openUpgrade} activeOpacity={0.85}>
+      <Tappable style={[styles.card, styles.upgradeCard]} onPress={openUpgrade} activeOpacity={0.85} accessibilityRole="button">
         <View style={styles.upgradeLeft}>
           <Icon name="shield" size={20} color={THEME.colors.accent} />
           <View>
@@ -126,7 +156,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           </View>
         </View>
         <Icon name="chevRight" size={16} color={THEME.colors.accent} />
-      </TouchableOpacity>
+      </Tappable>
 
       {/* Theme Presets */}
       <View style={[styles.card, styles.sectionCard]}>
@@ -135,15 +165,15 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           {Object.entries(PRESETS).map(([name, p]) => {
             const active = theme.mode === p.mode && theme.accent === p.accent && theme.font === p.font;
             return (
-              <TouchableOpacity key={name} onPress={() => selectPreset(name, p)} style={[
+              <Tappable key={name} onPress={() => selectPreset(name, p)} style={[
                 styles.presetBtn,
                 active ? styles.presetActive : null
-              ]}>
+              ]} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${name} theme`}>
                 <View style={[styles.presetSwatch, { backgroundColor: p.mode === 'dark' ? '#1f1f28' : '#fff' }]}>
                   <View style={[styles.presetIndicator, { backgroundColor: (ACCENTS[p.accent] || ACCENTS.emerald)[p.mode === 'light' ? 'light' : 'dark'] }]} />
                 </View>
                 <Text style={[styles.presetText, active ? styles.presetTextActive : null]}>{name}</Text>
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </View>
@@ -156,7 +186,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           {(['dark', 'light'] as const).map(m => {
             const active = theme.mode === m;
             return (
-              <TouchableOpacity
+              <Tappable
                 key={m}
                 onPress={() => setTheme({ ...theme, mode: m })}
                 accessibilityRole="button"
@@ -164,7 +194,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
                 style={{ flex: 1, paddingVertical: 11, borderRadius: THEME.radius.regular, alignItems: 'center', backgroundColor: active ? THEME.colors.accentSoft : THEME.colors.surface2, borderWidth: 1, borderColor: active ? THEME.colors.accentLine : THEME.colors.line }}
               >
                 <Text style={{ color: active ? THEME.colors.accent : THEME.colors.text2, fontWeight: '700', fontSize: 13, textTransform: 'capitalize' }}>{m}</Text>
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </View>
@@ -173,7 +203,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
             const active = theme.accent === name;
             const hex = a[theme.mode === 'light' ? 'light' : 'dark'];
             return (
-              <TouchableOpacity
+              <Tappable
                 key={name}
                 onPress={() => setTheme({ ...theme, accent: name })}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -182,7 +212,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
                 style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: hex, alignItems: 'center', justifyContent: 'center', borderWidth: active ? 2 : 0, borderColor: THEME.colors.text }}
               >
                 {active && <Icon name="check" size={15} color={theme.mode === 'light' ? '#ffffff' : '#0a0a0f'} />}
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </View>
@@ -225,14 +255,15 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           </View>
           <Switch
             value={pushNotifs}
-            onValueChange={v => { setPushNotifs(v); fire(v ? 'Notifications on' : 'Notifications off', v ? 'You will be notified about every transaction.' : 'Transaction notifications muted.', 'success'); }}
+            disabled={pushBusy}
+            onValueChange={togglePush}
             trackColor={{ false: THEME.colors.surfaceHi, true: THEME.colors.accent }}
             thumbColor="#fff"
             accessibilityLabel="Push transaction notifications"
           />
         </View>
 
-        <TouchableOpacity
+        <Tappable
           style={styles.optionRow}
           onPress={openSecurityActivity}
           accessibilityRole="button"
@@ -243,14 +274,8 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
             <Text style={styles.optionText}>Security activity</Text>
           </View>
           <Icon name="chevRight" size={16} color={THEME.colors.text3} />
-        </TouchableOpacity>
+        </Tappable>
 
-        <View style={[styles.optionRow, { borderBottomWidth: 0 }]}>
-          <View style={styles.optionInfo}>
-            <Icon name="shield" size={16} color={THEME.colors.accent} />
-            <Text style={styles.optionText}>Deposits protected · ISO 27001 certified</Text>
-          </View>
-        </View>
       </View>
 
       {/* Services & Features */}
@@ -266,15 +291,17 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           { route: 'fx-exchange', icon: 'globe', label: 'Currency Exchange' },
           { route: 'notifications', icon: 'bell', label: 'Notifications' },
         ].map(item => (
-          <TouchableOpacity key={item.route} style={styles.optionRow} onPress={() => navigate?.(item.route)} accessibilityRole="button">
+          <Tappable key={item.route} style={styles.optionRow} onPress={() => navigate?.(item.route)} accessibilityRole="button">
             <View style={styles.optionInfo}>
               <Icon name={item.icon} size={16} color={THEME.colors.text2} />
               <Text style={styles.optionText}>{item.label}</Text>
             </View>
             <Icon name="chevRight" size={16} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
         ))}
       </View>
+
+      </StaggerChildren>
 
       {/* Security activity sheet */}
       <MobileSheet open={securityOpen} onClose={() => setSecurityOpen(false)} title="Security activity">
@@ -299,15 +326,19 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
               </View>
             );
           })}
-          {!logsLoading && logs.length === 0 && (
+          {!logsLoading && logsError && (
+            <EmptyState icon="wifiOff" title="Couldn't load your activity" body="Check your connection, then try again." actionLabel="Retry" onAction={openSecurityActivity} framed={false} />
+          )}
+          {!logsLoading && !logsError && logs.length === 0 && (
             <Text style={styles.securityDesc}>No recorded activity yet.</Text>
           )}
         </View>
       </MobileSheet>
 
+      <StaggerChildren openedAt={openedAt} from={7}>
       {/* Account switcher (#121) */}
       {onSwitchAccount && (
-        <TouchableOpacity
+        <Tappable
           style={styles.switchBtn}
           onPress={onSwitchAccount}
           accessibilityRole="button"
@@ -315,11 +346,11 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         >
           <Icon name="users" size={16} color={THEME.colors.text} />
           <Text style={styles.switchText}>{savedAccountCount > 1 ? 'Switch account' : 'Add another account'}</Text>
-        </TouchableOpacity>
+        </Tappable>
       )}
 
       {/* Logout button */}
-      <TouchableOpacity
+      <Tappable
         style={styles.logoutBtn}
         onPress={onLogout}
         accessibilityRole="button"
@@ -327,7 +358,8 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
       >
         <Icon name="logout" size={16} color={THEME.colors.neg} />
         <Text style={styles.logoutText}>Sign out of FinVault</Text>
-      </TouchableOpacity>
+      </Tappable>
+      </StaggerChildren>
     </ScrollView>
   );
 }
@@ -362,12 +394,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },

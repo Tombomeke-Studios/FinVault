@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { findAccount, type SavedAccount } from '../lib/accounts';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 interface AuthProps {
   onLogin: (email: string, pw: string) => Promise<void>;
@@ -120,7 +120,7 @@ export function ScreenAuth({
             <View style={styles.form}>
               {accounts.map(a => (
                 <View key={a.email} style={styles.accountRow}>
-                  <TouchableOpacity
+                  <Tappable
                     style={styles.accountMain}
                     onPress={() => pickAccount(a)}
                     disabled={!!bioBusy}
@@ -141,9 +141,9 @@ export function ScreenAuth({
                     ) : (
                       <Icon name="chevRight" size={18} color={THEME.colors.text2} />
                     )}
-                  </TouchableOpacity>
+                  </Tappable>
                   {onForgetAccount && (
-                    <TouchableOpacity
+                    <Tappable
                       onPress={() => confirmForget(a)}
                       style={styles.forgetBtn}
                       hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
@@ -151,18 +151,18 @@ export function ScreenAuth({
                       accessibilityLabel={`Remove ${a.email} from this phone`}
                     >
                       <Icon name="x" size={16} color={THEME.colors.text2} />
-                    </TouchableOpacity>
+                    </Tappable>
                   )}
                 </View>
               ))}
-              <TouchableOpacity
+              <Tappable
                 style={styles.faceIdBtn}
                 onPress={() => { setEmail(''); setPw(''); setView('form'); }}
                 accessibilityRole="button"
               >
                 <Icon name="plus" size={18} color={THEME.colors.accent} />
                 <Text style={styles.faceIdText}>Use another account</Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           ) : (
           <View style={styles.form}>
@@ -226,7 +226,7 @@ export function ScreenAuth({
                   onSubmitEditing={submit}
                   returnKeyType="go"
                 />
-                <TouchableOpacity
+                <Tappable
                   style={styles.eyeBtn}
                   onPress={() => setShow(!show)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -234,7 +234,7 @@ export function ScreenAuth({
                   accessibilityLabel={show ? 'Hide password' : 'Show password'}
                 >
                   <Icon name={show ? 'eyeOff' : 'eye'} size={18} color={THEME.colors.text3} />
-                </TouchableOpacity>
+                </Tappable>
               </View>
             </View>
 
@@ -257,7 +257,7 @@ export function ScreenAuth({
                     autoFocus
                   />
                 </View>
-                <TouchableOpacity
+                <Tappable
                   style={[styles.submitBtn, (loading || twoFACode.length !== 6) && { opacity: 0.7 }]}
                   onPress={async () => { setLoading(true); await on2FAVerify?.(twoFACode); setLoading(false); }}
                   disabled={loading || twoFACode.length !== 6}
@@ -268,8 +268,8 @@ export function ScreenAuth({
                   ) : (
                     <Text style={styles.submitText}>Verify</Text>
                   )}
-                </TouchableOpacity>
-                <TouchableOpacity
+                </Tappable>
+                <Tappable
                   style={styles.faceIdBtn}
                   onPress={() => { onCancel2FA?.(); setTwoFACode(''); }}
                   accessibilityRole="button"
@@ -277,11 +277,11 @@ export function ScreenAuth({
                 >
                   <Icon name="arrowLeft" size={18} color={THEME.colors.text2} />
                   <Text style={styles.faceIdText}>Back to login</Text>
-                </TouchableOpacity>
+                </Tappable>
               </>
             ) : (
               <>
-                <TouchableOpacity
+                <Tappable
                   style={[styles.submitBtn, loading && { opacity: 0.7 }]}
                   onPress={submit}
                   disabled={loading}
@@ -298,10 +298,10 @@ export function ScreenAuth({
                       <Icon name="chevRight" size={16} color={THEME.colors.onAccent} />
                     </>
                   )}
-                </TouchableOpacity>
+                </Tappable>
 
                 {mode === 'login' && typedAccount?.biometric && (
-                  <TouchableOpacity
+                  <Tappable
                     style={[styles.faceIdBtn, (loading || !!bioBusy) && { opacity: 0.5 }]}
                     onPress={() => bioSignIn(typedAccount.email)}
                     disabled={loading || !!bioBusy}
@@ -309,18 +309,18 @@ export function ScreenAuth({
                   >
                     <Icon name={bioLabel.startsWith('Face') ? 'faceId' : 'fingerprint'} size={20} color={THEME.colors.accent} />
                     <Text style={styles.faceIdText}>Use {bioLabel} instead</Text>
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
 
                 {mode === 'login' && accounts.length > 0 && (
-                  <TouchableOpacity
+                  <Tappable
                     style={styles.faceIdBtn}
                     onPress={() => setView('accounts')}
                     accessibilityRole="button"
                   >
                     <Icon name="arrowLeft" size={18} color={THEME.colors.text2} />
                     <Text style={[styles.faceIdText, { color: THEME.colors.text2 }]}>Saved accounts</Text>
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </>
             )}
@@ -402,7 +402,7 @@ const styles = themedSheet(() => StyleSheet.create({
     marginBottom: 16,
   },
   errorMsg: {
-    backgroundColor: 'rgba(248, 113, 113, 0.1)',
+    backgroundColor: tint(THEME.colors.neg, 0.1),
     borderColor: THEME.colors.neg,
   },
   errorText: {
@@ -411,7 +411,7 @@ const styles = themedSheet(() => StyleSheet.create({
     fontWeight: '500',
   },
   successMsg: {
-    backgroundColor: 'rgba(52, 211, 153, 0.1)',
+    backgroundColor: tint(THEME.colors.pos, 0.1),
     borderColor: THEME.colors.pos,
   },
   successText: {

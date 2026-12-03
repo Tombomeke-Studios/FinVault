@@ -6,6 +6,11 @@ import { PrismaClient } from '../generated/prisma/index.js';
 import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET } from 'shared';
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
+import { goalRefundAmount } from './goals.js';
+import { holderName, newCardDetails } from './cards.js';
+import { createWindowLimiter, payeeCheckResponse } from './payee.js';
+import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
+import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
 import { Expo, type ExpoPushMessage } from 'expo-server-sdk';
 
@@ -206,6 +211,18 @@ async function creditWallet(
 // =============================================
 // Helper: Create default wallets & cards for new user (Checking, Savings, Travel + Visa/Mastercard)
 // =============================================
+/** The name printed on a new card: the customer's profile name (#143). */
+async function cardHolderFor(email: string | undefined): Promise<string> {
+  if (!email) return holderName(null);
+  try {
+    const res = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(email)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (res.ok) return holderName((await res.json()).profile);
+  } catch (err: any) {
+    console.error('[Wallet Service] Failed to fetch profile from account-service:', err.message);
+  }
+  return holderName(null);
+}
+
 async function createDefaultWalletsAndCardsForUser(userId: string, email: string): Promise<void> {
   try {
     let checkingWallet = await prisma.wallet.findFirst({ where: { userId, type: 'checking' } });
@@ -286,35 +303,15 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
     });
 
     if (cardsCount === 0) {
-      let holder = 'FinVault Holder';
-      if (email === 'test@finvault.com') {
-        holder = 'Tom Bomeke';
-      } else if (email === 'admin@finvault.com') {
-        holder = 'FinVault Administrator';
-      } else {
-        try {
-          const profileRes = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(email)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
-          if (profileRes.ok) {
-            const profileData = await profileRes.json();
-            if (profileData.profile) {
-              holder = `${profileData.profile.firstName} ${profileData.profile.lastName}`;
-            }
-          }
-        } catch (err: any) {
-          console.error('[Wallet Service] Failed to fetch profile from account-service:', err.message);
-        }
-      }
+      const holder = await cardHolderFor(email);
 
       const card1 = await prisma.card.create({
         data: {
           name: 'Everyday Checking',
           kind: 'physical',
           network: 'Visa',
-          last4: '4182',
-          number: '4182 7771 0377 4182',
-          cvv: '428',
+          ...newCardDetails('Visa'),
           holder,
-          exp: '05/31',
           frozen: false,
           scheme: 'metal',
           walletId: checkingWallet.id,
@@ -328,11 +325,8 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           name: 'Travel Multi-Currency',
           kind: 'virtual',
           network: 'Mastercard',
-          last4: '9912',
-          number: '5412 9900 0011 9912',
-          cvv: '831',
+          ...newCardDetails('Mastercard'),
           holder,
-          exp: '11/27',
           frozen: false,
           scheme: 'cyan',
           walletId: travelWallet.id,
@@ -494,23 +488,9 @@ app.get('/wallets', requireAuth, async (req, res) => {
       });
     }
 
-    // Synchronize savings wallet balance to match total goals saved
-    const currentSavingsWallet = wallets.find(w => w.type === 'savings');
-    if (currentSavingsWallet) {
-      const goalsSum = await prisma.savingsGoal.aggregate({
-        where: { userId },
-        _sum: { saved: true }
-      });
-      const expectedBalance = goalsSum._sum.saved || 0.0;
-      if (currentSavingsWallet.balance !== expectedBalance) {
-        console.log(`[Wallet Service] Self-healing Savings Vault balance mismatch. Expected: ${expectedBalance}, Current: ${currentSavingsWallet.balance}`);
-        await prisma.wallet.update({
-          where: { id: currentSavingsWallet.id },
-          data: { balance: expectedBalance }
-        });
-        currentSavingsWallet.balance = expectedBalance;
-      }
-    }
+    // The savings balance is the ledger's truth: goal funding moves real money
+    // checking -> savings. It used to be overwritten with the goals' total here,
+    // which made transferred money vanish or appear (#137).
 
     // Heal cards linkage inside /wallets too
     const travelCard = await prisma.card.findFirst({
@@ -871,6 +851,43 @@ app.post('/wallets/deposit', requireAuth, async (req, res) => {
   }
 });
 
+// Verification of Payee (#141): does the name the customer typed match the
+// FinVault account behind this email or IBAN? See payee.ts for what is revealed.
+async function holderOf(query: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${ACCOUNT_SERVICE_URL}/users/${query}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (!res.ok) return null;
+    const name = holderName((await res.json()).profile);
+    return name === holderName(null) ? null : name; // no name on file: nothing to check against
+  } catch (err: any) {
+    console.error('[Wallet Service] Payee lookup failed:', err.message);
+    return null;
+  }
+}
+
+const payeeCheckAllowed = createWindowLimiter(30, 10 * 60 * 1000);
+
+app.get('/transactions/payee-check', requireAuth, async (req, res) => {
+  if (!payeeCheckAllowed((req as any).user.userId)) {
+    return res.status(429).json({ error: 'Too many name checks. Try again in a few minutes.' });
+  }
+  const name = String(req.query.name || '').trim();
+  const email = String(req.query.email || '').trim().toLowerCase();
+  const iban = req.query.iban ? normalizeIban(String(req.query.iban)) : '';
+  if (!name || name.length > 140) return res.status(400).json({ error: 'Enter the account holder name to check' });
+  if (!email && !iban) return res.status(400).json({ error: 'Email or IBAN required' });
+  if (iban && !isValidIbanFormat(iban)) return res.status(400).json({ error: 'Invalid IBAN format' });
+
+  let holder: string | null = null;
+  if (iban) {
+    const wallet = await prisma.wallet.findUnique({ where: { iban } });
+    if (wallet) holder = await holderOf(`profile-by-id?id=${encodeURIComponent(wallet.userId)}`);
+  } else {
+    holder = await holderOf(`profile-by-email?email=${encodeURIComponent(email)}`);
+  }
+  res.json(payeeCheckResponse(name, holder));
+});
+
 app.get('/transactions', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { from, to, minAmount, maxAmount, walletId } = req.query;
@@ -1003,6 +1020,219 @@ app.post('/transactions/own-transfer', requireAuth, async (req, res) => {
 });
 
 // P2P Transfer (Atomically) — with idempotency + integrity hash + auto-receipt
+// The core of a P2P transfer: checks, double-entry booking, events, push,
+// receipt and the saved payee. Shared by POST /transactions/transfer and the
+// scheduled-payment runner, so both move money exactly the same way.
+interface TransferInput {
+  userId: string;
+  senderEmail: string;
+  senderWalletId: string;
+  receiverEmail?: any;
+  receiverIban?: any;
+  amount: number;
+  description?: any;
+}
+type TransferResult = { ok: true; transaction: any } | { ok: false; status: number; error: string };
+
+async function executeTransfer(input: TransferInput): Promise<TransferResult> {
+  const { userId, senderEmail, senderWalletId, receiverEmail, receiverIban, amount, description } = input;
+  const reject = (status: number, error: string): TransferResult => {
+    console.warn(`[Wallet Service] Transfer rejected (${status}): ${error}`);
+    return { ok: false, status, error };
+  };
+
+  // 1. Validate sender wallet
+  const senderWallet = await prisma.wallet.findUnique({
+    where: { id: senderWalletId },
+    include: { creditLine: true }
+  });
+  if (!senderWallet) return reject(404, 'Sender wallet not found');
+  if (senderWallet.userId !== userId) return reject(403, 'Unauthorized to spend from this wallet');
+
+  let availableCredit = 0.0;
+  if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
+    availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
+  }
+
+  if (senderWallet.balance + availableCredit < amount) {
+    return reject(400, 'Insufficient balance');
+  }
+
+  // 2. Resolve the receiver wallet — by IBAN directly, or by email via the
+  // Account Service (#9: transfers now also accept an IBAN target).
+  let receiverWallet: { id: string; userId: string; currency: string; iban: string } | null = null;
+
+  if (receiverIban) {
+    const iban = normalizeIban(receiverIban);
+    if (!isValidIbanFormat(iban)) {
+      return reject(400, 'Invalid IBAN format');
+    }
+    receiverWallet = await prisma.wallet.findUnique({ where: { iban } });
+    if (!receiverWallet) {
+      return reject(404, 'No FinVault wallet found for this IBAN');
+    }
+    if (receiverWallet.currency !== senderWallet.currency) {
+      return reject(400, 'Receiver wallet uses a different currency');
+    }
+  } else {
+    let receiverUserId: string | null = null;
+    try {
+      const response = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(receiverEmail)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+      if (response.ok) {
+        const data = await response.json();
+        receiverUserId = data.id;
+      }
+    } catch (err: any) {
+      console.error('[Wallet Service] Failed to call Account Service to resolve email:', err.message);
+    }
+
+    if (!receiverUserId) {
+      return reject(404, `No FinVault account found for email: ${receiverEmail}`);
+    }
+
+    receiverWallet = await prisma.wallet.findFirst({
+      where: { userId: receiverUserId, currency: senderWallet.currency }
+    });
+
+    if (!receiverWallet) {
+      return reject(404, 'Receiver has no matching wallet for this currency');
+    }
+  }
+
+  if (senderWallet.id === receiverWallet.id) {
+    return reject(400, 'Cannot transfer to the same wallet');
+  }
+
+  const targetLabel = receiverEmail || receiverWallet.iban;
+
+  const reference = `TX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+
+  // Compute integrity hash
+  const integrityHash = computeTransactionHash({
+    senderWalletId: senderWallet.id,
+    receiverWalletId: receiverWallet.id,
+    amount,
+    reference,
+    currency: senderWallet.currency
+  });
+
+  // 4. Perform atomic double-entry bookkeeping in Prisma Transaction
+  const [transaction, debitRes, receiverBalance] = await prisma.$transaction(async (prismaTx) => {
+    // 1. Debit sender
+    const debitRes = await debitWallet(senderWallet.id, amount, prismaTx);
+    
+    // 2. Credit receiver
+    const receiverBalance = await creditWallet(receiverWallet.id, amount, prismaTx);
+
+    // 3. Create transaction log with integrity hash
+    const transaction = await prismaTx.transaction.create({
+      data: {
+        reference,
+        senderWalletId: senderWallet.id,
+        receiverWalletId: receiverWallet.id,
+        amount,
+        currency: senderWallet.currency,
+        status: 'confirmed',
+        type: 'transfer',
+        description: description || `Transfer to ${targetLabel}`,
+        integrityHash
+      }
+    });
+
+    // 4. Log sender balance history
+    await prismaTx.balanceHistory.create({
+      data: {
+        walletId: senderWallet.id,
+        amount: -amount,
+        balanceAfter: debitRes.newBalance,
+        reason: description || `Transfer to ${targetLabel}`
+      }
+    });
+
+    // 5. Log receiver balance history
+    await prismaTx.balanceHistory.create({
+      data: {
+        walletId: receiverWallet.id,
+        amount: amount,
+        balanceAfter: receiverBalance,
+        reason: `Transfer from ${senderEmail}`
+      }
+    });
+
+    return [transaction, debitRes, receiverBalance];
+  });
+
+  console.log(`[Wallet Service] P2P transaction confirmed: ${reference}`);
+
+  // Publish event for payment confirmed
+  await publishEvent('wallet-transaction-service', {
+    type: 'payment.confirmed',
+    payload: {
+      transactionId: transaction.id,
+      reference,
+      amount,
+      senderWalletId: senderWallet.id,
+      receiverWalletId: receiverWallet.id,
+      // The gateway sends the event to these two users only (#108).
+      senderUserId: senderWallet.userId,
+      receiverUserId: receiverWallet.userId
+    }
+  });
+
+  // Publish balance updates for both users
+  await publishEvent('wallet-transaction-service', {
+    type: 'balance.updated',
+    payload: {
+      walletId: senderWallet.id,
+      userId: senderWallet.userId,
+      balance: debitRes.newBalance,
+      currency: senderWallet.currency
+    }
+  });
+
+  await publishEvent('wallet-transaction-service', {
+    type: 'balance.updated',
+    payload: {
+      walletId: receiverWallet.id,
+      userId: receiverWallet.userId,
+      balance: receiverBalance,
+      currency: receiverWallet.currency
+    }
+  });
+
+  // Push notification to receiver
+  sendPushNotification(receiverWallet.userId, 'Payment received', `You received ${amount} ${senderWallet.currency} — ${description}`);
+
+  // Generate receipt asynchronously (non-blocking)
+  generateReceipt({
+    transactionRef: reference,
+    payerUserId: senderWallet.userId,
+    payeeUserId: receiverWallet.userId,
+    payerEmail: senderEmail,
+    payeeEmail: receiverEmail || receiverWallet.iban,
+    amount,
+    currency: senderWallet.currency,
+    description: description || `Transfer to ${targetLabel}`
+  });
+
+  // Remember the payee for the next transfer (#25) — best effort, the
+  // frontends send descriptions like "To <name>".
+  const payeeName = (description || '').replace(/^To /, '').trim() || targetLabel;
+  prisma.beneficiary.upsert({
+    where: receiverEmail
+      ? { userId_email: { userId, email: String(receiverEmail).toLowerCase() } }
+      : { userId_iban: { userId, iban: normalizeIban(receiverIban) } },
+    update: { lastUsedAt: new Date() },
+    create: {
+      userId, name: payeeName,
+      email: receiverEmail ? String(receiverEmail).toLowerCase() : null,
+      iban: receiverEmail ? null : normalizeIban(receiverIban),
+    },
+  }).catch((e: any) => console.warn('[Wallet Service] Beneficiary upsert failed:', e.message));
+
+  return { ok: true, transaction };
+}
+
 app.post('/transactions/transfer', requireAuth, async (req, res) => {
   const { senderWalletId, receiverEmail, receiverIban, amount, description } = req.body;
   const userId = (req as any).user.userId;
@@ -1043,194 +1273,9 @@ app.post('/transactions/transfer', requireAuth, async (req, res) => {
   }
 
   try {
-    // 1. Validate sender wallet
-    const senderWallet = await prisma.wallet.findUnique({
-      where: { id: senderWalletId },
-      include: { creditLine: true }
-    });
-    if (!senderWallet) return reject(404, 'Sender wallet not found');
-    if (senderWallet.userId !== userId) return reject(403, 'Unauthorized to spend from this wallet');
-
-    let availableCredit = 0.0;
-    if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
-      availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
-    }
-
-    if (senderWallet.balance + availableCredit < amount) {
-      return reject(400, 'Insufficient balance');
-    }
-
-    // 2. Resolve the receiver wallet — by IBAN directly, or by email via the
-    // Account Service (#9: transfers now also accept an IBAN target).
-    let receiverWallet: { id: string; userId: string; currency: string; iban: string } | null = null;
-
-    if (receiverIban) {
-      const iban = normalizeIban(receiverIban);
-      if (!isValidIbanFormat(iban)) {
-        return reject(400, 'Invalid IBAN format');
-      }
-      receiverWallet = await prisma.wallet.findUnique({ where: { iban } });
-      if (!receiverWallet) {
-        return reject(404, 'No FinVault wallet found for this IBAN');
-      }
-      if (receiverWallet.currency !== senderWallet.currency) {
-        return reject(400, 'Receiver wallet uses a different currency');
-      }
-    } else {
-      let receiverUserId: string | null = null;
-      try {
-        const response = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(receiverEmail)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
-        if (response.ok) {
-          const data = await response.json();
-          receiverUserId = data.id;
-        }
-      } catch (err: any) {
-        console.error('[Wallet Service] Failed to call Account Service to resolve email:', err.message);
-      }
-
-      if (!receiverUserId) {
-        return reject(404, `No FinVault account found for email: ${receiverEmail}`);
-      }
-
-      receiverWallet = await prisma.wallet.findFirst({
-        where: { userId: receiverUserId, currency: senderWallet.currency }
-      });
-
-      if (!receiverWallet) {
-        return reject(404, 'Receiver has no matching wallet for this currency');
-      }
-    }
-
-    if (senderWallet.id === receiverWallet.id) {
-      return reject(400, 'Cannot transfer to the same wallet');
-    }
-
-    const targetLabel = receiverEmail || receiverWallet.iban;
-
-    const reference = `TX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-
-    // Compute integrity hash
-    const integrityHash = computeTransactionHash({
-      senderWalletId: senderWallet.id,
-      receiverWalletId: receiverWallet.id,
-      amount,
-      reference,
-      currency: senderWallet.currency
-    });
-
-    // 4. Perform atomic double-entry bookkeeping in Prisma Transaction
-    const [transaction, debitRes, receiverBalance] = await prisma.$transaction(async (prismaTx) => {
-      // 1. Debit sender
-      const debitRes = await debitWallet(senderWallet.id, amount, prismaTx);
-      
-      // 2. Credit receiver
-      const receiverBalance = await creditWallet(receiverWallet.id, amount, prismaTx);
-
-      // 3. Create transaction log with integrity hash
-      const transaction = await prismaTx.transaction.create({
-        data: {
-          reference,
-          senderWalletId: senderWallet.id,
-          receiverWalletId: receiverWallet.id,
-          amount,
-          currency: senderWallet.currency,
-          status: 'confirmed',
-          type: 'transfer',
-          description: description || `Transfer to ${targetLabel}`,
-          integrityHash
-        }
-      });
-
-      // 4. Log sender balance history
-      await prismaTx.balanceHistory.create({
-        data: {
-          walletId: senderWallet.id,
-          amount: -amount,
-          balanceAfter: debitRes.newBalance,
-          reason: description || `Transfer to ${targetLabel}`
-        }
-      });
-
-      // 5. Log receiver balance history
-      await prismaTx.balanceHistory.create({
-        data: {
-          walletId: receiverWallet.id,
-          amount: amount,
-          balanceAfter: receiverBalance,
-          reason: `Transfer from ${(req as any).user.email}`
-        }
-      });
-
-      return [transaction, debitRes, receiverBalance];
-    });
-
-    console.log(`[Wallet Service] P2P transaction confirmed: ${reference}`);
-
-    // Publish event for payment confirmed
-    await publishEvent('wallet-transaction-service', {
-      type: 'payment.confirmed',
-      payload: {
-        transactionId: transaction.id,
-        reference,
-        amount,
-        senderWalletId: senderWallet.id,
-        receiverWalletId: receiverWallet.id,
-        // The gateway sends the event to these two users only (#108).
-        senderUserId: senderWallet.userId,
-        receiverUserId: receiverWallet.userId
-      }
-    });
-
-    // Publish balance updates for both users
-    await publishEvent('wallet-transaction-service', {
-      type: 'balance.updated',
-      payload: {
-        walletId: senderWallet.id,
-        userId: senderWallet.userId,
-        balance: debitRes.newBalance,
-        currency: senderWallet.currency
-      }
-    });
-
-    await publishEvent('wallet-transaction-service', {
-      type: 'balance.updated',
-      payload: {
-        walletId: receiverWallet.id,
-        userId: receiverWallet.userId,
-        balance: receiverBalance,
-        currency: receiverWallet.currency
-      }
-    });
-
-    // Push notification to receiver
-    sendPushNotification(receiverWallet.userId, 'Payment received', `You received ${amount} ${senderWallet.currency} — ${description}`);
-
-    // Generate receipt asynchronously (non-blocking)
-    generateReceipt({
-      transactionRef: reference,
-      payerUserId: senderWallet.userId,
-      payeeUserId: receiverWallet.userId,
-      payerEmail: (req as any).user.email,
-      payeeEmail: receiverEmail || receiverWallet.iban,
-      amount,
-      currency: senderWallet.currency,
-      description: description || `Transfer to ${targetLabel}`
-    });
-
-    // Remember the payee for the next transfer (#25) — best effort, the
-    // frontends send descriptions like "To <name>".
-    const payeeName = (description || '').replace(/^To /, '').trim() || targetLabel;
-    prisma.beneficiary.upsert({
-      where: receiverEmail
-        ? { userId_email: { userId, email: String(receiverEmail).toLowerCase() } }
-        : { userId_iban: { userId, iban: normalizeIban(receiverIban) } },
-      update: { lastUsedAt: new Date() },
-      create: {
-        userId, name: payeeName,
-        email: receiverEmail ? String(receiverEmail).toLowerCase() : null,
-        iban: receiverEmail ? null : normalizeIban(receiverIban),
-      },
-    }).catch((e: any) => console.warn('[Wallet Service] Beneficiary upsert failed:', e.message));
+    const result = await executeTransfer({ userId, senderEmail: (req as any).user.email, senderWalletId, receiverEmail, receiverIban, amount, description });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    const transaction = result.transaction;
 
     const responseBody = { message: 'Transfer successful', transaction };
     await storeIdempotencyResult(req.headers['x-idempotency-key'] as string, 200, responseBody);
@@ -1686,6 +1731,25 @@ app.post('/wallets/:walletId/credit-line', requireAuth, async (req, res) => {
 // REST Endpoints — Card & Savings Goal Support
 // =============================================
 
+// This month's spending, from the ledger (#140): a card's spend is its
+// wallet's outgoing payments; budgets compare their category's total.
+async function spendingThisMonth(userId: string, month = new Date().toISOString().slice(0, 7)) {
+  const wallets = await prisma.wallet.findMany({ where: { userId }, select: { id: true } });
+  const mine = new Set(wallets.map(w => w.id));
+  const { start, end } = monthRange(month);
+  const txs = mine.size === 0 ? [] : await prisma.transaction.findMany({
+    where: { senderWalletId: { in: [...mine] }, createdAt: { gte: start, lt: end } },
+    select: { senderWalletId: true, receiverWalletId: true, amount: true, status: true, description: true },
+  });
+  return { mine, txs };
+}
+
+async function withMonthSpend<T extends { walletId: string }>(userId: string, cards: T[]): Promise<(T & { monthSpend: number })[]> {
+  const { mine, txs } = await spendingThisMonth(userId);
+  const byWallet = spendByWallet(txs, mine);
+  return cards.map(c => ({ ...c, monthSpend: byWallet.get(c.walletId) ?? 0 }));
+}
+
 app.get('/cards', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   try {
@@ -1726,8 +1790,7 @@ app.get('/cards', requireAuth, async (req, res) => {
 
       if (checkingWallet) {
         // Auto-create default cards
-        const first = 'Tom';
-        const last = 'Bomeke';
+        const holder = await cardHolderFor((req as any).user.email);
         const travelWalletId = travelWallet ? travelWallet.id : checkingWallet.id;
 
         cards = [
@@ -1736,11 +1799,8 @@ app.get('/cards', requireAuth, async (req, res) => {
               name: 'Everyday Checking',
               kind: 'physical',
               network: 'Visa',
-              last4: '4182',
-              number: '4182 7771 0377 4182',
-              cvv: '428',
-              holder: `${first} ${last}`,
-              exp: '05/31',
+              ...newCardDetails('Visa'),
+              holder,
               frozen: false,
               scheme: 'metal',
               walletId: checkingWallet.id,
@@ -1753,11 +1813,8 @@ app.get('/cards', requireAuth, async (req, res) => {
               name: 'Travel Multi-Currency',
               kind: 'virtual',
               network: 'Mastercard',
-              last4: '9912',
-              number: '5412 9900 0011 9912',
-              cvv: '831',
-              holder: `${first} ${last}`,
-              exp: '11/27',
+              ...newCardDetails('Mastercard'),
+              holder,
               frozen: false,
               scheme: 'cyan',
               walletId: travelWalletId,
@@ -1769,7 +1826,7 @@ app.get('/cards', requireAuth, async (req, res) => {
       }
     }
 
-    res.status(200).json(cards);
+    res.status(200).json(await withMonthSpend(userId, cards));
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve cards', message: error.message });
   }
@@ -1787,20 +1844,16 @@ app.post('/cards', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Wallet not found' });
     }
 
-    const last4 = Math.floor(1000 + Math.random() * 9000).toString();
-    const number = `4182 ${Math.floor(1000 + Math.random() * 9000)} ${Math.floor(1000 + Math.random() * 9000)} ${last4}`;
-    const cvv = Math.floor(100 + Math.random() * 900).toString();
-    const exp = '12/30';
+    const network = kind === 'physical' ? 'Visa' : 'Mastercard';
+    const details = newCardDetails(network);
+    const cardHolder = typeof holder === 'string' && holder.trim() ? holder.trim() : await cardHolderFor((req as any).user.email);
     const card = await prisma.card.create({
       data: {
         name,
         kind,
-        network: kind === 'physical' ? 'Visa' : 'Mastercard',
-        last4,
-        number,
-        cvv,
-        holder: holder || 'FinVault Holder',
-        exp,
+        network,
+        ...details,
+        holder: cardHolder,
         frozen: false,
         scheme: scheme || 'violet',
         walletId,
@@ -1843,7 +1896,7 @@ app.put('/cards/:id/freeze', requireAuth, async (req, res) => {
       where: { id },
       data: { frozen }
     });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to freeze/unfreeze card', message: error.message });
   }
@@ -1865,7 +1918,7 @@ app.put('/cards/:id/limit', requireAuth, async (req, res) => {
       where: { id },
       data: { limit: parseFloat(limit) }
     });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to update card limit', message: error.message });
   }
@@ -1885,7 +1938,7 @@ app.put('/cards/:id/controls', requireAuth, async (req, res) => {
     if (typeof cashWithdrawalEnabled === 'boolean') data.cashWithdrawalEnabled = cashWithdrawalEnabled;
 
     const updated = await prisma.card.update({ where: { id }, data });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to update card controls', message: error.message });
   }
@@ -1947,30 +2000,8 @@ app.get('/goals', requireAuth, async (req, res) => {
       where: { userId }
     });
 
-    if (goals.length === 0) {
-      const defaultGoals = [
-        { name: 'Japan Trip',     target: 4000,  saved: 2680, hue: 12,  icon: 'plane',  due: 'Oct 2026' },
-        { name: 'Emergency Fund', target: 10000, saved: 8200, hue: 158, icon: 'shield', due: 'No date' },
-        { name: 'New MacBook',    target: 2500,  saved: 900,  hue: 265, icon: 'laptop', due: 'Mar 2026' },
-        { name: 'Car Deposit',    target: 6000,  saved: 1500, hue: 230, icon: 'car',    due: 'Jul 2027' }
-      ];
-
-      goals = await Promise.all(
-        defaultGoals.map(g =>
-          prisma.savingsGoal.create({
-            data: {
-              userId,
-              name: g.name,
-              target: g.target,
-              saved: g.saved,
-              hue: g.hue,
-              icon: g.icon,
-              due: g.due
-            }
-          })
-        )
-      );
-    }
+    // No demo goals: they were "saved" money nobody paid in, re-created after
+    // every delete (#137). A new user simply has no goals yet.
     res.status(200).json(goals);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve goals', message: error.message });
@@ -2172,8 +2203,11 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
       });
 
       if (checkingWallet && savingsWallet) {
-        const newCheckingBalance = parseFloat((checkingWallet.balance + savedAmount).toFixed(2));
-        const newSavingsBalance = Math.max(0, parseFloat((savingsWallet.balance - savedAmount).toFixed(2)));
+        // Never more than savings really holds: the old clamp at 0 credited
+        // checking with the difference, i.e. created money (#137).
+        const refund = goalRefundAmount(savedAmount, savingsWallet.balance);
+        const newCheckingBalance = parseFloat((checkingWallet.balance + refund).toFixed(2));
+        const newSavingsBalance = parseFloat((savingsWallet.balance - refund).toFixed(2));
 
         await prisma.$transaction([
           prisma.wallet.update({
@@ -2187,7 +2221,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
           prisma.balanceHistory.create({
             data: {
               walletId: checkingWallet.id,
-              amount: savedAmount,
+              amount: refund,
               balanceAfter: newCheckingBalance,
               reason: `Refund from deleted goal: ${existingGoal.name}`
             }
@@ -2195,7 +2229,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
           prisma.balanceHistory.create({
             data: {
               walletId: savingsWallet.id,
-              amount: -savedAmount,
+              amount: -refund,
               balanceAfter: newSavingsBalance,
               reason: `Goal deleted: ${existingGoal.name}`
             }
@@ -2205,7 +2239,7 @@ app.delete('/goals/:id', requireAuth, async (req, res) => {
               reference: `REFUND-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
               senderWalletId: savingsWallet.id,
               receiverWalletId: checkingWallet.id,
-              amount: savedAmount,
+              amount: refund,
               currency: 'EUR',
               status: 'confirmed',
               type: 'transfer',
@@ -2269,6 +2303,61 @@ app.get('/scheduled-payments', requireAuth, async (req, res) => {
   }
 });
 
+// ── Scheduled-payment runner (#140, audit B11) ────────────────────────────
+// Payments used to be listed as ACTIVE and never run. Hourly (and shortly
+// after boot) every due payment goes through executeTransfer(), the same path
+// as a transfer the customer sends by hand. A payment is claimed first — its
+// next run moved forward in one conditional update — so two overlapping runs
+// can never pay it twice. A failed run (e.g. insufficient balance) is skipped
+// until the next period and the customer is told; a one-time payment that
+// fails is marked failed.
+export async function runScheduledPayments(now = new Date()): Promise<{ paid: number; failed: number }> {
+  let paid = 0, failed = 0;
+  const due = await prisma.scheduledPayment.findMany({
+    where: { status: 'active', nextRunAt: { lte: now } },
+    orderBy: { nextRunAt: 'asc' },
+    take: 200,
+  });
+  for (const p of due) {
+    const next = nextFutureRun(p.nextRunAt, p.frequency, now);
+    const claimed = await prisma.scheduledPayment.updateMany({
+      where: { id: p.id, status: 'active', nextRunAt: p.nextRunAt },
+      data: next ? { nextRunAt: next, lastRunAt: now } : { status: 'completed', lastRunAt: now },
+    });
+    if (claimed.count === 0) continue; // another run took it
+
+    const label = p.targetName || p.targetEmail || p.targetIban || 'payee';
+    let result: Awaited<ReturnType<typeof executeTransfer>>;
+    try {
+      result = await executeTransfer({
+        userId: p.userId,
+        senderEmail: p.ownerEmail || 'scheduled payment',
+        senderWalletId: p.sourceWalletId,
+        receiverEmail: p.targetEmail || undefined,
+        receiverIban: p.targetEmail ? undefined : p.targetIban || undefined,
+        amount: p.amount,
+        description: p.description || `To ${label}`,
+      });
+    } catch (err: any) {
+      result = { ok: false, status: 500, error: err.message || 'Transfer failed' };
+    }
+
+    if (result.ok) {
+      paid++;
+      await prisma.notification.create({
+        data: { userId: p.userId, title: 'Scheduled payment sent', body: `${p.amount.toFixed(2)} ${p.currency} to ${label}.` },
+      }).catch(() => {});
+    } else {
+      failed++;
+      if (!next) await prisma.scheduledPayment.update({ where: { id: p.id }, data: { status: 'failed' } }).catch(() => {});
+      const body = `${p.amount.toFixed(2)} ${p.currency} to ${label} could not be sent: ${result.error}.${next ? ' We will try again at the next date.' : ''}`;
+      await prisma.notification.create({ data: { userId: p.userId, title: 'Scheduled payment failed', body } }).catch(() => {});
+      sendPushNotification(p.userId, 'Scheduled payment failed', body);
+    }
+  }
+  return { paid, failed };
+}
+
 app.post('/scheduled-payments', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { sourceWalletId, targetEmail, targetIban, targetName, amount, currency, description, frequency, nextRunAt } = req.body;
@@ -2300,7 +2389,8 @@ app.post('/scheduled-payments', requireAuth, async (req, res) => {
         currency: currency || 'EUR',
         description: description || '',
         frequency,
-        nextRunAt: new Date(nextRunAt)
+        nextRunAt: new Date(nextRunAt),
+        ownerEmail: (req as any).user.email || ''
       }
     });
     res.status(201).json(payment);
@@ -2314,8 +2404,9 @@ app.put('/scheduled-payments/:id', requireAuth, async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
 
-  if (!status || !['active', 'paused', 'completed'].includes(status)) {
-    return res.status(400).json({ error: 'status must be one of: active, paused, completed' });
+  // `cancelled` is what the customer chose; `completed` means it ran (#146).
+  if (!status || !['active', 'paused', 'completed', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'status must be one of: active, paused, completed, cancelled' });
   }
 
   try {
@@ -2357,12 +2448,17 @@ app.delete('/scheduled-payments/:id', requireAuth, async (req, res) => {
 app.get('/budgets', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return res.status(400).json({ error: 'month must be YYYY-MM' });
+  }
   try {
     const budgets = await prisma.budget.findMany({
       where: { userId, month },
       orderBy: { category: 'asc' }
     });
-    res.status(200).json(budgets);
+    const { mine, txs } = await spendingThisMonth(userId, month);
+    const byCategory = spendByCategory(txs, mine);
+    res.status(200).json(budgets.map(b => ({ ...b, currentSpend: byCategory.get(b.category as BudgetCategory) ?? 0 })));
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve budgets', message: error.message });
   }
@@ -2686,6 +2782,13 @@ const startWallet = () => {
     console.log(`[Wallet & Transaction Service] running on http://localhost:${PORT}`);
     startRabbitConsumer();
     healSeedAccountsWithRetry();
+    // Scheduled payments (#140): hourly, and once shortly after boot.
+    const runScheduled = () => runScheduledPayments()
+      .then(r => { if (r.paid || r.failed) console.log(`[Wallet Service] Scheduled payments: ${r.paid} paid, ${r.failed} failed`); })
+      .catch((err: any) => console.error('[Wallet Service] Scheduled-payment run failed:', err.message));
+    setTimeout(runScheduled, 30_000).unref();
+    setInterval(runScheduled, 60 * 60 * 1000).unref();
+
     // Wallets from before #98 hold account numbers the validator rejects.
     repairInvalidIbans(prisma as unknown as IbanRepairClient)
       .then((r) => {

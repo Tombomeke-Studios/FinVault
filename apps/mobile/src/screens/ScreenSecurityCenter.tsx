@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, Alert, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
+import { ScreenHeader } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { FadeSlideIn, Tappable } from '../components/Motion';
+import { THEME, themedSheet, tint } from '../theme';
+import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
+
+// iOS has no 'monospace' family; it would silently fall back to the proportional system font.
+const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 interface Session { id: string; expiresAt: string; }
 interface LinkedDevice { id: string; name: string; createdAt: string; lastUsedAt: string | null; }
@@ -40,7 +46,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetchSessions = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/sessions`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/sessions`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setSessions(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -48,7 +54,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetch2FAStatus = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/2fa/status`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/2fa/status`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) { const data = await res.json(); setTwoFAEnabled(data.enabled); }
     } catch {}
   }, [token, apiUrl]);
@@ -57,7 +63,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetchDevices = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/biometric-devices`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/biometric-devices`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setDevices(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -76,7 +82,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
         {
           text: 'Unlink', style: 'destructive', onPress: async () => {
             try {
-              const res = await fetch(`${apiUrl}/api/users/biometric-devices/${d.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+              const res = await authFetch(`${apiUrl}/api/users/biometric-devices/${d.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
               if (!res.ok && res.status !== 404) throw new Error();
               if (isThis) onThisDeviceRevoked?.();
               fire('Device unlinked', `${isThis ? 'This phone' : d.name} no longer signs in with ${bioLabel.toLowerCase()}.`, 'success');
@@ -95,7 +101,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/users/change-password`, {
+      const res = await authFetch(`${apiUrl}/api/users/change-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
@@ -118,10 +124,14 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
   const revokeSession = async (id: string) => {
     try {
-      await fetch(`${apiUrl}/api/users/sessions/${id}`, {
+      const res = await authFetch(`${apiUrl}/api/users/sessions/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) {
+        fire("Couldn't revoke the session", await errorText(res, 'Please try again.'), 'error');
+        return;
+      }
       fire('Session revoked', 'The session has been terminated.', 'success');
       fetchSessions();
     } catch { fire('Error', 'Failed to revoke session.', 'error'); }
@@ -130,49 +140,44 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Security Center</Text>
-        </View>
+        <ScreenHeader title="Security Center" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
-        <TouchableOpacity style={styles.actionCard} onPress={() => setPwOpen(true)}>
+        <Tappable style={styles.actionCard} onPress={() => setPwOpen(true)}>
           <View style={styles.actionIcon}><Icon name="lock" size={20} color={THEME.colors.accent} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.actionTitle}>Change Password</Text>
             <Text style={styles.actionSub}>Update your account password</Text>
           </View>
           <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
 
       <FadeSlideIn delay={90}>
-        <TouchableOpacity style={styles.actionCard} onPress={async () => {
+        <Tappable style={styles.actionCard} onPress={async () => {
           if (twoFAEnabled) {
             setTwoFAOpen(true);
           } else {
             try {
-              const res = await fetch(`${apiUrl}/api/users/2fa/setup`, {
+              const res = await authFetch(`${apiUrl}/api/users/2fa/setup`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}` }
               });
               if (res.ok) { const data = await res.json(); setTwoFASetup(data); setTwoFAOpen(true); }
             } catch { fire('Error', 'Failed to setup 2FA', 'error'); }
           }
         }}>
-          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.accentSoft }]}>
-            <Icon name="shield" size={20} color={twoFAEnabled ? '#34d399' : THEME.colors.accent} />
+          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.accentSoft }]}>
+            <Icon name="shield" size={20} color={twoFAEnabled ? THEME.colors.pos : THEME.colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.actionTitle}>Two-Factor Authentication</Text>
             <Text style={styles.actionSub}>{twoFAEnabled ? 'Enabled — tap to disable' : 'Protect your account with TOTP'}</Text>
           </View>
-          <View style={{ backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? '#34d399' : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
+          <View style={{ backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? THEME.colors.pos : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
           </View>
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
 
       <FadeSlideIn delay={120}>
@@ -183,9 +188,9 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
               <Text style={styles.sessionLabel}>Session</Text>
               <Text style={styles.sessionExpiry}>Expires {new Date(s.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
             </View>
-            <TouchableOpacity onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Revoke</Text>
-            </TouchableOpacity>
+            <Tappable onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Revoke</Text>
+            </Tappable>
           </View>
         ))}
       </FadeSlideIn>
@@ -206,14 +211,14 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
                   Linked {shortDate(d.createdAt)}{d.lastUsedAt ? ` · last used ${shortDate(d.lastUsedAt)}` : ' · not used yet'}
                 </Text>
               </View>
-              <TouchableOpacity
+              <Tappable
                 onPress={() => revokeDevice(d)}
                 hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Unlink ${isThis ? 'this phone' : d.name}`}
               >
                 <Text style={{ color: THEME.colors.neg, fontSize: 13, fontWeight: '600' }}>Unlink</Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           );
         })}
@@ -224,9 +229,9 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
           <TextInput style={styles.input} placeholder="Current password" placeholderTextColor={THEME.colors.text3} value={currentPw} onChangeText={setCurrentPw} secureTextEntry />
           <TextInput style={styles.input} placeholder="New password (min 8 chars)" placeholderTextColor={THEME.colors.text3} value={newPw} onChangeText={setNewPw} secureTextEntry />
           <TextInput style={styles.input} placeholder="Confirm new password" placeholderTextColor={THEME.colors.text3} value={confirmPw} onChangeText={setConfirmPw} secureTextEntry />
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={changePassword} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={changePassword} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Changing...' : 'Change Password'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -238,8 +243,8 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
                 Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
               </Text>
               <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: THEME.radius.lg }}>
-                <Text style={{ fontSize: 11, color: '#000', textAlign: 'center', fontFamily: 'monospace' }}>[QR Code — scan in authenticator app]</Text>
-                <Text selectable style={{ fontSize: 12, color: '#333', textAlign: 'center', marginTop: 8, fontFamily: 'monospace', letterSpacing: 1 }}>{twoFASetup.secret}</Text>
+                <Text style={{ fontSize: 11, color: '#000', textAlign: 'center', fontFamily: MONO }}>[QR Code — scan in authenticator app]</Text>
+                <Text selectable style={{ fontSize: 12, color: '#333', textAlign: 'center', marginTop: 8, fontFamily: MONO, letterSpacing: 1 }}>{twoFASetup.secret}</Text>
               </View>
               <Text style={{ color: THEME.colors.text3, fontSize: 12, textAlign: 'center' }}>
                 Or enter this key manually: <Text style={{ fontWeight: '700', color: THEME.colors.text }}>{twoFASetup.secret}</Text>
@@ -261,14 +266,14 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             maxLength={6}
             autoFocus
           />
-          <TouchableOpacity
+          <Tappable
             style={[styles.ctaBtn, { width: '100%' }, (twoFALoading || twoFACode.length !== 6) && { opacity: 0.5 }]}
             disabled={twoFALoading || twoFACode.length !== 6}
             onPress={async () => {
               setTwoFALoading(true);
               try {
                 const endpoint = twoFAEnabled ? '/api/users/2fa/disable' : '/api/users/2fa/verify';
-                const res = await fetch(`${apiUrl}${endpoint}`, {
+                const res = await authFetch(`${apiUrl}${endpoint}`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                   body: JSON.stringify({ code: twoFACode }),
@@ -288,7 +293,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             }}
           >
             <Text style={styles.ctaBtnText}>{twoFALoading ? 'Verifying...' : twoFAEnabled ? 'Disable 2FA' : 'Enable 2FA'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>
@@ -297,8 +302,6 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   sectionTitle: { fontSize: 12, fontWeight: '700', color: THEME.colors.text3, marginTop: 24, marginBottom: 12, paddingHorizontal: 16, letterSpacing: 1, textTransform: 'uppercase' as const },
   actionCard: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, alignItems: 'center', gap: 14, marginBottom: 10, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   actionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: THEME.colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

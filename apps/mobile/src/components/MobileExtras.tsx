@@ -1,16 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, KeyboardAvoidingView, Modal, PanResponder,
-  Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
-  TouchableOpacity, View,
+  Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, PanResponder,
+  Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Icon } from './Icon';
 import { BankCard } from './BankCard';
 import { money } from './UI';
-import { useReducedMotion } from './Motion';
+import { useReducedMotion, useSheetDepth, Tappable } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { haptic } from '../haptics';
 import { THEME, themedSheet } from '../theme';
 
 const SCREEN_H = Dimensions.get('window').height;
@@ -27,6 +26,7 @@ export function MobileSheet({ open, onClose, title, children }: {
   const dragY = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
+  useSheetDepth(open);
 
   useEffect(() => {
     if (open) {
@@ -34,10 +34,14 @@ export function MobileSheet({ open, onClose, title, children }: {
       dragY.setValue(0);
       if (reduced) { progress.setValue(1); return; }
       progress.setValue(0);
-      Animated.spring(progress, { toValue: 1, tension: 62, friction: 13, useNativeDriver: true }).start();
+      // Stiffer and nearly critically damped: it arrives quickly and settles
+      // without bouncing past its resting edge (which would flash the scrim
+      // underneath it).
+      Animated.spring(progress, { toValue: 1, tension: 100, friction: 19, useNativeDriver: true }).start();
     } else if (visible) {
       if (reduced) { progress.setValue(0); setVisible(false); return; }
-      Animated.timing(progress, { toValue: 0, duration: 180, useNativeDriver: true })
+      // Leaves accelerating, like it is falling away.
+      Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true })
         .start(({ finished }) => { if (finished) setVisible(false); });
     }
   }, [open]);
@@ -85,7 +89,7 @@ export function MobileSheet({ open, onClose, title, children }: {
             {!!title && (
               <View style={styles.sheetHeader}>
                 <Text style={styles.sheetTitle}>{title}</Text>
-                <TouchableOpacity
+                <Tappable
                   onPress={onClose}
                   style={styles.closeBtn}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -93,7 +97,7 @@ export function MobileSheet({ open, onClose, title, children }: {
                   accessibilityRole="button"
                 >
                   <Icon name="x" size={18} color={THEME.colors.text3} />
-                </TouchableOpacity>
+                </Tappable>
               </View>
             )}
           </View>
@@ -151,7 +155,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
           <BankCard card={card} revealed={revealed} />
         </View>
 
-        <TouchableOpacity
+        <Tappable
           style={styles.btnGhost}
           onPress={() => setReveal(!revealed)}
           accessibilityLabel={revealed ? 'Hide sensitive details' : 'Reveal sensitive details'}
@@ -161,7 +165,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
           <Text style={styles.btnGhostText}>
             {revealed ? 'Hide sensitive details' : 'Tap to reveal details'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
 
         <View style={styles.infoRows}>
           {rows.map((r, i) => (
@@ -174,7 +178,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
                 <Text style={styles.infoValue}>{r.value}</Text>
               </View>
               {!!r.copy && revealed && (
-                <TouchableOpacity
+                <Tappable
                   onPress={() => copy(r.copy, r.label)}
                   style={styles.copyBtn}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -182,7 +186,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
                   accessibilityRole="button"
                 >
                   <Icon name="copy" size={16} color={THEME.colors.accent} />
-                </TouchableOpacity>
+                </Tappable>
               )}
             </View>
           ))}
@@ -199,35 +203,43 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
   );
 }
 
-// ── Card Limits sheet ──────────────────────────────────────────────────
-export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
+// ── Card limit sheet ───────────────────────────────────────────────────
+// Only the monthly limit lives here. The contactless/foreign switches that
+// used to sit in this sheet were local state that saved nothing and could
+// contradict the real switches on the Cards screen (#140).
+export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
   card: any;
   open: boolean;
   onClose: () => void;
-  fire: (t: string, b: string, type?: string) => void;
-  onSaveLimits: (limit: number) => void;
+  /** Resolves true when the server saved it; the caller shows the toast. */
+  onSaveLimits: (limit: number) => Promise<boolean>;
 }) {
-  const [contactless, setContactless] = useState(true);
-  const [foreign, setForeign] = useState(true);
   const [limitVal, setLimitVal] = useState(card?.limit || 2000);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (card) {
-      setLimitVal(card.limit);
-    }
-  }, [card]);
+    if (card) setLimitVal(card.limit);
+  }, [card, open]);
+
+  const valid = limitVal > 0;
+  const save = async () => {
+    if (!valid || saving) return;
+    setSaving(true);
+    const ok = await onSaveLimits(limitVal);
+    setSaving(false);
+    if (ok) onClose();
+  };
 
   return (
-    <MobileSheet open={open} onClose={onClose} title="Card controls">
+    <MobileSheet open={open} onClose={onClose} title="Monthly limit">
       <View style={styles.limitsForm}>
-        {/* Custom spending limit input & chips */}
         <View style={{ gap: 8 }}>
-          <Text style={styles.label}>Monthly Spending Limit (€)</Text>
+          <Text style={styles.label}>Monthly spending limit (€)</Text>
           <TextInput
             style={styles.amountInput}
-            value={String(limitVal)}
+            value={limitVal ? String(limitVal) : ''}
             onChangeText={v => setLimitVal(parseInt(v.replace(/[^0-9]/g, '')) || 0)}
-            keyboardType="numeric"
+            keyboardType="number-pad"
             placeholder="2000"
             placeholderTextColor={THEME.colors.text3}
             accessibilityLabel="Monthly spending limit in euros"
@@ -236,7 +248,7 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
             {[500, 1000, 2000, 5000].map(v => {
               const active = limitVal === v;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={v}
                   style={[styles.chip, active && styles.chipActive]}
                   onPress={() => setLimitVal(v)}
@@ -245,55 +257,23 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
                   accessibilityState={{ selected: active }}
                 >
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>€{v}</Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
+          {!valid && <Text style={[styles.label, { color: THEME.colors.neg }]}>Enter a limit above €0.</Text>}
         </View>
 
-        {/* Toggle rows */}
-        <View style={styles.controlsList}>
-          <View style={styles.controlToggleRow}>
-            <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(52, 211, 153, 0.16)' }]}>
-                <Icon name="send" size={16} color={THEME.colors.accent} />
-              </View>
-              <Text style={styles.controlText}>Contactless payments</Text>
-            </View>
-            <Switch
-              value={contactless}
-              onValueChange={v => { haptic.select(); setContactless(v); }}
-              trackColor={{ false: THEME.colors.surface2, true: THEME.colors.accent }}
-              thumbColor="#fff"
-              accessibilityLabel="Contactless payments"
-            />
-          </View>
-
-          <View style={styles.controlToggleRow}>
-            <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(6, 182, 212, 0.16)' }]}>
-                <Icon name="plane" size={16} color="#06b6d4" />
-              </View>
-              <Text style={styles.controlText}>Foreign transactions</Text>
-            </View>
-            <Switch
-              value={foreign}
-              onValueChange={v => { haptic.select(); setForeign(v); }}
-              trackColor={{ false: THEME.colors.surface2, true: THEME.colors.accent }}
-              thumbColor="#fff"
-              accessibilityLabel="Foreign transactions"
-            />
-          </View>
-        </View>
-
-        <TouchableOpacity
-          style={styles.btnPrimary}
-          onPress={() => { onSaveLimits(limitVal); onClose(); fire('Settings saved', 'Your card controls have been updated.', 'success'); }}
-          accessibilityLabel="Save card controls"
+        <Tappable
+          style={[styles.btnPrimary, (!valid || saving) && { opacity: 0.5 }]}
+          onPress={save}
+          disabled={!valid || saving}
+          accessibilityLabel="Save monthly limit"
           accessibilityRole="button"
+          accessibilityState={{ disabled: !valid || saving, busy: saving }}
         >
-          <Text style={styles.btnPrimaryText}>Save controls</Text>
-        </TouchableOpacity>
+          <Text style={styles.btnPrimaryText}>{saving ? 'Saving…' : 'Save limit'}</Text>
+        </Tappable>
       </View>
     </MobileSheet>
   );
@@ -403,32 +383,6 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   limitsForm: {
     gap: 20,
-  },
-  controlsList: {
-    gap: 12,
-  },
-  controlToggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  iconDesc: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  controlCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  controlText: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: THEME.colors.text,
   },
   btnPrimary: {
     backgroundColor: THEME.colors.accent,
