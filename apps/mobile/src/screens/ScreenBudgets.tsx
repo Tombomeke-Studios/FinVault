@@ -7,6 +7,7 @@ import { FadeSlideIn, AnimatedProgressBar, Tappable } from '../components/Motion
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface Budget {
   id: string;
@@ -60,6 +61,8 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
         setCreateOpen(false);
         setLimit('');
         fetchBudgets();
+      } else {
+        fire("Couldn't set the budget", await errorText(res, 'Please try again.'), 'error');
       }
     } catch { fire('Error', 'Failed to create budget.', 'error'); }
     setLoading(false);
@@ -67,9 +70,13 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
 
   const remove = async (id: string) => {
     try {
-      await authFetch(`${apiUrl}/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-      fire('Removed', 'Budget removed.', 'success');
-      fetchBudgets();
+      const res = await authFetch(`${apiUrl}/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) {
+        fire('Removed', 'Budget removed.', 'success');
+        fetchBudgets();
+      } else {
+        fire("Couldn't remove the budget", await errorText(res, 'Please try again.'), 'error');
+      }
     } catch { fire('Error', 'Failed to remove.', 'error'); }
   };
 

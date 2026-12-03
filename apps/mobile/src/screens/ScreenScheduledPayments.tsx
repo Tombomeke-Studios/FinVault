@@ -7,6 +7,7 @@ import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface ScheduledPayment {
   id: string;
@@ -77,6 +78,8 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
         setCreateOpen(false);
         setTarget(''); setTargetName(''); setAmt(''); setDesc('');
         fetchPayments();
+      } else {
+        fire("Couldn't schedule the payment", await errorText(res, 'Please try again.'), 'error');
       }
     } catch { fire('Error', 'Failed to create scheduled payment.', 'error'); }
     setLoading(false);

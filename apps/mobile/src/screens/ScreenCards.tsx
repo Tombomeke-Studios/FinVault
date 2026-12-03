@@ -9,6 +9,7 @@ import { THEME, themedSheet, tint } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 /* Animated selection state for the stacked card list. The selected card
    eases up and comes to full size; the others recede (smaller, dimmer). On
@@ -114,6 +115,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === id ? updated : c));
         fire(updated.frozen ? 'Card frozen' : 'Card unfrozen', updated.frozen ? 'Payments temporarily locked.' : 'Payments re-enabled.', 'success');
+      } else {
+        fire("Couldn't change the card lock", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to toggle card lock: ' + e.message, 'error');
@@ -141,6 +144,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === id ? updated : c));
         fire(updated[field] ? `${label} enabled` : `${label} disabled`, '', 'success');
+      } else {
+        fire("Couldn't update the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', `Failed to toggle ${label}: ` + e.message, 'error');
@@ -198,6 +203,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         setNewCardName('');
         setSelCardIdx(cards.length);
         fire('Success', `Your new ${created.kind} card (${created.name}) has been ordered!`, 'success');
+      } else {
+        fire("Couldn't order the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to order card: ' + e.message, 'error');
@@ -223,6 +230,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === activeCard.id ? updated : c));
         fire('Success', `Cap limit updated to ${money(updated.limit)}.`, 'success');
+      } else {
+        fire("Couldn't save the limit", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to save limits: ' + e.message, 'error');

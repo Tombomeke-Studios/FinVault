@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  Animated, TextInput, Alert, ActivityIndicator,
+  Animated, TextInput, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
@@ -16,6 +16,7 @@ interface AccountDashboardProps {
   data: AppData;
   navigate: (r: string) => void;
   onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<void>;
+  fire: (title: string, body?: string, type?: 'success' | 'info' | 'warn' | 'error') => void;
 }
 
 /* ── per-type accent colours ── */
@@ -30,7 +31,7 @@ function walletIcon(type: string): string {
   return 'card';
 }
 
-export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer }: AccountDashboardProps) {
+export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer, fire }: AccountDashboardProps) {
   const { wallets, transactions } = data;
   const wallet = wallets.find(w => w.id === walletId);
 
@@ -73,10 +74,10 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
 
   const doTransfer = async () => {
     const val = parseFloat(transferAmt);
-    if (!val || val <= 0) { Alert.alert('Invalid amount', 'Please enter a valid amount.'); return; }
-    if (!fromWallet) { Alert.alert('No source', 'No other account to transfer from.'); return; }
+    if (!val || val <= 0) { fire('Invalid amount', 'Enter an amount above zero.', 'warn'); return; }
+    if (!fromWallet) { fire('No source account', 'You have no other account to move money from.', 'warn'); return; }
     if (fromWallet.balance < val) {
-      Alert.alert('Insufficient funds', `${fromWallet.name || fromWallet.type} only has ${money(fromWallet.balance, fromWallet.currency)}.`);
+      fire('Not enough money', `${fromWallet.name || fromWallet.type} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
       return;
     }
     setTransferring(true);

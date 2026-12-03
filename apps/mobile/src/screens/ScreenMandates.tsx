@@ -5,6 +5,7 @@ import { money, ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface Mandate {
   id: string;
@@ -52,6 +53,8 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
             if (res.ok) {
               fire('Cancelled', 'Direct debit mandate cancelled.', 'success');
               fetchMandates();
+            } else {
+              fire("Couldn't cancel the mandate", await errorText(res, 'Please try again.'), 'error');
             }
           } catch { fire('Error', 'Failed to cancel mandate.', 'error'); }
         }

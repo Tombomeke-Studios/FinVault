@@ -9,6 +9,7 @@ import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
 
@@ -89,11 +90,10 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         fire('Goal updated', `"${editName}" has been saved.`, 'success');
         setEditGoalId(null);
       } else {
-        const err = await res.json();
-        Alert.alert('Error', err.error || 'Failed to update goal');
+        fire("Couldn't save the goal", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
-      Alert.alert('Error', 'Failed to update goal: ' + e.message);
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
   };
 
@@ -124,11 +124,10 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             }
             fire('Goal removed', `"${g.name}" has been deleted.`, 'info');
           } else {
-            const err = await res.json();
-            Alert.alert('Error', err.error || 'Failed to delete goal');
+            fire("Couldn't delete the goal", await errorText(res, 'Please try again.'), 'error');
           }
         } catch (e: any) {
-          Alert.alert('Error', 'Failed to delete goal: ' + e.message);
+          fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
         }
       }},
     ]);
@@ -146,7 +145,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
 
   const handleAddSavings = async () => {
     const val = parseFloat(addAmt);
-    if (!val || val <= 0) { Alert.alert('Error', 'Please enter a valid amount.'); return; }
+    if (!val || val <= 0) { fire('Invalid amount', 'Enter an amount above zero.', 'warn'); return; }
 
     setLoading(true);
 
@@ -203,16 +202,16 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
         setTransactions(prev => [transaction, ...prev]);
         announceFunding({ ...goal, saved: activeGoal?.saved ?? goal.saved }, goal.saved, val);
+        setAddAmt('');
+        setActiveGoalId(null);
       } else {
-        const err = await res.json();
-        Alert.alert('Funding failed', err.message || 'Could not stash funds.');
+        // Keep the sheet and the amount so the customer can fix it (#146, B21).
+        fire('Funding failed', await errorText(res, 'Could not add money to this goal.'), 'error');
       }
-    } catch (e: any) {
-      Alert.alert('Error', 'Failed to fund savings goal: ' + e.message);
+    } catch {
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     } finally {
       setLoading(false);
-      setAddAmt('');
-      setActiveGoalId(null);
     }
   };
 
@@ -260,9 +259,11 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setNewName('');
         setNewTarget('');
         fire('Success', `Savings vault "${goal.name}" created successfully!`, 'success');
+      } else {
+        fire("Couldn't create the goal", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
-      Alert.alert('Error', 'Failed to create goal: ' + e.message);
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
   };
 

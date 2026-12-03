@@ -6,6 +6,7 @@ import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 // iOS has no 'monospace' family; it would silently fall back to the proportional system font.
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -123,10 +124,14 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
   const revokeSession = async (id: string) => {
     try {
-      await authFetch(`${apiUrl}/api/users/sessions/${id}`, {
+      const res = await authFetch(`${apiUrl}/api/users/sessions/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) {
+        fire("Couldn't revoke the session", await errorText(res, 'Please try again.'), 'error');
+        return;
+      }
       fire('Session revoked', 'The session has been terminated.', 'success');
       fetchSessions();
     } catch { fire('Error', 'Failed to revoke session.', 'error'); }

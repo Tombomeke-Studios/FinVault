@@ -42,6 +42,7 @@ import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
 import { monthlyCashflow, txFlow } from './src/lib/flow';
 import { authFetch, setAuthHandlers } from './src/api';
+import { errorText } from './src/lib/apiError';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -1152,7 +1153,7 @@ function AppContent() {
   const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<void> => {
     const fromWallet = wallets.find(w => w.id === fromWalletId);
     const toWallet   = wallets.find(w => w.id === toWalletId);
-    if (!fromWallet || !toWallet) { Alert.alert('Error', 'Account not found.'); return; }
+    if (!fromWallet || !toWallet) { fire('Account not found', 'Refresh and try again.', 'error'); return; }
 
     if (token && token !== 'mock-token') {
       try {
@@ -1173,8 +1174,7 @@ function AppContent() {
           setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${toWallet.name || (toWallet.type === 'savings' ? 'Savings Vault' : toWallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}` }), 320);
           return;
         } else {
-          const err = await res.json();
-          Alert.alert('Transfer failed', err.error || err.message || 'Could not complete transfer.');
+          fire('Transfer failed', await errorText(res, 'Could not complete the transfer.'), 'error');
           return;
         }
       } catch {
@@ -1235,6 +1235,7 @@ function AppContent() {
           data={appData}
           navigate={setRoute}
           onOwnTransfer={handleOwnTransfer}
+          fire={fire}
         />
       );
     }

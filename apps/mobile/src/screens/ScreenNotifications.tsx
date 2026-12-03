@@ -5,6 +5,7 @@ import { ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface Notification {
   id: string;
@@ -46,10 +47,11 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
   const markAllRead = async () => {
     try {
-      await authFetch(`${apiUrl}/api/notifications/read-all`, {
+      const res = await authFetch(`${apiUrl}/api/notifications/read-all`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) { fire("Couldn't mark them as read", await errorText(res, 'Please try again.'), 'error'); return; }
       setNotifications(prev => prev.map(n => ({ ...n, read: true })));
       fire('Done', 'All notifications marked as read.', 'success');
     } catch { fire('Error', 'Failed to mark all as read.', 'error'); }
