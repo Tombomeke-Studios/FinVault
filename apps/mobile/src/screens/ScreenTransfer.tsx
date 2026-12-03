@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, Avatar } from '../components/UI';
-import { PressableScale } from '../components/Motion';
+import { PressableScale, Tappable } from '../components/Motion';
 import { initialsOf } from '../lib/accounts';
 import { haptic } from '../haptics';
 import QRCode from 'react-native-qrcode-svg';
@@ -154,22 +154,22 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
 
       {/* Tabs */}
       <View style={styles.tabs}>
-        <TouchableOpacity
+        <Tappable
           style={[styles.tab, mode === 'send' ? styles.tabActive : null]}
           onPress={() => setMode('send')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'send' }}
         >
           <Text style={[styles.tabText, mode === 'send' ? styles.tabTextActive : null]}>SEND MONEY</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </Tappable>
+        <Tappable
           style={[styles.tab, mode === 'request' ? styles.tabActive : null]}
           onPress={() => setMode('request')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'request' }}
         >
           <Text style={[styles.tabText, mode === 'request' ? styles.tabTextActive : null]}>REQUEST MONEY</Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
 
       {/* A scanned payment request (#436): paid as that request, not as a transfer */}
@@ -180,7 +180,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
             <Text style={styles.requestAmount}>{money(scannedRequest.amount, scannedRequest.currency)}</Text>
             <Text style={styles.requestText}>{scannedRequest.description}</Text>
           </View>
-          <TouchableOpacity
+          <Tappable
             style={styles.submitBtn}
             onPress={payScanned}
             disabled={payingRequest}
@@ -189,10 +189,10 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
           >
             <Icon name="send" size={16} color={THEME.colors.onAccent} />
             <Text style={styles.submitText}>{payingRequest ? 'Paying…' : `Pay ${money(scannedRequest.amount, scannedRequest.currency)}`}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setScannedRequest(null)} accessibilityRole="button" disabled={payingRequest}>
+          </Tappable>
+          <Tappable onPress={() => setScannedRequest(null)} accessibilityRole="button" disabled={payingRequest}>
             <Text style={styles.requestCancel}>Cancel</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       )}
 
@@ -204,13 +204,13 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
             <Text style={styles.label}>Source wallet</Text>
             <View style={styles.walletPicker}>
               {data.wallets.map(w => (
-                <TouchableOpacity key={w.id} onPress={() => setSelWallet(w.id)} style={[
+                <Tappable key={w.id} onPress={() => setSelWallet(w.id)} style={[
                   styles.walletOption,
                   selWallet === w.id ? styles.walletOptionActive : null
                 ]}>
                   <Text style={[styles.walletName, selWallet === w.id ? styles.walletNameActive : null]}>{w.name}</Text>
                   <Text style={styles.walletBal}>{money(w.balance, w.currency)}</Text>
-                </TouchableOpacity>
+                </Tappable>
               ))}
             </View>
           </View>
@@ -246,7 +246,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
 
         {/* Scan to pay (#43) */}
         {mode === 'send' && (
-          <TouchableOpacity
+          <Tappable
             onPress={() => setScanOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="Scan a payment QR code"
@@ -254,7 +254,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
           >
             <Icon name="card" size={16} color={THEME.colors.accent} />
             <Text style={{ color: THEME.colors.accent, fontWeight: '700', fontSize: 14 }}>Scan QR to pay</Text>
-          </TouchableOpacity>
+          </Tappable>
         )}
 
         {/* Recipient */}
@@ -306,8 +306,9 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
             {QUICK_AMOUNTS.map(q => {
               const on = parseFloat(amt) === q;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={q}
+                  haptics={false}
                   onPress={() => { haptic.select(); setAmt(String(q)); if (formError) setFormError(''); }}
                   style={[styles.quickChip, on && styles.quickChipOn]}
                   accessibilityRole="button"
@@ -315,7 +316,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
                   accessibilityLabel={`Amount ${q} euro`}
                 >
                   <Text style={[styles.quickText, on && styles.quickTextOn]}>€{q}</Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -363,7 +364,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
         )}
 
         {/* Submit button */}
-        <TouchableOpacity
+        <Tappable
           style={[styles.submitBtn, loading && { opacity: 0.7 }]}
           onPress={submit}
           disabled={loading}
@@ -374,7 +375,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
           <Text style={styles.submitText}>
             {loading ? 'Processing…' : mode === 'send' ? `Send ${amt ? money(parseFloat(amt)) : 'Funds'}` : 'Send Request'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
 
       <QrScanSheet

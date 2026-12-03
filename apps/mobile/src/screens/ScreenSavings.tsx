@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, Ring, catColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
+import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance, CelebratePop, ScaleIn } from '../components/Motion';
+import { goalPct, reachesGoal } from '../lib/goals';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
@@ -133,6 +134,14 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
   };
 
   const activeGoal = goals.find((g: any) => g.id === activeGoalId);
+  const openedAt = useListEntrance(goals.length > 0);
+
+  // Completing a goal gets its own moment: the card pops (CelebratePop) and
+  // the toast says so, which also gives the success haptic.
+  const announceFunding = (g: any, savedAfter: number, val: number) => {
+    if (reachesGoal(g.saved, savedAfter, g.target)) fire('Goal reached', `${g.name} is fully funded.`, 'success');
+    else fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+  };
 
   const handleAddSavings = async () => {
     const val = parseFloat(addAmt);
@@ -149,7 +158,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setGoals((prev: any[]) => prev.map((g: any) => {
           if (g.id === activeGoalId) {
             const saved = Math.min(g.target, g.saved + val);
-            fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+            announceFunding(g, saved, val);
             return { ...g, saved };
           }
           return g;
@@ -192,7 +201,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setWallets(prev => prev.map(w => w.id === wallet.id ? wallet : w));
         setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
         setTransactions(prev => [transaction, ...prev]);
-        fire('Savings updated', `${money(val)} added to ${goal.name}!`, 'success');
+        announceFunding({ ...goal, saved: activeGoal?.saved ?? goal.saved }, goal.saved, val);
       } else {
         const err = await res.json();
         Alert.alert('Funding failed', err.message || 'Could not stash funds.');
@@ -265,19 +274,20 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             <Text style={styles.title}>Goals</Text>
             <Text style={styles.subtitle}>Savings vaults and milestones.</Text>
           </View>
-          <TouchableOpacity style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)}>
+          <Tappable style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)}>
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newGoalBtnText}>New Goal</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         {/* Goals Grid */}
         <View style={styles.goalsContainer}>
           {goals.map((g: any, idx: number) => {
-            const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+            const pct = goalPct(g.saved, g.target);
             const done = pct >= 100;
             return (
-              <FadeSlideIn key={g.id} delay={idx * 50} style={[styles.card, styles.goalCard]}>
+              <StaggerIn key={g.id} index={idx} openedAt={openedAt}>
+              <CelebratePop active={done} delay={260} style={[styles.card, styles.goalCard]}>
                 <View style={styles.goalRow}>
                   <Ring pct={pct} size={54} thickness={6} color={catColor(g.hue)}>
                     <Icon name={g.icon} size={18} color={catColor(g.hue)} />
@@ -286,7 +296,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <View style={styles.goalTitleRow}>
                       <Text style={styles.goalName} numberOfLines={1}>{g.name}</Text>
                       {done ? (
-                        <Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text>
+                        <ScaleIn><Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text></ScaleIn>
                       ) : (
                         <Text style={[styles.goalPct, { color: catColor(g.hue) }]}>{pct}%</Text>
                       )}
@@ -301,7 +311,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                 <AnimatedProgressBar pct={pct} color={catColor(g.hue)} />
                 {/* Action buttons */}
                 <View style={styles.goalActions}>
-                  <TouchableOpacity
+                  <Tappable
                     style={[styles.goalActionBtn, styles.goalActionPrimary, done && { opacity: 0.5 }]}
                     onPress={() => !done && setActiveGoalId(g.id)}
                     disabled={done}
@@ -312,8 +322,8 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                   >
                     <Icon name="plus" size={14} color={THEME.colors.onAccent} />
                     <Text style={styles.goalActionPrimaryText}>Add funds</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </Tappable>
+                  <Tappable
                     style={styles.goalActionIcon}
                     onPress={() => openEdit(g)}
                     activeOpacity={0.7}
@@ -321,8 +331,8 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     accessibilityLabel={`Edit ${g.name}`}
                   >
                     <Icon name="edit" size={15} color={THEME.colors.text2} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </Tappable>
+                  <Tappable
                     style={[styles.goalActionIcon, { borderColor: tint(THEME.colors.neg, 0.3) }]}
                     onPress={() => handleDeleteGoal(g)}
                     activeOpacity={0.7}
@@ -330,9 +340,10 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     accessibilityLabel={`Delete ${g.name}`}
                   >
                     <Icon name="trash" size={15} color={THEME.colors.neg} />
-                  </TouchableOpacity>
+                  </Tappable>
                 </View>
-              </FadeSlideIn>
+              </CelebratePop>
+              </StaggerIn>
             );
           })}
           {goals.length === 0 && (
@@ -365,13 +376,13 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
 
           <View style={styles.quickChips}>
             {[20, 50, 100, 250].map(v => (
-              <TouchableOpacity key={v} style={styles.chip} onPress={() => setAddAmt(String(v))}>
+              <Tappable key={v} style={styles.chip} onPress={() => setAddAmt(String(v))}>
                 <Text style={styles.chipText}>+€{v}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, (loading || !addAmt) && { opacity: 0.5 }]}
             onPress={handleAddSavings}
             disabled={loading || !addAmt}
@@ -379,7 +390,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             accessibilityState={{ disabled: loading || !addAmt, busy: loading }}
           >
             <Text style={styles.submitText}>{loading ? 'Processing…' : 'Add funds'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -395,20 +406,20 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <Text style={styles.label}>Icon</Text>
           <View style={styles.quickChips}>
             {['plane', 'shield', 'laptop', 'car', 'heart', 'gift', 'globe', 'flame'].map(ic => (
-              <TouchableOpacity key={ic} style={[styles.iconChip, editIcon === ic && styles.iconChipActive]} onPress={() => setEditIcon(ic)} accessibilityRole="radio" accessibilityLabel={`Icon ${ic}`} accessibilityState={{ selected: editIcon === ic }}>
+              <Tappable key={ic} style={[styles.iconChip, editIcon === ic && styles.iconChipActive]} onPress={() => setEditIcon(ic)} accessibilityRole="radio" accessibilityLabel={`Icon ${ic}`} accessibilityState={{ selected: editIcon === ic }}>
                 <Icon name={ic} size={16} color={editIcon === ic ? THEME.colors.accent : THEME.colors.text2} />
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           <Text style={styles.label}>Color</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {[12, 158, 195, 230, 265, 300, 320].map(h => (
-              <TouchableOpacity key={h} onPress={() => setEditHue(h)} accessibilityRole="radio" accessibilityLabel={`Colour ${h}`} accessibilityState={{ selected: editHue === h }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: `hsl(${h}, 70%, 55%)`, borderWidth: editHue === h ? 3 : 2, borderColor: editHue === h ? THEME.colors.text : 'transparent' }} />
+              <Tappable key={h} onPress={() => setEditHue(h)} accessibilityRole="radio" accessibilityLabel={`Colour ${h}`} accessibilityState={{ selected: editHue === h }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: `hsl(${h}, 70%, 55%)`, borderWidth: editHue === h ? 3 : 2, borderColor: editHue === h ? THEME.colors.text : 'transparent' }} />
             ))}
           </View>
-          <TouchableOpacity style={[styles.submitBtn, (!editName || !parseFloat(editTarget)) && { opacity: 0.5 }]} onPress={handleEditGoal} disabled={!editName || !parseFloat(editTarget)}>
+          <Tappable style={[styles.submitBtn, (!editName || !parseFloat(editTarget)) && { opacity: 0.5 }]} onPress={handleEditGoal} disabled={!editName || !parseFloat(editTarget)}>
             <Text style={styles.submitText}>Save changes</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -439,7 +450,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <Text style={styles.label}>Icon</Text>
           <View style={styles.quickChips}>
             {['plane', 'shield', 'laptop', 'car', 'heart'].map(ic => (
-              <TouchableOpacity
+              <Tappable
                 key={ic}
                 style={[styles.iconChip, newIcon === ic && styles.iconChipActive]}
                 onPress={() => setNewIcon(ic)}
@@ -448,14 +459,14 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                 accessibilityState={{ selected: newIcon === ic }}
               >
                 <Icon name={ic} size={16} color={newIcon === ic ? THEME.colors.accent : THEME.colors.text2} />
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
           <Text style={styles.label}>Design Color</Text>
           <View style={styles.colorSwatchRow}>
             {[12, 158, 230, 265, 320].map(h => (
-              <TouchableOpacity
+              <Tappable
                 key={h}
                 style={[
                   styles.colorSwatch,
@@ -470,13 +481,13 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             ))}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, (!newName || !parseFloat(newTarget)) && { opacity: 0.5 }]}
             onPress={handleCreateGoal}
             disabled={!newName || !parseFloat(newTarget)}
           >
             <Text style={styles.submitText}>Create Goal</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>

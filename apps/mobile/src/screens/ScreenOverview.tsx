@@ -1,9 +1,9 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Animated } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor, EmptyState } from '../components/UI';
 import { BankCard } from '../components/BankCard';
-import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer } from '../components/Motion';
+import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer, Tappable } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
@@ -224,7 +224,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
           {wallets.map((wl: any) => {
             const accentCol = walletColor(wl.type);
             return (
-              <TouchableOpacity key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
+              <Tappable key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
                 style={[styles.accountCard, { borderTopColor: accentCol }]}
                 accessibilityRole="button"
                 accessibilityLabel={`${wl.name || 'Account'}, balance ${money(wl.balance, wl.currency)}`}
@@ -247,7 +247,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
                     <Text style={styles.viewLabel}>View →</Text>
                   )}
                 </View>
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </ScrollView>
@@ -257,9 +257,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
       <FadeSlideIn delay={160} style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={styles.sectionTitle}>Recent activity</Text>
-          <TouchableOpacity onPress={() => navigate('transactions')} accessibilityRole="button" accessibilityLabel="See all transactions" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Tappable onPress={() => navigate('transactions')} accessibilityRole="button" accessibilityLabel="See all transactions" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.seeAll}>See all</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
         <View>
           {recent.map((t: any, idx: number) => {
@@ -292,9 +292,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
         <FadeSlideIn delay={200} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>Spending</Text>
-            <TouchableOpacity onPress={() => navigate('analytics')} accessibilityRole="button" accessibilityLabel="Open analytics" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('analytics')} accessibilityRole="button" accessibilityLabel="Open analytics" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>Analytics</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <View style={{ gap: 10 }}>
             {topCats.map(c => {
@@ -325,9 +325,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
         <FadeSlideIn delay={240} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>My card</Text>
-            <TouchableOpacity onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel="Manage cards" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel="Manage cards" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>Manage</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <BankCard card={card} />
         </FadeSlideIn>
@@ -338,9 +338,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
         <FadeSlideIn delay={280} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>Goals</Text>
-            <TouchableOpacity onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel="See all goals" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel="See all goals" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>See all</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <View style={{ gap: 14 }}>
             {goalsPreview.map((g: any) => {

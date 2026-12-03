@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
 
@@ -129,9 +129,9 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
               <View style={{ alignItems: 'flex-end', gap: 6, marginLeft: 12 }}>
                 <Text style={styles.cardAmount}>{money(p.amount)}</Text>
                 {p.status === 'active' && (
-                  <TouchableOpacity onPress={() => cancel(p.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
+                  <Tappable onPress={() => cancel(p.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
                     <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </View>
             </View>
@@ -147,14 +147,14 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
           <TextInput style={styles.input} placeholder="Description" placeholderTextColor={THEME.colors.text3} value={desc} onChangeText={setDesc} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {['once', 'daily', 'weekly', 'monthly'].map(f => (
-              <TouchableOpacity key={f} style={[styles.freqChip, frequency === f && { backgroundColor: THEME.colors.accent }]} onPress={() => setFrequency(f)}>
+              <Tappable key={f} style={[styles.freqChip, frequency === f && { backgroundColor: THEME.colors.accent }]} onPress={() => setFrequency(f)}>
                 <Text style={[styles.freqText, frequency === f && { color: THEME.colors.onAccent }]}>{freqLabel(f)}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Creating...' : 'Schedule Payment'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>

@@ -21,6 +21,7 @@ import { ScreenTransactionDetail } from './src/screens/ScreenTransactionDetail';
 import { Shell } from './src/components/Shell';
 import { money, Avatar } from './src/components/UI';
 import { MobileSheet } from './src/components/MobileExtras';
+import { SheetDepthView } from './src/components/Motion';
 import { ToastHost, useToasts } from './src/components/Toast';
 import { Icon } from './src/components/Icon';
 import { saveSession, loadSession, clearSession, tryRefreshSession, revokeSession } from './src/session';
@@ -1292,7 +1293,9 @@ function AppContent() {
     <View key={`${theme.mode}-${theme.accent}-${hideAmounts ? 'h' : 'v'}`} style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle={THEME.statusBarStyle} backgroundColor={THEME.colors.bg} />
 
-      {/* Session restore splash, Auth screen, or Main application shell */}
+      {/* Session restore splash, Auth screen, or Main application shell.
+          SheetDepthView lets it recede while a bottom sheet is open. */}
+      <SheetDepthView>
       {restoring ? (
         <View style={styles.splash}>
           <View style={styles.splashLogo}>
@@ -1322,6 +1325,7 @@ function AppContent() {
           {renderScreen()}
         </Shell>
       )}
+      </SheetDepthView>
 
       {/* Plan upgrade sheet */}
       <UpgradePlanSheet

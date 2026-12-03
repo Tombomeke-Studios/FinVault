@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  View, Text, StyleSheet, ScrollView,
   Animated, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { PressableScale } from '../components/Motion';
+import { PressableScale, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
@@ -50,12 +50,12 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   if (!wallet) {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
+        <Tappable onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
           <View style={styles.backIcon}>
             <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
           </View>
           <Text style={styles.backLabel}>Accounts</Text>
-        </TouchableOpacity>
+        </Tappable>
         <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={() => navigate('overview')} />
       </View>
     );
@@ -94,12 +94,12 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     <View style={styles.container}>
 
       {/* ── Back nav ── */}
-      <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
+      <Tappable onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
         <View style={styles.backIcon}>
           <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
         </View>
         <Text style={styles.backLabel}>Accounts</Text>
-      </TouchableOpacity>
+      </Tappable>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -200,9 +200,9 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Account Activity</Text>
             {walletTxs.length > 6 && (
-              <TouchableOpacity onPress={() => navigate('transactions')} activeOpacity={0.7}>
+              <Tappable onPress={() => navigate('transactions')} activeOpacity={0.7}>
                 <Text style={[styles.seeAll, { color: ac.main }]}>See all →</Text>
-              </TouchableOpacity>
+              </Tappable>
             )}
           </View>
 
@@ -243,7 +243,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
             {otherWallets.map((w, i) => {
               const a = walletAccent(w.type);
               return (
-                <TouchableOpacity
+                <Tappable
                   key={w.id}
                   style={[styles.otherRow, i === 0 && { borderTopWidth: 0, paddingTop: 0 }]}
                   onPress={() => navigate(`account:${w.id}`)}
@@ -262,7 +262,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   <View style={styles.chevWrap}>
                     <Icon name="chevRight" size={13} color={THEME.colors.text3} />
                   </View>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -284,7 +284,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
               const a = walletAccent(w.type);
               const sel = (fromWalletId || otherWallets[0]?.id) === w.id;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={w.id}
                   onPress={() => setFromWalletId(w.id)}
                   style={[styles.sourceCard, sel && { borderColor: a.main, backgroundColor: a.soft }]}
@@ -300,7 +300,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                     <Text style={styles.sourceBal}>{money(w.balance, w.currency)} available</Text>
                   </View>
                   {sel && <Icon name="check" size={14} color={a.main} />}
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -331,14 +331,14 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           />
           <View style={styles.chips}>
             {[50, 100, 250, 500].map(v => (
-              <TouchableOpacity
+              <Tappable
                 key={v}
                 style={[styles.chip, transferAmt === String(v) && { borderColor: ac.main, backgroundColor: ac.soft }]}
                 onPress={() => setTransferAmt(String(v))}
                 activeOpacity={0.75}
               >
                 <Text style={[styles.chipText, transferAmt === String(v) && { color: ac.main }]}>+€{v}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
@@ -353,7 +353,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           />
 
           {/* Submit */}
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, { backgroundColor: ac.main, shadowColor: ac.main }, (!transferAmt || transferring) && { opacity: 0.5 }]}
             onPress={doTransfer}
             disabled={transferring || !transferAmt}
@@ -368,7 +368,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </Text>
                 </>
             }
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>

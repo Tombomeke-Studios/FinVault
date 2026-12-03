@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, ScreenHeader, EmptyState } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Receipt {
@@ -94,12 +94,12 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
 
       <FadeSlideIn delay={40}>
         <View style={styles.tabs}>
-          <TouchableOpacity style={[styles.tab, tab === 'receipts' && styles.tabActive]} onPress={() => setTab('receipts')}>
+          <Tappable style={[styles.tab, tab === 'receipts' && styles.tabActive]} onPress={() => setTab('receipts')}>
             <Text style={[styles.tabText, tab === 'receipts' && styles.tabTextActive]}>Receipts</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.tab, tab === 'requests' && styles.tabActive]} onPress={() => setTab('requests')}>
+          </Tappable>
+          <Tappable style={[styles.tab, tab === 'requests' && styles.tabActive]} onPress={() => setTab('requests')}>
             <Text style={[styles.tabText, tab === 'requests' && styles.tabTextActive]}>Payment Requests</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </FadeSlideIn>
 
@@ -141,12 +141,12 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
                 </View>
                 {r.direction === 'incoming' && r.status === 'pending' && (
                   <View style={styles.actions}>
-                    <TouchableOpacity style={[styles.action, styles.actionGhost, busyId !== null && styles.actionDisabled]} disabled={busyId !== null} onPress={() => settle(r, 'decline')} accessibilityRole="button">
+                    <Tappable style={[styles.action, styles.actionGhost, busyId !== null && styles.actionDisabled]} disabled={busyId !== null} onPress={() => settle(r, 'decline')} accessibilityRole="button">
                       <Text style={styles.actionGhostText}>Decline</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.action, styles.actionPrimary, busyId !== null && styles.actionDisabled]} disabled={busyId !== null} onPress={() => settle(r, 'pay')} accessibilityRole="button">
+                    </Tappable>
+                    <Tappable style={[styles.action, styles.actionPrimary, busyId !== null && styles.actionDisabled]} disabled={busyId !== null} onPress={() => settle(r, 'pay')} accessibilityRole="button">
                       <Text style={styles.actionPrimaryText}>{busyId === r.id ? 'Working…' : `Pay ${money(r.amount, r.currency)}`}</Text>
-                    </TouchableOpacity>
+                    </Tappable>
                   </View>
                 )}
               </View>

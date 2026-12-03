@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Dispute {
@@ -116,14 +116,14 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
           <Text style={{ color: THEME.colors.text2, fontSize: 13 }}>Select transaction</Text>
           <ScrollView style={{ maxHeight: 200 }}>
             {recentTxs.map(tx => (
-              <TouchableOpacity
+              <Tappable
                 key={tx.id}
                 style={[styles.txItem, selectedTxId === tx.id && { borderColor: THEME.colors.accent, borderWidth: 2 }]}
                 onPress={() => setSelectedTxId(tx.id)}
               >
                 <Text style={styles.txDesc} numberOfLines={1}>{tx.description}</Text>
                 <Text style={styles.txAmt}>{money(tx.amount)}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </ScrollView>
           <TextInput
@@ -134,9 +134,9 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
             onChangeText={setReason}
             multiline
           />
-          <TouchableOpacity style={[styles.ctaBtn, { marginTop: 8 }]} onPress={submit} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={submit} disabled={loading}>
             <Text style={styles.ctaBtnText}>{loading ? 'Submitting...' : 'File Dispute'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </ScrollView>

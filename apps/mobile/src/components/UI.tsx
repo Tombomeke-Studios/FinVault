@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Tappable } from './Motion';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 import { THEME, themedSheet, tint, hueColor } from '../theme';
@@ -230,9 +231,9 @@ export function ScreenHeader({ title, subtitle, onBack, right }: {
   return (
     <View style={styles.screenHeader}>
       {onBack && (
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={4} accessibilityRole="button" accessibilityLabel="Go back">
+        <Tappable onPress={onBack} style={styles.backBtn} hitSlop={4} accessibilityRole="button" accessibilityLabel="Go back">
           <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
-        </TouchableOpacity>
+        </Tappable>
       )}
       <View style={styles.screenHeaderText}>
         <Text style={styles.screenTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
@@ -246,9 +247,9 @@ export function ScreenHeader({ title, subtitle, onBack, right }: {
 /** Round accent button for a header's primary action (add, new, …). */
 export function HeaderAction({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.headerAction} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={label}>
+    <Tappable style={styles.headerAction} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={label}>
       <Icon name={icon} size={18} color={THEME.colors.onAccent} />
-    </TouchableOpacity>
+    </Tappable>
   );
 }
 
@@ -272,9 +273,9 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, framed = 
       <Text style={styles.emptyTitle} accessibilityRole="header">{title}</Text>
       {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
       {actionLabel && onAction ? (
-        <TouchableOpacity style={styles.emptyAction} onPress={onAction} accessibilityRole="button">
+        <Tappable style={styles.emptyAction} onPress={onAction} accessibilityRole="button">
           <Text style={styles.emptyActionText}>{actionLabel}</Text>
-        </TouchableOpacity>
+        </Tappable>
       ) : null}
     </View>
   );

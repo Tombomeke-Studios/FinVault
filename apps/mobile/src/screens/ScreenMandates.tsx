@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Alert, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, ScreenHeader, EmptyState } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
 interface Mandate {
@@ -92,9 +92,9 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
                 <Text style={styles.cardAmount}>{money(m.amount)}</Text>
                 <Text style={styles.cardSub}>Total: {money(m.totalCharged)}</Text>
                 {m.status === 'active' && (
-                  <TouchableOpacity onPress={() => cancelMandate(m.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
+                  <Tappable onPress={() => cancelMandate(m.id)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button">
                     <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Cancel</Text>
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </View>
             </View>

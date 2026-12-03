@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type NativeSyntheticEvent, type NativeScrollEvent, type PressableProps, type StyleProp, type LayoutChangeEvent, type GestureResponderEvent } from 'react-native';
 import { THEME } from '../theme';
 import { haptic } from '../haptics';
 import { Icon } from './Icon';
 import { odometerCells } from '../lib/odometer';
+import { entranceDelay, pressScaleFor } from '../lib/motion';
 
 /**
  * Shared motion primitives — one source of truth for press feedback,
@@ -81,6 +82,72 @@ export function PressableScale({
   );
 }
 
+// ── Tappable — drop-in TouchableOpacity with a springy press ────────
+// Same props and the same single-view layout as TouchableOpacity (the style
+// lands on the touchable itself), so swapping it in never moves anything.
+// While pressed it eases down by ~10 px whatever its size (lib/motion.ts
+// `pressScaleFor`) and dims slightly; on release it springs back with a
+// little overshoot. Unlike PressableScale it ticks when the press *lands*,
+// not on touch-down: rows sit in scroll views, and a tick on touch-down would
+// buzz on every scroll that starts on a row.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export type TappableProps = Omit<PressableProps, 'style' | 'children'> & {
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+  /** Opacity multiplier while pressed (TouchableOpacity's prop; default 0.85). */
+  activeOpacity?: number;
+  /** Fixed pressed scale; by default it is derived from the measured width. */
+  scaleTo?: number;
+  /** Light tick when the press lands (default on; off for surfaces that tick themselves). */
+  haptics?: boolean;
+};
+
+export function Tappable({
+  style, children, activeOpacity = 0.85, scaleTo, haptics = true, disabled,
+  onPress, onPressIn, onPressOut, onLayout, ...rest
+}: TappableProps) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const dim = useRef(new Animated.Value(0)).current; // 0 = rest, 1 = pressed
+  const width = useRef(0);
+  const reduced = useReducedMotion();
+
+  const flat = (StyleSheet.flatten(style) || {}) as ViewStyle;
+  const restOpacity = typeof flat.opacity === 'number' ? flat.opacity : 1;
+  const ownTransform = (flat.transform as any[]) || [];
+
+  const pressIn = (e: GestureResponderEvent) => {
+    onPressIn?.(e);
+    if (reduced) { dim.setValue(1); return; }
+    const to = scaleTo ?? pressScaleFor(width.current);
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+    Animated.timing(dim, { toValue: 1, duration: 90, useNativeDriver: true }).start();
+  };
+  const pressOut = (e: GestureResponderEvent) => {
+    onPressOut?.(e);
+    if (reduced) { dim.setValue(0); return; }
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 9 }).start();
+    Animated.timing(dim, { toValue: 0, duration: 180, useNativeDriver: true }).start();
+  };
+
+  return (
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      onPress={onPress ? (e: GestureResponderEvent) => { if (haptics) haptic.tap(); onPress(e); } : undefined}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
+      onLayout={(e: LayoutChangeEvent) => { width.current = e.nativeEvent.layout.width; onLayout?.(e); }}
+      style={[style, {
+        opacity: dim.interpolate({ inputRange: [0, 1], outputRange: [restOpacity, restOpacity * activeOpacity] }),
+        transform: [...ownTransform, { scale }],
+      }]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
 // ── FadeSlideIn — staggered entrance ────────────────────────────────
 export function FadeSlideIn({
   delay = 0,
@@ -117,6 +184,141 @@ export function FadeSlideIn({
   );
 }
 
+// ── Sheet depth — the screen recedes behind an open sheet ───────────
+// iOS-style: while any MobileSheet is open, the app content behind it (wrapped
+// in SheetDepthView once, in App.tsx) scales down a little, so the sheet reads
+// as a layer on top rather than a panel pasted over the screen. One shared
+// value for the whole app, counted so nested sheets don't fight. Reduced
+// motion keeps the content still.
+const sheetDepth = new Animated.Value(0);
+let openSheets = 0;
+
+function driveSheetDepth() {
+  Animated.spring(sheetDepth, { toValue: openSheets > 0 ? 1 : 0, tension: 90, friction: 17, useNativeDriver: true }).start();
+}
+
+/** Call from a sheet with its `open` state; the content behind recedes while it is true. */
+export function useSheetDepth(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    openSheets += 1;
+    driveSheetDepth();
+    return () => { openSheets = Math.max(0, openSheets - 1); driveSheetDepth(); };
+  }, [open]);
+}
+
+export function SheetDepthView({ children }: { children: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      style={{
+        flex: 1,
+        transform: reduced ? [] : [
+          { scale: sheetDepth.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
+          { translateY: sheetDepth.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+// ── StaggerIn + useListEntrance — quick list entrance ───────────────
+// A list's rows rise 10 px and fade in, 220 ms each, 35 ms apart, the first
+// time the list has content. `useListEntrance(ready)` starts the clock when
+// `ready` first turns true (so a list that loads after the screen opens still
+// gets its entrance); rows that mount later, because the user scrolled a
+// virtualised list or changed a filter, appear at rest (lib/motion.ts
+// `entranceDelay`). Quicker than FadeSlideIn, which suits single hero blocks.
+export function useListEntrance(ready = true): number | null {
+  const openedAt = useRef<number | null>(null);
+  if (ready && openedAt.current === null) openedAt.current = Date.now();
+  return openedAt.current;
+}
+
+export function StaggerIn({ index, openedAt, style, children }: {
+  index: number;
+  /** From useListEntrance(); null means the list is not showing yet. */
+  openedAt: number | null;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  // Decided once, at mount: a row never restarts its entrance on re-render.
+  const [delay] = useState(() => (openedAt === null ? null : entranceDelay(index, Date.now() - openedAt)));
+  const progress = useRef(new Animated.Value(delay === null ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (delay === null) return;
+    if (reduced) { progress.setValue(1); return; }
+    const anim = Animated.timing(progress, {
+      toValue: 1, duration: 220, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [reduced]);
+
+  if (delay === null) return <View style={style}>{children}</View>;
+  return (
+    <Animated.View
+      style={[style, {
+        opacity: progress,
+        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+      }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Staggers each direct child of a screen section by section (StaggerIn per child, no extra wrapper around the group, so a parent's `gap` still applies). */
+export function StaggerChildren({ openedAt, from = 0, children }: {
+  openedAt: number | null;
+  /** Index of the first child, to continue a stagger split around something that must stay unwrapped (a sheet). */
+  from?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      {React.Children.toArray(children).map((child, i) => (
+        <StaggerIn key={(child as any).key ?? i} index={from + i} openedAt={openedAt}>{child}</StaggerIn>
+      ))}
+    </>
+  );
+}
+
+// ── CelebratePop — a card pops when its goal is reached ─────────────
+// When `active` turns true while mounted (not when it mounts already true),
+// the content swells to 1.045 and springs back with a wobble. `delay` lets a
+// closing sheet clear the view first. The haptic comes from the success toast
+// that announces the moment, as with every outcome.
+export function CelebratePop({ active, delay = 0, style, children }: {
+  active: boolean;
+  delay?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const was = useRef(active);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    const turnedOn = !was.current && active;
+    was.current = active;
+    if (!turnedOn || reduced) return;
+    const anim = Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(scale, { toValue: 1.045, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.spring(scale, { toValue: 1, tension: 180, friction: 5, useNativeDriver: true }),
+    ]);
+    anim.start();
+    return () => { anim.stop(); scale.setValue(1); };
+  }, [active, reduced]);
+
+  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>;
+}
+
 // ── AnimatedProgressBar — fills to pct on mount/update ──────────────
 export function AnimatedProgressBar({
   pct,
@@ -136,10 +338,14 @@ export function AnimatedProgressBar({
   const reduced = useReducedMotion();
   const [trackW, setTrackW] = useState(0);
 
+  // The fill starts once the track is measured, so the bar is seen filling
+  // from empty instead of already part-way when it first draws.
+  const measured = trackW > 0;
   useEffect(() => {
     if (reduced) { fill.setValue(clamped); return; }
+    if (!measured) return;
     Animated.spring(fill, { toValue: clamped, tension: 40, friction: 12, useNativeDriver: true }).start();
-  }, [clamped, reduced]);
+  }, [clamped, reduced, measured]);
 
   return (
     <View

@@ -1,8 +1,8 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, CategoryIcon, relTime, ScreenHeader } from '../components/UI';
-import { FadeSlideIn, ScaleIn, CountUp } from '../components/Motion';
+import { FadeSlideIn, ScaleIn, CountUp, Tappable } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
 
 interface Transaction {
@@ -68,10 +68,10 @@ export function ScreenTransactionDetail({ transaction: tx, isIncoming, onBack, o
       </FadeSlideIn>
 
       <FadeSlideIn delay={160}>
-        <TouchableOpacity style={styles.disputeBtn} onPress={onDispute}>
+        <Tappable style={styles.disputeBtn} onPress={onDispute}>
           <Icon name="alertTriangle" size={18} color={THEME.colors.neg} />
           <Text style={styles.disputeBtnText}>Report this transaction</Text>
-        </TouchableOpacity>
+        </Tappable>
       </FadeSlideIn>
     </ScrollView>
   );

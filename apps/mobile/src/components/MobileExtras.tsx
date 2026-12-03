@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, KeyboardAvoidingView, Modal, PanResponder,
+  Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, PanResponder,
   Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
-  TouchableOpacity, View,
+  View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Icon } from './Icon';
 import { BankCard } from './BankCard';
 import { money } from './UI';
-import { useReducedMotion } from './Motion';
+import { useReducedMotion, useSheetDepth, Tappable } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
@@ -27,6 +27,7 @@ export function MobileSheet({ open, onClose, title, children }: {
   const dragY = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
+  useSheetDepth(open);
 
   useEffect(() => {
     if (open) {
@@ -34,10 +35,14 @@ export function MobileSheet({ open, onClose, title, children }: {
       dragY.setValue(0);
       if (reduced) { progress.setValue(1); return; }
       progress.setValue(0);
-      Animated.spring(progress, { toValue: 1, tension: 62, friction: 13, useNativeDriver: true }).start();
+      // Stiffer and nearly critically damped: it arrives quickly and settles
+      // without bouncing past its resting edge (which would flash the scrim
+      // underneath it).
+      Animated.spring(progress, { toValue: 1, tension: 100, friction: 19, useNativeDriver: true }).start();
     } else if (visible) {
       if (reduced) { progress.setValue(0); setVisible(false); return; }
-      Animated.timing(progress, { toValue: 0, duration: 180, useNativeDriver: true })
+      // Leaves accelerating, like it is falling away.
+      Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true })
         .start(({ finished }) => { if (finished) setVisible(false); });
     }
   }, [open]);
@@ -85,7 +90,7 @@ export function MobileSheet({ open, onClose, title, children }: {
             {!!title && (
               <View style={styles.sheetHeader}>
                 <Text style={styles.sheetTitle}>{title}</Text>
-                <TouchableOpacity
+                <Tappable
                   onPress={onClose}
                   style={styles.closeBtn}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -93,7 +98,7 @@ export function MobileSheet({ open, onClose, title, children }: {
                   accessibilityRole="button"
                 >
                   <Icon name="x" size={18} color={THEME.colors.text3} />
-                </TouchableOpacity>
+                </Tappable>
               </View>
             )}
           </View>
@@ -151,7 +156,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
           <BankCard card={card} revealed={revealed} />
         </View>
 
-        <TouchableOpacity
+        <Tappable
           style={styles.btnGhost}
           onPress={() => setReveal(!revealed)}
           accessibilityLabel={revealed ? 'Hide sensitive details' : 'Reveal sensitive details'}
@@ -161,7 +166,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
           <Text style={styles.btnGhostText}>
             {revealed ? 'Hide sensitive details' : 'Tap to reveal details'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
 
         <View style={styles.infoRows}>
           {rows.map((r, i) => (
@@ -174,7 +179,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
                 <Text style={styles.infoValue}>{r.value}</Text>
               </View>
               {!!r.copy && revealed && (
-                <TouchableOpacity
+                <Tappable
                   onPress={() => copy(r.copy, r.label)}
                   style={styles.copyBtn}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -182,7 +187,7 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
                   accessibilityRole="button"
                 >
                   <Icon name="copy" size={16} color={THEME.colors.accent} />
-                </TouchableOpacity>
+                </Tappable>
               )}
             </View>
           ))}
@@ -236,7 +241,7 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
             {[500, 1000, 2000, 5000].map(v => {
               const active = limitVal === v;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={v}
                   style={[styles.chip, active && styles.chipActive]}
                   onPress={() => setLimitVal(v)}
@@ -245,7 +250,7 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
                   accessibilityState={{ selected: active }}
                 >
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>€{v}</Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -286,14 +291,14 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
           </View>
         </View>
 
-        <TouchableOpacity
+        <Tappable
           style={styles.btnPrimary}
           onPress={() => { onSaveLimits(limitVal); onClose(); fire('Settings saved', 'Your card controls have been updated.', 'success'); }}
           accessibilityLabel="Save card controls"
           accessibilityRole="button"
         >
           <Text style={styles.btnPrimaryText}>Save controls</Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
     </MobileSheet>
   );

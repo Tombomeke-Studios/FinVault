@@ -1,15 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Animated, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, TextInput, Animated, Pressable } from 'react-native';
 import { Icon } from '../components/Icon';
 import { BankCard, FlipCard, CARD_SCHEMES } from '../components/BankCard';
 import { MobileCardDetail, LimitsSheet, MobileSheet } from '../components/MobileExtras';
-import { useReducedMotion } from '../components/Motion';
+import { useReducedMotion, Tappable } from '../components/Motion';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
 
-/* Animated selection state for the stacked card list. */
+/* Animated selection state for the stacked card list. The selected card
+   eases up and comes to full size; the others recede (smaller, dimmer). On
+   touch the card also gives under the finger, so a tap on a dimmed card is
+   felt before it is selected. FlipCard inside keeps its own 3D transform. */
 function CardStackItem({ active, onPress, label, children }: {
   active: boolean;
   onPress: () => void;
@@ -17,23 +20,35 @@ function CardStackItem({ active, onPress, label, children }: {
   children: React.ReactNode;
 }) {
   const anim = useRef(new Animated.Value(active ? 1 : 0)).current;
+  const press = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotion();
 
   useEffect(() => {
     if (reduced) { anim.setValue(active ? 1 : 0); return; }
-    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 55, friction: 10, useNativeDriver: true }).start();
+    // Slightly underdamped: the newly selected card overshoots a hair and settles.
+    Animated.spring(anim, { toValue: active ? 1 : 0, tension: 70, friction: 9, useNativeDriver: true }).start();
   }, [active, reduced]);
+
+  const pressTo = (toValue: number) => {
+    if (reduced) return;
+    Animated.spring(press, { toValue, speed: toValue < 1 ? 50 : 22, bounciness: toValue < 1 ? 0 : 8, useNativeDriver: true }).start();
+  };
 
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => pressTo(0.97)}
+      onPressOut={() => pressTo(1)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
       <Animated.View style={{
-        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
-        transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+        opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }),
+        transform: [
+          { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) },
+          { scale: Animated.multiply(anim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }), press) },
+        ],
       }}>
         {children}
       </Animated.View>
@@ -232,10 +247,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             <Text style={styles.title}>Cards</Text>
             <Text style={styles.subtitle}>Physical and virtual vault cards.</Text>
           </View>
-          <TouchableOpacity style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
+          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newCardBtnText}>New Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         {/* Card visual stack */}
@@ -317,7 +332,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             </View>
           ))}
 
-          <TouchableOpacity style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
+          <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.violet) }]}>
                 <Icon name="eye" size={16} color={THEME.colors.violet} />
@@ -328,9 +343,9 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
-          <TouchableOpacity style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
+          <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.sky) }]}>
                 <Icon name="settings" size={16} color={THEME.colors.sky} />
@@ -341,10 +356,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-          </TouchableOpacity>
+          </Tappable>
 
           {activeCard.walletId && navigate && (
-            <TouchableOpacity
+            <Tappable
               style={[styles.controlRow, { borderTopWidth: 1, borderTopColor: THEME.colors.line, borderBottomWidth: 0 }]}
               onPress={() => navigate(`account:${activeCard.walletId}`)}
             >
@@ -358,7 +373,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 </View>
               </View>
               <Icon name="chevRight" size={18} color={THEME.colors.text3} />
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
       </ScrollView>
@@ -398,7 +413,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
           <Text style={styles.label}>Card Type</Text>
           <View style={styles.quickChips}>
             {(['physical', 'virtual'] as const).map(k => (
-              <TouchableOpacity
+              <Tappable
                 key={k}
                 style={[styles.typeBtn, newCardKind === k && styles.typeBtnActive]}
                 onPress={() => setNewCardKind(k)}
@@ -413,7 +428,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <Text style={[styles.typeBtnText, newCardKind === k && styles.typeBtnTextActive]}>
                   {k === 'physical' ? 'Physical' : 'Virtual'}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
@@ -423,7 +438,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               const scheme = CARD_SCHEMES[sc];
               const selected = newCardScheme === sc;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={sc}
                   style={[styles.colorChip, selected && styles.colorChipActive]}
                   onPress={() => setNewCardScheme(sc)}
@@ -437,12 +452,12 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                   <Text style={[styles.colorChipText, selected && styles.colorChipTextActive]}>
                     {sc}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, !newCardName && { opacity: 0.5 }]}
             onPress={handleOrderCard}
             disabled={!newCardName}
@@ -450,7 +465,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             accessibilityState={{ disabled: !newCardName }}
           >
             <Text style={styles.submitBtnText}>Order Card</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>
