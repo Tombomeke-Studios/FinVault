@@ -770,3 +770,100 @@ export function SwipeRow({ actions, open, onOpenChange, children, style }: {
     </View>
   );
 }
+
+// ── HoldToConfirm — press and hold to send money (#141) ──────────────
+/**
+ * A button that fills while held and fires `onConfirm` once full, so money
+ * never leaves on a stray tap. Letting go early springs the fill back. With a
+ * screen reader on, a double-tap confirms (holding is not possible there).
+ */
+export function HoldToConfirm({
+  label,
+  onConfirm,
+  disabled = false,
+  duration = 900,
+  style,
+}: {
+  label: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+  duration?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const fill = useRef(new Animated.Value(0)).current;
+  const running = useRef<Animated.CompositeAnimation | null>(null);
+  const fired = useRef(false);
+  const [width, setWidth] = useState(0);
+  const [screenReader, setScreenReader] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isScreenReaderEnabled().then(v => { if (mounted) setScreenReader(v); });
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
+    return () => { mounted = false; sub.remove(); };
+  }, []);
+
+  // Ready again once re-enabled (e.g. after a failed send).
+  useEffect(() => {
+    if (!disabled) { fired.current = false; fill.setValue(0); }
+  }, [disabled, fill]);
+
+  const confirm = () => {
+    if (fired.current || disabled) return;
+    fired.current = true;
+    haptic.success();
+    onConfirm();
+  };
+
+  const start = () => {
+    if (disabled || screenReader || fired.current) return;
+    haptic.tap();
+    running.current = Animated.timing(fill, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: false });
+    running.current.start(({ finished }) => { if (finished) confirm(); });
+  };
+
+  const release = () => {
+    if (fired.current) return;
+    running.current?.stop();
+    Animated.spring(fill, { toValue: 0, useNativeDriver: false, speed: 18, bounciness: 0 }).start();
+  };
+
+  return (
+    <Pressable
+      onPressIn={start}
+      onPressOut={release}
+      onPress={screenReader ? confirm : undefined}
+      disabled={disabled}
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={screenReader ? 'Double-tap to confirm' : 'Press and hold to confirm'}
+      accessibilityState={{ disabled }}
+      style={[holdStyles.base, { backgroundColor: THEME.colors.accent, opacity: disabled ? 0.6 : 1 }, style]}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[holdStyles.fill, {
+          backgroundColor: THEME.colors.onAccent,
+          width: fill.interpolate({ inputRange: [0, 1], outputRange: [0, width] }),
+        }]}
+      />
+      <Icon name="send" size={16} color={THEME.colors.onAccent} />
+      <Text style={[holdStyles.label, { color: THEME.colors.onAccent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const holdStyles = StyleSheet.create({
+  base: {
+    borderRadius: 14,
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    overflow: 'hidden',
+  },
+  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.22 },
+  label: { fontSize: 15, fontWeight: 'bold' },
+});

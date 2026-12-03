@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, Avatar } from '../components/UI';
-import { PressableScale, Tappable } from '../components/Motion';
+import { HoldToConfirm, PressableScale, Tappable } from '../components/Motion';
+import { MobileSheet } from '../components/MobileExtras';
+import { payeeVerdict, type PayeeCheck } from '../lib/payee';
 import { initialsOf } from '../lib/accounts';
 import { haptic } from '../haptics';
 import QRCode from 'react-native-qrcode-svg';
@@ -10,7 +12,7 @@ import { classifyRecipient, isEmail, normalizeIban, sanitizeAmountInput } from '
 import { buildEpcQr, type EpcPayment } from '../lib/epc';
 import { QrScanSheet } from '../components/QrScanSheet';
 import { SuccessOverlay } from '../components/SuccessOverlay';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData, Beneficiary } from '../../App';
 import { walletLabel } from '../lib/wallets';
 
@@ -29,6 +31,19 @@ interface TransferProps {
   lookupReference?: (reference: string) => Promise<ReferenceRequest | null>;
   /** Pays that request; true when the money moved. */
   payReference?: (reference: string, amount: number) => Promise<boolean>;
+  /** Verification of Payee (#141): null when the check could not be made. */
+  checkPayee?: (target: { email?: string; iban?: string }, name: string) => Promise<PayeeCheck | null>;
+}
+
+/** The transfer waiting on the review sheet (#141). */
+interface PendingTransfer {
+  target: { email?: string; iban?: string };
+  amount: number;
+  currency: string;
+  walletId: string;
+  walletName: string;
+  description: string;
+  name: string;
 }
 
 /** What paying a scanned reference would do, from the invoice service. */
@@ -43,7 +58,7 @@ export interface ReferenceRequest {
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
 
-export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTransfer, onRequest, lookupReference, payReference }: TransferProps) {
+export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTransfer, onRequest, lookupReference, payReference, checkPayee }: TransferProps) {
   const [mode, setMode] = useState<'send' | 'request'>(initialMode);
   const [recipient, setRecipient] = useState('');
   const [recipientName, setRecipientName] = useState('');
@@ -103,6 +118,57 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
   // The payoff screen after money actually left the account (#125).
   const [sent, setSent] = useState<{ amount: number; currency: string; to: string } | null>(null);
 
+  // Review before money leaves (#141): the send button opens this sheet, the
+  // payee name check runs while it is open, and only holding the button sends.
+  const [review, setReview] = useState<PendingTransfer | null>(null);
+  const [check, setCheck] = useState<PayeeCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const checkId = useRef(0);
+
+  const runCheck = (target: PendingTransfer['target'], name: string) => {
+    const id = ++checkId.current;
+    setCheck(null);
+    if (!name.trim() || !checkPayee) { setChecking(false); return; }
+    setChecking(true);
+    checkPayee(target, name.trim())
+      .catch(() => null)
+      .then(r => { if (id === checkId.current) { setCheck(r); setChecking(false); } });
+  };
+
+  const openReview = (p: PendingTransfer) => {
+    setReview(p);
+    runCheck(p.target, p.name);
+  };
+
+  const acceptHolderName = (holder: string) => {
+    if (!review) return;
+    haptic.select();
+    setRecipientName(holder);
+    const description = desc || `To ${holder}`;
+    const next = { ...review, name: holder, description };
+    setReview(next);
+    runCheck(next.target, holder);
+  };
+
+  const closeReview = () => { checkId.current++; setReview(null); setChecking(false); };
+
+  const confirmSend = async () => {
+    if (!review || loading) return;
+    setLoading(true);
+    try {
+      const ok = await onTransfer(review.target, review.amount, review.description, review.walletId);
+      if (!ok) { closeReview(); return; } // App toasted why; the form stays to correct and retry (#11)
+      closeReview();
+      setSent({ amount: review.amount, currency: review.currency, to: review.name || review.target.email || review.target.iban || '' });
+      setRecipient('');
+      setRecipientName('');
+      setAmt('');
+      setDesc('');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Inline validation instead of blocking Alerts (#9) — Alerts stay reserved
   // for destructive confirmations.
   const submit = async () => {
@@ -132,9 +198,16 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
           : { email: recipient.trim().toLowerCase() };
         // Custom recipient name flows into the description (#10).
         const description = desc || (recipientName.trim() ? `To ${recipientName.trim()}` : 'Transfer');
-        const ok = await onTransfer(target, val, description, selWallet);
-        if (!ok) return; // keep the form so the user can correct and retry (#11)
-        setSent({ amount: val, currency: activeWallet?.currency || 'EUR', to: recipientName.trim() || target.email || target.iban || '' });
+        openReview({
+          target,
+          amount: val,
+          currency: activeWallet?.currency || 'EUR',
+          walletId: activeWallet?.id || selWallet,
+          walletName: activeWallet ? walletLabel(activeWallet) : 'Account',
+          description,
+          name: recipientName.trim(),
+        });
+        return; // the review sheet sends (#141)
       } else {
         await onRequest(recipient, val, desc || 'Request');
       }
@@ -288,12 +361,14 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         {/* Custom recipient name → description (#10) */}
         {mode === 'send' && (
           <View>
-            <Text style={styles.label}>Recipient name (optional)</Text>
+            <Text style={styles.label}>Account holder name</Text>
             <TextInput
               style={styles.input}
               value={recipientName}
               onChangeText={setRecipientName}
-              placeholder="Shown in the transaction description"
+              autoCapitalize="words"
+              autoComplete="name"
+              placeholder="Checked against the account before you send"
               placeholderTextColor={THEME.colors.text3}
             />
           </View>
@@ -382,10 +457,71 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         >
           <Icon name="send" size={16} color={THEME.colors.onAccent} />
           <Text style={styles.submitText}>
-            {loading ? 'Processing…' : mode === 'send' ? `Send ${amt ? money(parseFloat(amt)) : 'Funds'}` : 'Send Request'}
+            {loading ? 'Processing…' : mode === 'send' ? `Review ${amt ? money(parseFloat(amt)) : 'transfer'}` : 'Send Request'}
           </Text>
         </Tappable>
       </View>
+
+      <MobileSheet open={!!review} onClose={closeReview} title="Review transfer">
+        {review && (() => {
+          const verdict = payeeVerdict(check, review.name, checking);
+          const toneColor = verdict.tone === 'ok' ? THEME.colors.pos
+            : verdict.tone === 'warn' ? THEME.colors.warn
+            : verdict.tone === 'bad' ? THEME.colors.neg : THEME.colors.text3;
+          const toneIcon = verdict.tone === 'ok' ? 'check' : verdict.tone === 'muted' ? 'shield' : 'alertTriangle';
+          const rows: [string, string][] = [
+            ['From', review.walletName],
+            ['To', review.target.email || review.target.iban || ''],
+            ['Description', review.description],
+            ['Fee', 'Free'],
+            ['Arrives', 'Instantly'],
+          ];
+          return (
+            <View style={{ gap: 16 }}>
+              <View style={{ alignItems: 'center', gap: 4 }}>
+                <Text style={styles.reviewAmount}>{money(review.amount, review.currency)}</Text>
+                <Text style={styles.requestText}>to {review.name || review.target.email || review.target.iban}</Text>
+              </View>
+
+              <View
+                style={[styles.verdict, { borderColor: tint(toneColor, 0.4), backgroundColor: tint(toneColor, 0.12) }]}
+                accessibilityLiveRegion="polite"
+                accessible
+                accessibilityLabel={`${verdict.title}. ${verdict.body}`}
+              >
+                <Icon name={toneIcon} size={18} color={toneColor} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.verdictTitle, { color: toneColor }]}>{verdict.title}</Text>
+                  <Text style={styles.verdictBody}>{verdict.body}</Text>
+                  {verdict.suggestion && (
+                    <Tappable onPress={() => acceptHolderName(verdict.suggestion!)} accessibilityRole="button" style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+                      <Text style={[styles.verdictTitle, { color: THEME.colors.accent }]}>Use "{verdict.suggestion}"</Text>
+                    </Tappable>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.reviewRows}>
+                {rows.map(([k, v]) => (
+                  <View key={k} style={styles.reviewRow}>
+                    <Text style={styles.reviewKey}>{k}</Text>
+                    <Text style={styles.reviewVal} numberOfLines={1}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <HoldToConfirm
+                label={loading ? 'Sending…' : verdict.tone === 'bad' ? 'Hold to send anyway' : `Hold to send ${money(review.amount, review.currency)}`}
+                onConfirm={() => { void confirmSend(); }}
+                disabled={loading}
+              />
+              <Tappable onPress={closeReview} accessibilityRole="button">
+                <Text style={styles.requestCancel}>Edit transfer</Text>
+              </Tappable>
+            </View>
+          );
+        })()}
+      </MobileSheet>
 
       <QrScanSheet
         open={scanOpen}
@@ -574,6 +710,14 @@ const styles = themedSheet(() => StyleSheet.create({
     color: THEME.colors.text2,
     marginTop: 4,
   },
+  reviewAmount: { fontSize: 34, fontWeight: '800', color: THEME.colors.text, letterSpacing: -0.5 },
+  verdict: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: THEME.radius.regular, borderWidth: 1 },
+  verdictTitle: { fontSize: 14, fontWeight: '700' },
+  verdictBody: { fontSize: 13, color: THEME.colors.text2, lineHeight: 18 },
+  reviewRows: { backgroundColor: THEME.colors.surface2, borderRadius: THEME.radius.regular, paddingHorizontal: 14 },
+  reviewRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: THEME.colors.line },
+  reviewKey: { fontSize: 13, color: THEME.colors.text3 },
+  reviewVal: { fontSize: 13, fontWeight: '600', color: THEME.colors.text, flexShrink: 1, textAlign: 'right' },
   requestCancel: {
     fontSize: 14,
     fontWeight: '600',

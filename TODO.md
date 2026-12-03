@@ -37,7 +37,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 **Feature polish (future milestone)**
 - [x] TOTP 2FA — real working implementation: setup with QR/secret, verify, enable/disable, 2FA gate on login
 - [x] Push notifications — expo-notifications + expo-server-sdk: token registration, server-side sending on transfers
-- [ ] Scheduled payment executor — cron job that actually runs due payments
+- [x] Scheduled payment executor — cron job that actually runs due payments (done in #140)
 - [ ] App Store submission (the iOS build itself is in the Final Work MVP below)
 - [ ] iOS build profile + App Store submission
 - [ ] Parallax scroll effect on Overview hero card
@@ -46,7 +46,8 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
 - [x] Remove fake data and dead controls from release builds (#140) 🐛
-- [ ] Review screen with the payee's checked name before money leaves (#141)
+- [x] Review screen with the payee's checked name before money leaves (#141)
+- [ ] Review step with payee name check on the web dashboard Send screen (#147)
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 

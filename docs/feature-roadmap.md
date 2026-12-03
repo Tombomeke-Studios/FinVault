@@ -37,6 +37,7 @@ pie title Feature Completion (v2.0.0)
 | 15 | Security center (password, sessions) | ✅ Shipped | #68 |
 | 16 | Dispute flow (report transactions) | ✅ Shipped | #68 |
 | 21 | Paid plans billed monthly from the checking account | ✅ Shipped | #119 |
+| 23 | Review before sending, with a Verification of Payee name check and hold-to-send (F1) | ✅ Shipped | #141 |
 
 ### Planned
 
@@ -216,7 +217,7 @@ something untrue or offers a control that does nothing.
 
 | ID | Feature | User benefit | Implementation sketch | Effort | BE |
 |---|---|---|---|---|---|
-| F1 | **Review screen before money leaves** (amount, from, to, the recipient's *verified name*, fee €0, arrival "instantly"), with slide- or hold-to-send | Fewer wrong-recipient mistakes, and the "Revolut moment". In the euro area, banks have had to show a Verification of Payee name check (match / close match / no match) before every SEPA transfer since 9 Oct 2025. | `ScreenTransfer.tsx`: a `review` step rendered in a `MobileSheet`, with hold-to-confirm built on `Animated` and `haptic.success`. Add `GET /api/transactions/payee-check?email=|iban=` in the wallet service, which resolves a FinVault IBAN/email to the holder's name (through the existing internal `profile-by-email` with `X-Service-Secret`) and returns `match` / `close` / `none` against the typed name. | M | yes |
+| F1 | ✅ Shipped (#141, mobile). **Review screen before money leaves** (amount, from, to, the recipient's *verified name*, fee €0, arrival "instantly"), with slide- or hold-to-send | Fewer wrong-recipient mistakes, and the "Revolut moment". In the euro area, banks have had to show a Verification of Payee name check (match / close match / no match) before every SEPA transfer since 9 Oct 2025. | `ScreenTransfer.tsx`: a `review` step rendered in a `MobileSheet`, with hold-to-confirm built on `Animated` and `haptic.success`. Add `GET /api/transactions/payee-check?email=|iban=` in the wallet service, which resolves a FinVault IBAN/email to the holder's name (through the existing internal `profile-by-email` with `X-Service-Secret`) and returns `match` / `close` / `none` against the typed name. | M | yes |
 | F2 | **Home "needs you" strip**: pending payment requests, upcoming scheduled payments (next 7 days), budgets over 80 %, and a goal reached | You see what needs action without digging through Settings | `ScreenOverview.tsx` card fed from existing endpoints (`payment-requests`, `scheduled-payments`, `budgets`). Swipe away to dismiss. | S | no |
 | F3 | **Split a transaction / request from a payment** | Splitting a bill is one of Revolut's signature social flows | "Split" on transaction detail opens a sheet that picks payees (beneficiaries) and an even or custom split, then posts N `payment-requests` with the transaction reference. Shows the status of each share. | M | no (reuses invoice-service) |
 | F4 | **Shareable payment link + QR for requests** | Get paid by people who are not on FinVault | invoice-service already supports scan-only requests (#117). Add `GET /pay/:reference` on the gateway (a small HTML page with the EPC QR and IBAN), and use the share sheet on the Request tab. | M | yes |

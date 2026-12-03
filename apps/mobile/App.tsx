@@ -46,6 +46,7 @@ import { popRoute, pushRoute, routeBase } from './src/lib/routes';
 import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
 import { walletLabel } from './src/lib/wallets';
+import type { PayeeCheck } from './src/lib/payee';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -1085,6 +1086,18 @@ function AppContent() {
     }
   };
 
+  // Verification of Payee before a send (#141); null = the check could not be made.
+  const checkPayee = async (target: { email?: string; iban?: string }, name: string): Promise<PayeeCheck | null> => {
+    if (!token || token === 'mock-token') return null;
+    const q = new URLSearchParams({ name, ...(target.iban ? { iban: target.iban } : { email: target.email || '' }) });
+    try {
+      const res = await authFetch(`${API_URL}/api/transactions/payee-check?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  };
+
   const payReference = async (reference: string, amount: number): Promise<boolean> => {
     try {
       const res = await authFetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}/pay`, {
@@ -1280,7 +1293,7 @@ function AppContent() {
       case 'transactions':
         return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'transfer':
-        return <ScreenTransfer key={route} initialMode={routeArg === 'request' ? 'request' : 'send'} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} />;
+        return <ScreenTransfer key={route} initialMode={routeArg === 'request' ? 'request' : 'send'} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} checkPayee={checkPayee} />;
       case 'cards':
         return <ScreenCards data={appData} fire={fire} cards={cards} setCards={setCards} token={token} apiUrl={API_URL} navigate={setRoute} />;
       case 'analytics':
