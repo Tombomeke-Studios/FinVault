@@ -40,7 +40,8 @@ import { SuccessOverlay } from './src/components/SuccessOverlay';
 import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
-import { monthlyCashflow, txFlow } from './src/lib/flow';
+import { monthKey, monthlyCashflow, txFlow } from './src/lib/flow';
+import { categorize } from './src/lib/categories';
 import { popRoute, pushRoute, routeBase } from './src/lib/routes';
 import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
@@ -194,30 +195,20 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
     shopping:  { label: 'Shopping',  amount: 0, hue: 320 },
     subs:      { label: 'Subs',      amount: 0, hue: 300 },
     bills:     { label: 'Bills',     amount: 0, hue: 200 },
+    travel:    { label: 'Travel',    amount: 0, hue: 190 },
     other:     { label: 'Other',     amount: 0, hue: 265 },
   };
 
   let totalOutgoing = 0;
+  // Spending by category is this calendar month's, like the totals beside it (#140).
+  const thisMonth = monthKey(new Date());
   transactions.forEach(t => {
     const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
     // A move between my own wallets is not spending (#142).
-    if (txFlow(t, myWalletIds) === 'out') {
+    if (monthKey(new Date(t.createdAt)) === thisMonth && txFlow(t, myWalletIds) === 'out') {
       totalOutgoing += amt;
-      const desc = (t.description || '').toLowerCase();
-      let cat = 'other';
-      if (desc.includes('albert') || desc.includes('groceries') || desc.includes('supermarket') || desc.includes('ah') || desc.includes('heijn') || desc.includes('cart')) {
-        cat = 'groceries';
-      } else if (desc.includes('uber') || desc.includes('transport') || desc.includes('taxi') || desc.includes('train') || desc.includes('plane') || desc.includes('air') || desc.includes('travel')) {
-        cat = 'transport';
-      } else if (desc.includes('restaurant') || desc.includes('coffee') || desc.includes('starbucks') || desc.includes('dining') || desc.includes('cafe') || desc.includes('food')) {
-        cat = 'dining';
-      } else if (desc.includes('spotify') || desc.includes('netflix') || desc.includes('premium') || desc.includes('subs') || desc.includes('youtube')) {
-        cat = 'subs';
-      } else if (desc.includes('bill') || desc.includes('rent') || desc.includes('utilities') || desc.includes('invoice') || desc.includes('tax') || desc.includes('bolt')) {
-        cat = 'bills';
-      } else if (desc.includes('shopping') || desc.includes('amazon') || desc.includes('bol') || desc.includes('clothes') || desc.includes('buy') || desc.includes('bag')) {
-        cat = 'shopping';
-      }
+      // Whole-word matching, shared with Analytics (#140).
+      const { cat } = categorize(t.description);
       catSums[cat].amount += amt;
     }
   });
@@ -940,6 +931,21 @@ function AppContent() {
     });
   }, [fire]);
 
+  // Insights compares spending with the Budgets screen's limits, not a local
+  // number that reset to €2,000 on every visit (#140). null = no budgets set.
+  const [budgetTotal, setBudgetTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (route !== 'analytics' || !token || token === 'mock-token') return;
+    authFetch(`${API_URL}/api/budgets?month=${monthKey(new Date())}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then((list: { monthlyLimit: number }[] | null) => {
+        if (!list) return;
+        const sum = list.reduce((s, b) => s + (Number(b.monthlyLimit) || 0), 0);
+        setBudgetTotal(sum > 0 ? sum : null);
+      })
+      .catch(() => {});
+  }, [route, token]);
+
   // Account switcher (#121): one active session at a time, so switching signs
   // out of the current account and into the other — with its own biometrics
   // when linked, otherwise its password.
@@ -1275,7 +1281,7 @@ function AppContent() {
       case 'cards':
         return <ScreenCards data={appData} fire={fire} cards={cards} setCards={setCards} token={token} apiUrl={API_URL} navigate={setRoute} />;
       case 'analytics':
-        return <ScreenAnalytics data={appData} />;
+        return <ScreenAnalytics data={appData} monthlyBudget={budgetTotal} onOpenBudgets={() => setRoute('budgets')} />;
       case 'savings':
         return <ScreenSavings data={appData} fire={fire} goals={goals} setGoals={setGoals} wallets={wallets} setWallets={setWallets} setTransactions={setTransactions} token={token} apiUrl={API_URL} />;
       case 'settings':
