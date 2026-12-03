@@ -8,6 +8,7 @@ import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
+import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
 import { Expo, type ExpoPushMessage } from 'expo-server-sdk';
 
@@ -1663,6 +1664,25 @@ app.post('/wallets/:walletId/credit-line', requireAuth, async (req, res) => {
 // REST Endpoints — Card & Savings Goal Support
 // =============================================
 
+// This month's spending, from the ledger (#140): a card's spend is its
+// wallet's outgoing payments; budgets compare their category's total.
+async function spendingThisMonth(userId: string, month = new Date().toISOString().slice(0, 7)) {
+  const wallets = await prisma.wallet.findMany({ where: { userId }, select: { id: true } });
+  const mine = new Set(wallets.map(w => w.id));
+  const { start, end } = monthRange(month);
+  const txs = mine.size === 0 ? [] : await prisma.transaction.findMany({
+    where: { senderWalletId: { in: [...mine] }, createdAt: { gte: start, lt: end } },
+    select: { senderWalletId: true, receiverWalletId: true, amount: true, status: true, description: true },
+  });
+  return { mine, txs };
+}
+
+async function withMonthSpend<T extends { walletId: string }>(userId: string, cards: T[]): Promise<(T & { monthSpend: number })[]> {
+  const { mine, txs } = await spendingThisMonth(userId);
+  const byWallet = spendByWallet(txs, mine);
+  return cards.map(c => ({ ...c, monthSpend: byWallet.get(c.walletId) ?? 0 }));
+}
+
 app.get('/cards', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   try {
@@ -1739,7 +1759,7 @@ app.get('/cards', requireAuth, async (req, res) => {
       }
     }
 
-    res.status(200).json(cards);
+    res.status(200).json(await withMonthSpend(userId, cards));
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve cards', message: error.message });
   }
@@ -1809,7 +1829,7 @@ app.put('/cards/:id/freeze', requireAuth, async (req, res) => {
       where: { id },
       data: { frozen }
     });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to freeze/unfreeze card', message: error.message });
   }
@@ -1831,7 +1851,7 @@ app.put('/cards/:id/limit', requireAuth, async (req, res) => {
       where: { id },
       data: { limit: parseFloat(limit) }
     });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to update card limit', message: error.message });
   }
@@ -1851,7 +1871,7 @@ app.put('/cards/:id/controls', requireAuth, async (req, res) => {
     if (typeof cashWithdrawalEnabled === 'boolean') data.cashWithdrawalEnabled = cashWithdrawalEnabled;
 
     const updated = await prisma.card.update({ where: { id }, data });
-    res.status(200).json(updated);
+    res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to update card controls', message: error.message });
   }
@@ -2305,12 +2325,17 @@ app.delete('/scheduled-payments/:id', requireAuth, async (req, res) => {
 app.get('/budgets', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return res.status(400).json({ error: 'month must be YYYY-MM' });
+  }
   try {
     const budgets = await prisma.budget.findMany({
       where: { userId, month },
       orderBy: { category: 'asc' }
     });
-    res.status(200).json(budgets);
+    const { mine, txs } = await spendingThisMonth(userId, month);
+    const byCategory = spendByCategory(txs, mine);
+    res.status(200).json(budgets.map(b => ({ ...b, currentSpend: byCategory.get(b.category as BudgetCategory) ?? 0 })));
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to retrieve budgets', message: error.message });
   }
