@@ -57,6 +57,8 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)
 - [x] Savings goals create money: balance sync, free demo goals, over-refund on delete (#137) 🐛
 - [x] iOS basics: bundle id, Info.plist, ATS for the LAN backend, simulator build profile (#136)
+- [x] Smoother, Revolut-like motion: spring presses everywhere, list entrances, sheet depth, toast swipe (#134)
+- [x] Styling pass: WCAG AA in light mode, theme hue tokens, one screen header, empty states, no overflow (#135)
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
