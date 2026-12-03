@@ -43,6 +43,7 @@ import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/
 import { monthlyCashflow, txFlow } from './src/lib/flow';
 import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
+import { walletLabel } from './src/lib/wallets';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -1120,7 +1121,7 @@ function AppContent() {
           return;
         }
         if (res.ok) {
-          const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+          const wName = walletLabel(wallet);
           fire('Deposit added', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
           // After the sheet has closed: iOS drops a modal opened while another is dismissing.
           setTimeout(() => setSuccess({ title: 'Money added', amount: val, currency: wallet.currency || 'EUR', detail: `to ${wName}` }), 320);
@@ -1146,7 +1147,7 @@ function AppContent() {
         setDepositLoading(false);
         setDepositAmt('');
         setDepositOpen(false);
-        const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+        const wName = walletLabel(wallet);
         fire('Deposit added (Demo)', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
       });
       return;
@@ -1162,7 +1163,7 @@ function AppContent() {
       setDepositLoading(false);
       setDepositAmt('');
       setDepositOpen(false);
-      const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+      const wName = walletLabel(wallet);
       fire('Deposit added (Demo)', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
     }, 800);
   };
@@ -1187,8 +1188,8 @@ function AppContent() {
             return w;
           }));
           setTransactions(prev => [result.transaction, ...prev]);
-          fire('Transfer complete', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
-          setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${toWallet.name || (toWallet.type === 'savings' ? 'Savings Vault' : toWallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}` }), 320);
+          fire('Transfer complete', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
+          setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${walletLabel(toWallet)}` }), 320);
           return;
         } else {
           fire('Transfer failed', await errorText(res, 'Could not complete the transfer.'), 'error');
@@ -1215,10 +1216,10 @@ function AppContent() {
       receiverWalletId: toWalletId,
       amount, currency: fromWallet.currency,
       status: 'confirmed', type: 'transfer',
-      description: description || `Transfer: ${fromWallet.name} → ${toWallet.name}`,
+      description: description || `Transfer: ${walletLabel(fromWallet)} → ${walletLabel(toWallet)}`,
       createdAt: new Date().toISOString()
     } as Transaction, ...prev]);
-    fire('Transfer complete (Demo)', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
+    fire('Transfer complete (Demo)', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
   };
 
   const firstName = rawUser?.profile?.firstName || rawUser?.firstName || 'Tom';
@@ -1448,7 +1449,7 @@ function AppContent() {
                   activeOpacity={0.7}
                 >
                   <Text style={{ color: THEME.colors.text, fontWeight: '700', fontSize: 13 }}>
-                    {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                    {walletLabel(w)}
                   </Text>
                   <Text style={{ color: THEME.colors.text3, fontSize: 11 }}>
                     {w.iban ? `${w.iban.substring(w.iban.length - 4)}` : ''}

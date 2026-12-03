@@ -8,6 +8,7 @@ import { groupByDay } from '../lib/dayGroups';
 import { signedAmount, txFlow } from '../lib/flow';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
+import { walletLabel } from '../lib/wallets';
 
 interface TransactionsProps {
   data: AppData;
@@ -29,7 +30,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
   // One swiped-open row at a time (#127).
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const walletName = (w: any) => w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+  const walletName = (w: any) => walletLabel(w);
 
   // Signed from the customer's side; a move between their own wallets is 0
   // here and shown neutral, unless Activity is filtered to one wallet (#142).
@@ -203,7 +204,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
               accessibilityRole="tab"
               accessibilityState={{ selected: filterWalletId === w.id }}
             >
-              <Text style={[styles.catText, filterWalletId === w.id ? styles.catTextActive : null]}>{walletName(w)}</Text>
+              <Text style={[styles.catText, filterWalletId === w.id ? styles.catTextActive : null]}>{walletLabel(w)}</Text>
             </Tappable>
           ))}
         </ScrollView>
@@ -213,7 +214,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       {filterWalletId && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: THEME.radius.regular, backgroundColor: THEME.colors.accentSoft, borderWidth: 1, borderColor: THEME.colors.accentLine }}>
           <Text style={{ color: THEME.colors.accent, fontSize: 13, fontWeight: '600' }}>
-            Showing: {walletName(data.wallets.find(w => w.id === filterWalletId) || data.wallets[0])}
+            Showing: {walletLabel(data.wallets.find(w => w.id === filterWalletId) || data.wallets[0])}
           </Text>
           <Tappable onPress={() => setFilterWalletId(null)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} accessibilityRole="button" accessibilityLabel="Clear account filter">
             <Icon name="x" size={16} color={THEME.colors.accent} />

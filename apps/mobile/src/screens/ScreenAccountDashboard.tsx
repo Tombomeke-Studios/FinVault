@@ -10,6 +10,7 @@ import { PressableScale, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { walletLabel } from '../lib/wallets';
 
 interface AccountDashboardProps {
   walletId: string;
@@ -77,12 +78,12 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     if (!val || val <= 0) { fire('Invalid amount', 'Enter an amount above zero.', 'warn'); return; }
     if (!fromWallet) { fire('No source account', 'You have no other account to move money from.', 'warn'); return; }
     if (fromWallet.balance < val) {
-      fire('Not enough money', `${fromWallet.name || fromWallet.type} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
+      fire('Not enough money', `${walletLabel(fromWallet)} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
       return;
     }
     setTransferring(true);
     try {
-      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${wallet.name || wallet.type}`);
+      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${walletLabel(wallet)}`);
       setTransferAmt('');
       setTransferDesc('');
       setTransferOpen(false);
@@ -134,7 +135,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
 
           {/* Account name */}
           <Text style={styles.heroName} numberOfLines={1}>
-            {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+            {walletLabel(wallet)}
           </Text>
 
           {/* Big balance */}
@@ -255,7 +256,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.otherName}>
-                      {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                      {walletLabel(w)}
                     </Text>
                     <Text style={styles.otherIban} numberOfLines={1}>{w.iban || w.currency}</Text>
                   </View>
@@ -272,7 +273,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
       </ScrollView>
 
       {/* ── Add Money sheet ── */}
-      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money · ${wallet.name || wallet.type}`}>
+      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money · ${walletLabel(wallet)}`}>
         <View style={styles.sheetBody}>
           <Text style={styles.sheetDesc}>
             Move funds from another account — instant, zero fees.
@@ -296,7 +297,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.sourceName, sel && { color: a.main }]}>
-                      {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                      {walletLabel(w)}
                     </Text>
                     <Text style={styles.sourceBal}>{money(w.balance, w.currency)} available</Text>
                   </View>
@@ -314,7 +315,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
             <View style={{ flex: 1 }}>
               <Text style={[styles.fieldLabel, { marginBottom: 0, color: ac.main }]}>To</Text>
               <Text style={[styles.sourceName, { color: ac.main }]}>
-                {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                {walletLabel(wallet)}
               </Text>
               <Text style={styles.sourceBal}>Balance: {money(wallet.balance, wallet.currency)}</Text>
             </View>

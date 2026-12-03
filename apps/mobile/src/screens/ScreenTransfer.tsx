@@ -12,6 +12,7 @@ import { QrScanSheet } from '../components/QrScanSheet';
 import { SuccessOverlay } from '../components/SuccessOverlay';
 import { THEME, themedSheet } from '../theme';
 import type { AppData, Beneficiary } from '../../App';
+import { walletLabel } from '../lib/wallets';
 
 interface TransferProps {
   data: AppData;
@@ -214,7 +215,7 @@ export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, loo
                   styles.walletOption,
                   selWallet === w.id ? styles.walletOptionActive : null
                 ]}>
-                  <Text style={[styles.walletName, selWallet === w.id ? styles.walletNameActive : null]}>{w.name}</Text>
+                  <Text style={[styles.walletName, selWallet === w.id ? styles.walletNameActive : null]}>{walletLabel(w)}</Text>
                   <Text style={styles.walletBal}>{money(w.balance, w.currency)}</Text>
                 </Tappable>
               ))}

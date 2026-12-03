@@ -7,6 +7,7 @@ import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 import { signedAmount, txFlow } from '../lib/flow';
+import { walletLabel } from '../lib/wallets';
 
 interface OverviewProps {
   navigate: (r: string) => void;
@@ -229,12 +230,12 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
               <Tappable key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
                 style={[styles.accountCard, { borderTopColor: accentCol }]}
                 accessibilityRole="button"
-                accessibilityLabel={`${wl.name || 'Account'}, balance ${money(wl.balance, wl.currency)}`}
+                accessibilityLabel={`${walletLabel(wl)}, balance ${money(wl.balance, wl.currency)}`}
               >
                 <View style={styles.accTop}>
                   <View style={styles.accNameRow}>
                     <Icon name={wl.type === 'savings' ? 'targetRing' : wl.type === 'travel' ? 'plane' : 'card'} size={14} color={accentCol} />
-                    <Text style={styles.accName} numberOfLines={1}>{wl.name || 'Account'}</Text>
+                    <Text style={styles.accName} numberOfLines={1}>{walletLabel(wl)}</Text>
                   </View>
                   <Text style={styles.accCurrency}>{wl.currency}</Text>
                 </View>
