@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { Icon } from '../components/Icon';
 import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
-import { Avatar, relTime } from '../components/UI';
+import { Avatar, relTime, EmptyState } from '../components/UI';
+import { DEMO_MODE_ENABLED } from '../config';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, ACCENTS } from '../theme';
@@ -74,12 +75,16 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
   const [pushNotifs, setPushNotifs] = useState(true);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [logsError, setLogsError] = useState(false);
   const [logsLoading, setLogsLoading] = useState(false);
 
   const openSecurityActivity = async () => {
     setSecurityOpen(true);
+    setLogsError(false);
+    // The invented events (incl. a "failed login" from an unknown IP) are for
+    // demo builds only; a real account never sees made-up security activity (#140).
     if (!token || token === 'mock-token') {
-      setLogs(MOCK_AUDIT);
+      setLogs(DEMO_MODE_ENABLED ? MOCK_AUDIT : []);
       return;
     }
     setLogsLoading(true);
@@ -87,9 +92,11 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
       const res = await authFetch(`${apiUrl}/api/users/audit-logs`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setLogs(res.ok ? await res.json() : MOCK_AUDIT);
+      if (res.ok) setLogs(await res.json());
+      else { setLogs([]); setLogsError(true); }
     } catch {
-      setLogs(MOCK_AUDIT);
+      setLogs([]);
+      setLogsError(true);
     } finally {
       setLogsLoading(false);
     }
@@ -117,7 +124,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         <View style={styles.profileMeta}>
           <Text style={styles.profileName}>{data.user.firstName} {data.user.lastName}</Text>
           <Text style={styles.profileEmail}>{data.user.email}</Text>
-          <Text style={styles.profilePlan}>{data.user.plan} · Since {data.user.memberSince}</Text>
+          <Text style={styles.profilePlan}>{data.user.plan}{data.user.memberSince ? ` · Since ${data.user.memberSince}` : ''}</Text>
         </View>
       </View>
 
@@ -250,12 +257,6 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           <Icon name="chevRight" size={16} color={THEME.colors.text3} />
         </Tappable>
 
-        <View style={[styles.optionRow, { borderBottomWidth: 0 }]}>
-          <View style={styles.optionInfo}>
-            <Icon name="shield" size={16} color={THEME.colors.accent} />
-            <Text style={styles.optionText}>Deposits protected · ISO 27001 certified</Text>
-          </View>
-        </View>
       </View>
 
       {/* Services & Features */}
@@ -306,7 +307,10 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
               </View>
             );
           })}
-          {!logsLoading && logs.length === 0 && (
+          {!logsLoading && logsError && (
+            <EmptyState icon="wifiOff" title="Couldn't load your activity" body="Check your connection, then try again." actionLabel="Retry" onAction={openSecurityActivity} framed={false} />
+          )}
+          {!logsLoading && !logsError && logs.length === 0 && (
             <Text style={styles.securityDesc}>No recorded activity yet.</Text>
           )}
         </View>

@@ -181,8 +181,8 @@ interface MonthlyBar {
   out: number;
 }
 
-function buildMockData(firstName: string, lastName: string, email: string, wallets: Wallet[], transactions: Transaction[], cards: CardItem[], goals: Goal[], plan = 'Metal'): AppData {
-  const initials = `${firstName[0]}${lastName[0]}`.toUpperCase();
+function buildMockData(firstName: string, lastName: string, email: string, wallets: Wallet[], transactions: Transaction[], cards: CardItem[], goals: Goal[], plan = 'Metal', memberSince = ''): AppData {
+  const initials = (`${firstName[0] ?? ''}${lastName[0] ?? ''}` || '?').toUpperCase();
 
   // 1. Calculate active wallets IDs
   const myWalletIds = new Set(wallets.map(w => w.id));
@@ -236,7 +236,7 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
   // Elevated goals state passed down
 
   return {
-    user: { firstName, lastName, email, initials, plan: `FinVault ${plan}`, memberSince: '2024' },
+    user: { firstName, lastName, email, initials, plan: `FinVault ${plan}`, memberSince },
     wallets, transactions, cards, goals, spendByCat, monthly, balanceTrend,
   };
 }
@@ -1233,10 +1233,13 @@ function AppContent() {
     fire('Transfer complete (Demo)', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
   };
 
-  const firstName = rawUser?.profile?.firstName || rawUser?.firstName || 'Tom';
-  const lastName  = rawUser?.profile?.lastName  || rawUser?.lastName  || 'Bomeke';
-  const email     = rawUser?.email || 'tom@finvault.com';
-  const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard');
+  // Never someone else's name: without a profile name, use the email's local part (#140).
+  const email     = rawUser?.email || activeEmail || '';
+  const emailName = email.split('@')[0] ? email.split('@')[0].charAt(0).toUpperCase() + email.split('@')[0].slice(1) : 'You';
+  const firstName = rawUser?.profile?.firstName || rawUser?.firstName || emailName;
+  const lastName  = rawUser?.profile?.lastName  || rawUser?.lastName  || '';
+  const memberSince = rawUser?.createdAt ? String(new Date(rawUser.createdAt).getFullYear()) : '';
+  const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard', memberSince);
 
   const renderScreen = () => {
     // Transaction detail routing: 'tx:transactionId'
