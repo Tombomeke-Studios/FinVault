@@ -211,10 +211,12 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
     }
   };
 
-  const handleSaveLimits = async (newLimit: number) => {
+  // True when the limit was saved; the sheet stays open otherwise (#140).
+  const handleSaveLimits = async (newLimit: number): Promise<boolean> => {
     if (!token || token === 'mock-token') {
       setCards(cs => cs.map((c, i) => i === selCardIdx ? { ...c, limit: newLimit } : c));
-      return;
+      fire('Limit saved', `Monthly limit set to ${money(newLimit, 'EUR', { whole: true })}.`, 'success');
+      return true;
     }
 
     try {
@@ -229,13 +231,14 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
       if (res.ok) {
         const updated = await res.json();
         setCards(prev => prev.map(c => c.id === activeCard.id ? updated : c));
-        fire('Success', `Cap limit updated to ${money(updated.limit)}.`, 'success');
-      } else {
-        fire("Couldn't save the limit", await errorText(res, 'Please try again.'), 'error');
+        fire('Limit saved', `Monthly limit set to ${money(updated.limit, 'EUR', { whole: true })}.`, 'success');
+        return true;
       }
-    } catch (e: any) {
-      fire('Error', 'Failed to save limits: ' + e.message, 'error');
+      fire("Couldn't save the limit", await errorText(res, 'Please try again.'), 'error');
+    } catch {
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
+    return false;
   };
 
   if (!activeCard) {
@@ -361,8 +364,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 <Icon name="settings" size={16} color={THEME.colors.sky} />
               </View>
               <View style={styles.controlTextCol}>
-                <Text style={styles.controlTitle}>Card Limits & Controls</Text>
-                <Text style={styles.controlDesc}>Set spending limits & switch features</Text>
+                <Text style={styles.controlTitle}>Monthly limit</Text>
+                <Text style={styles.controlDesc}>{money(activeCard.limit, 'EUR', { whole: true })} per month · tap to change</Text>
               </View>
             </View>
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
@@ -402,7 +405,6 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         card={activeCard}
         open={limitsOpen}
         onClose={() => setLimitsOpen(false)}
-        fire={fire}
         onSaveLimits={handleSaveLimits}
       />
 

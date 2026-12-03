@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, PanResponder,
-  Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
+  Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
   View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -10,8 +10,7 @@ import { BankCard } from './BankCard';
 import { money } from './UI';
 import { useReducedMotion, useSheetDepth, Tappable } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { haptic } from '../haptics';
-import { THEME, themedSheet, tint } from '../theme';
+import { THEME, themedSheet } from '../theme';
 
 const SCREEN_H = Dimensions.get('window').height;
 
@@ -204,35 +203,43 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
   );
 }
 
-// ── Card Limits sheet ──────────────────────────────────────────────────
-export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
+// ── Card limit sheet ───────────────────────────────────────────────────
+// Only the monthly limit lives here. The contactless/foreign switches that
+// used to sit in this sheet were local state that saved nothing and could
+// contradict the real switches on the Cards screen (#140).
+export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
   card: any;
   open: boolean;
   onClose: () => void;
-  fire: (t: string, b: string, type?: string) => void;
-  onSaveLimits: (limit: number) => void;
+  /** Resolves true when the server saved it; the caller shows the toast. */
+  onSaveLimits: (limit: number) => Promise<boolean>;
 }) {
-  const [contactless, setContactless] = useState(true);
-  const [foreign, setForeign] = useState(true);
   const [limitVal, setLimitVal] = useState(card?.limit || 2000);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (card) {
-      setLimitVal(card.limit);
-    }
-  }, [card]);
+    if (card) setLimitVal(card.limit);
+  }, [card, open]);
+
+  const valid = limitVal > 0;
+  const save = async () => {
+    if (!valid || saving) return;
+    setSaving(true);
+    const ok = await onSaveLimits(limitVal);
+    setSaving(false);
+    if (ok) onClose();
+  };
 
   return (
-    <MobileSheet open={open} onClose={onClose} title="Card controls">
+    <MobileSheet open={open} onClose={onClose} title="Monthly limit">
       <View style={styles.limitsForm}>
-        {/* Custom spending limit input & chips */}
         <View style={{ gap: 8 }}>
-          <Text style={styles.label}>Monthly Spending Limit (€)</Text>
+          <Text style={styles.label}>Monthly spending limit (€)</Text>
           <TextInput
             style={styles.amountInput}
-            value={String(limitVal)}
+            value={limitVal ? String(limitVal) : ''}
             onChangeText={v => setLimitVal(parseInt(v.replace(/[^0-9]/g, '')) || 0)}
-            keyboardType="numeric"
+            keyboardType="number-pad"
             placeholder="2000"
             placeholderTextColor={THEME.colors.text3}
             accessibilityLabel="Monthly spending limit in euros"
@@ -254,50 +261,18 @@ export function LimitsSheet({ card, open, onClose, fire, onSaveLimits }: {
               );
             })}
           </View>
-        </View>
-
-        {/* Toggle rows */}
-        <View style={styles.controlsList}>
-          <View style={styles.controlToggleRow}>
-            <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: THEME.colors.accentSoft }]}>
-                <Icon name="send" size={16} color={THEME.colors.accent} />
-              </View>
-              <Text style={styles.controlText}>Contactless payments</Text>
-            </View>
-            <Switch
-              value={contactless}
-              onValueChange={v => { haptic.select(); setContactless(v); }}
-              trackColor={{ false: THEME.colors.surface2, true: THEME.colors.accent }}
-              thumbColor="#fff"
-              accessibilityLabel="Contactless payments"
-            />
-          </View>
-
-          <View style={styles.controlToggleRow}>
-            <View style={styles.iconDesc}>
-              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.cyan) }]}>
-                <Icon name="plane" size={16} color={THEME.colors.cyan} />
-              </View>
-              <Text style={styles.controlText}>Foreign transactions</Text>
-            </View>
-            <Switch
-              value={foreign}
-              onValueChange={v => { haptic.select(); setForeign(v); }}
-              trackColor={{ false: THEME.colors.surface2, true: THEME.colors.accent }}
-              thumbColor="#fff"
-              accessibilityLabel="Foreign transactions"
-            />
-          </View>
+          {!valid && <Text style={[styles.label, { color: THEME.colors.neg }]}>Enter a limit above €0.</Text>}
         </View>
 
         <Tappable
-          style={styles.btnPrimary}
-          onPress={() => { onSaveLimits(limitVal); onClose(); fire('Settings saved', 'Your card controls have been updated.', 'success'); }}
-          accessibilityLabel="Save card controls"
+          style={[styles.btnPrimary, (!valid || saving) && { opacity: 0.5 }]}
+          onPress={save}
+          disabled={!valid || saving}
+          accessibilityLabel="Save monthly limit"
           accessibilityRole="button"
+          accessibilityState={{ disabled: !valid || saving, busy: saving }}
         >
-          <Text style={styles.btnPrimaryText}>Save controls</Text>
+          <Text style={styles.btnPrimaryText}>{saving ? 'Saving…' : 'Save limit'}</Text>
         </Tappable>
       </View>
     </MobileSheet>
@@ -408,32 +383,6 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   limitsForm: {
     gap: 20,
-  },
-  controlsList: {
-    gap: 12,
-  },
-  controlToggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  iconDesc: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  controlCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  controlText: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: THEME.colors.text,
   },
   btnPrimary: {
     backgroundColor: THEME.colors.accent,
