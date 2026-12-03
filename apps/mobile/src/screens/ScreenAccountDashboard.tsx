@@ -4,11 +4,11 @@ import {
   Animated, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, relTime, CategoryIcon } from '../components/UI';
+import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { PressableScale, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
 interface AccountDashboardProps {
@@ -20,9 +20,8 @@ interface AccountDashboardProps {
 
 /* ── per-type accent colours ── */
 function walletAccent(type: string): { main: string; soft: string; line: string } {
-  if (type === 'savings') return { main: '#a78bfa', soft: '#a78bfa1a', line: '#a78bfa33' };
-  if (type === 'travel')  return { main: '#38bdf8', soft: '#38bdf81a', line: '#38bdf833' };
-  return { main: THEME.colors.accent, soft: THEME.colors.accentSoft, line: `${THEME.colors.accent}44` };
+  const main = walletColor(type);
+  return { main, soft: tint(main, 0.1), line: tint(main, 0.27) };
 }
 
 function walletIcon(type: string): string {
@@ -51,11 +50,13 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   if (!wallet) {
     return (
       <View style={styles.container}>
-        <Tappable onPress={() => navigate('overview')} style={styles.backRow}>
-          <Icon name="arrowLeft" size={18} color={THEME.colors.text} />
+        <Tappable onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
+          <View style={styles.backIcon}>
+            <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
+          </View>
           <Text style={styles.backLabel}>Accounts</Text>
         </Tappable>
-        <Text style={styles.emptyText}>Account not found.</Text>
+        <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={() => navigate('overview')} />
       </View>
     );
   }
@@ -93,9 +94,9 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     <View style={styles.container}>
 
       {/* ── Back nav ── */}
-      <Tappable onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7}>
+      <Tappable onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
         <View style={styles.backIcon}>
-          <Icon name="arrowLeft" size={16} color={THEME.colors.text2} />
+          <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
         </View>
         <Text style={styles.backLabel}>Accounts</Text>
       </Tappable>
@@ -136,7 +137,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           </Text>
 
           {/* Big balance */}
-          <Text style={[styles.heroBalance, { color: ac.main }]}>
+          <Text style={[styles.heroBalance, { color: ac.main }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {money(wallet.balance, wallet.currency)}
           </Text>
 
@@ -206,10 +207,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           </View>
 
           {walletTxs.length === 0 && (
-            <View style={styles.emptyBox}>
-              <Icon name="list" size={28} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No transactions yet.</Text>
-            </View>
+            <EmptyState icon="list" title="No transactions yet" body="Money in and out of this account will appear here." framed={false} />
           )}
 
           {walletTxs.slice(0, 10).map((t, idx) => {
@@ -382,8 +380,8 @@ const styles = themedSheet(() => StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100, gap: 14 },
 
   /* back nav */
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  backIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, alignSelf: 'flex-start' },
+  backIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
   backLabel: { fontSize: 14, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.1 },
 
   /* ── hero card ── */
@@ -423,8 +421,6 @@ const styles = themedSheet(() => StyleSheet.create({
   seeAll: { fontSize: 13, fontWeight: '700' },
 
   /* empty */
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 28 },
-  emptyText: { fontSize: 13, color: THEME.colors.text3, textAlign: 'center' },
 
   /* tx rows */
   txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: THEME.colors.line },

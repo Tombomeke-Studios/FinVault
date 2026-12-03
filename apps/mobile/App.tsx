@@ -1266,9 +1266,9 @@ function AppContent() {
           onSwitchAccount={() => setSwitcherOpen(true)}
           savedAccountCount={accounts.length} />;
       case 'scheduled-payments':
-        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} />;
+        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={() => setRoute('overview')} />;
       case 'budgets':
-        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} />;
+        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('overview')} />;
       case 'notifications':
         return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('overview')} />;
       case 'security':

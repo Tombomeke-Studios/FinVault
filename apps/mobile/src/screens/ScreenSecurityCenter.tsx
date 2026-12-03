@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet, Alert, Platform } from 'react-native';
 import { Icon } from '../components/Icon';
+import { ScreenHeader } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 
 // iOS has no 'monospace' family; it would silently fall back to the proportional system font.
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -133,12 +134,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </Tappable>
-          <Text style={styles.title}>Security Center</Text>
-        </View>
+        <ScreenHeader title="Security Center" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
@@ -165,15 +161,15 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             } catch { fire('Error', 'Failed to setup 2FA', 'error'); }
           }
         }}>
-          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.accentSoft }]}>
-            <Icon name="shield" size={20} color={twoFAEnabled ? '#34d399' : THEME.colors.accent} />
+          <View style={[styles.actionIcon, { backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.accentSoft }]}>
+            <Icon name="shield" size={20} color={twoFAEnabled ? THEME.colors.pos : THEME.colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.actionTitle}>Two-Factor Authentication</Text>
             <Text style={styles.actionSub}>{twoFAEnabled ? 'Enabled — tap to disable' : 'Protect your account with TOTP'}</Text>
           </View>
-          <View style={{ backgroundColor: twoFAEnabled ? '#34d3991A' : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? '#34d399' : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
+          <View style={{ backgroundColor: twoFAEnabled ? tint(THEME.colors.pos, 0.1) : THEME.colors.surface2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: THEME.radius.pill }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: twoFAEnabled ? THEME.colors.pos : THEME.colors.text3 }}>{twoFAEnabled ? 'ON' : 'OFF'}</Text>
           </View>
         </Tappable>
       </FadeSlideIn>
@@ -187,7 +183,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
               <Text style={styles.sessionExpiry}>Expires {new Date(s.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
             </View>
             <Tappable onPress={() => revokeSession(s.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={{ color: '#fb7185', fontSize: 12, fontWeight: '600' }}>Revoke</Text>
+              <Text style={{ color: THEME.colors.neg, fontSize: 12, fontWeight: '600' }}>Revoke</Text>
             </Tappable>
           </View>
         ))}
@@ -300,8 +296,6 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   sectionTitle: { fontSize: 12, fontWeight: '700', color: THEME.colors.text3, marginTop: 24, marginBottom: 12, paddingHorizontal: 16, letterSpacing: 1, textTransform: 'uppercase' as const },
   actionCard: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, alignItems: 'center', gap: 14, marginBottom: 10, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   actionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: THEME.colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

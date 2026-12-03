@@ -5,7 +5,7 @@ import { BankCard, FlipCard, CARD_SCHEMES } from '../components/BankCard';
 import { MobileCardDetail, LimitsSheet, MobileSheet } from '../components/MobileExtras';
 import { useReducedMotion, Tappable } from '../components/Motion';
 import { haptic } from '../haptics';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
 
@@ -291,10 +291,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
         <View style={[styles.cardBg, styles.controlsCard]}>
           <View style={styles.controlRow}>
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: activeCard.frozen ? 'rgba(248, 113, 113, 0.16)' : 'rgba(52, 211, 153, 0.16)' }]}>
+              <View style={[styles.controlCircle, { backgroundColor: activeCard.frozen ? tint(THEME.colors.neg) : THEME.colors.accentSoft }]}>
                 <Icon name="snow" size={16} color={activeCard.frozen ? THEME.colors.neg : THEME.colors.accent} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>Freeze Card</Text>
                 <Text style={styles.controlDesc}>Temporarily lock this card</Text>
               </View>
@@ -309,16 +309,16 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
           {/* Card control toggles (#14) */}
           {[
-            { field: 'contactlessEnabled' as const, icon: 'card', label: 'Contactless', desc: 'Tap-to-pay transactions', hue: 'rgba(52,211,153,0.14)' },
-            { field: 'foreignEnabled' as const, icon: 'globe', label: 'Foreign Payments', desc: 'Transactions abroad', hue: 'rgba(56,189,248,0.14)' },
-            { field: 'cashWithdrawalEnabled' as const, icon: 'dollarSign', label: 'ATM Withdrawals', desc: 'Cash machine access', hue: 'rgba(251,191,36,0.14)' },
+            { field: 'contactlessEnabled' as const, icon: 'card', label: 'Contactless', desc: 'Tap-to-pay transactions', hue: THEME.colors.accent },
+            { field: 'foreignEnabled' as const, icon: 'globe', label: 'Foreign Payments', desc: 'Transactions abroad', hue: THEME.colors.sky },
+            { field: 'cashWithdrawalEnabled' as const, icon: 'dollarSign', label: 'ATM Withdrawals', desc: 'Cash machine access', hue: THEME.colors.warn },
           ].map(ctrl => (
             <View key={ctrl.field} style={styles.controlRow}>
               <View style={styles.controlLabelCol}>
-                <View style={[styles.controlCircle, { backgroundColor: ctrl.hue }]}>
-                  <Icon name={ctrl.icon} size={16} color={THEME.colors.text2} />
+                <View style={[styles.controlCircle, { backgroundColor: tint(ctrl.hue) }]}>
+                  <Icon name={ctrl.icon} size={16} color={ctrl.hue} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>{ctrl.label}</Text>
                   <Text style={styles.controlDesc}>{ctrl.desc}</Text>
                 </View>
@@ -334,10 +334,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
           <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(168, 85, 247, 0.16)' }]}>
-                <Icon name="eye" size={16} color="#c084fc" />
+              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.violet) }]}>
+                <Icon name="eye" size={16} color={THEME.colors.violet} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>View Card Details</Text>
                 <Text style={styles.controlDesc}>Reveal card number, CVV, and expiry</Text>
               </View>
@@ -347,10 +347,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
           <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
             <View style={styles.controlLabelCol}>
-              <View style={[styles.controlCircle, { backgroundColor: 'rgba(14, 165, 233, 0.16)' }]}>
-                <Icon name="settings" size={16} color="#38bdf8" />
+              <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.sky) }]}>
+                <Icon name="settings" size={16} color={THEME.colors.sky} />
               </View>
-              <View>
+              <View style={styles.controlTextCol}>
                 <Text style={styles.controlTitle}>Card Limits & Controls</Text>
                 <Text style={styles.controlDesc}>Set spending limits & switch features</Text>
               </View>
@@ -364,10 +364,10 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
               onPress={() => navigate(`account:${activeCard.walletId}`)}
             >
               <View style={styles.controlLabelCol}>
-                <View style={[styles.controlCircle, { backgroundColor: 'rgba(52,211,153,0.14)' }]}>
+                <View style={[styles.controlCircle, { backgroundColor: THEME.colors.accentSoft }]}>
                   <Icon name="card" size={16} color={THEME.colors.accent} />
                 </View>
-                <View>
+                <View style={styles.controlTextCol}>
                   <Text style={styles.controlTitle}>View Linked Account</Text>
                   <Text style={styles.controlDesc}>Balance, activity & add money</Text>
                 </View>
@@ -489,12 +489,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },
@@ -574,9 +573,14 @@ const styles = themedSheet(() => StyleSheet.create({
     borderBottomColor: THEME.colors.line,
   },
   controlLabelCol: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginRight: 12,
+  },
+  controlTextCol: {
+    flex: 1,
   },
   controlCircle: {
     width: 38,
@@ -643,7 +647,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   typeBtnActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   typeBtnText: {
     color: THEME.colors.text2,
@@ -675,7 +679,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   colorChipActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   colorChipText: {
     color: THEME.colors.text2,

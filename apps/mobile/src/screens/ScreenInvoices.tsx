@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
+import { money, ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
@@ -80,21 +80,16 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
   };
 
   const statusColor = (s: string) => {
-    if (s === 'paid') return '#34d399';
+    if (s === 'paid') return THEME.colors.pos;
     if (s === 'pending' || s === 'processing') return THEME.colors.accent;
-    if (s === 'declined' || s === 'expired') return '#fb7185';
+    if (s === 'declined' || s === 'expired') return THEME.colors.neg;
     return THEME.colors.text3;
   };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </Tappable>
-          <Text style={styles.title}>Invoices & Receipts</Text>
-        </View>
+        <ScreenHeader title="Invoices & Receipts" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={40}>
@@ -111,17 +106,14 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
       {tab === 'receipts' ? (
         receipts.length === 0 ? (
           <FadeSlideIn delay={80}>
-            <View style={styles.emptyCard}>
-              <Icon name="file" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No receipts yet</Text>
-            </View>
+            <EmptyState icon="file" title="No receipts yet" body="Receipts for your payments and plan fees will appear here." />
           </FadeSlideIn>
         ) : (
           receipts.map((r, i) => (
             <FadeSlideIn key={r.id} delay={i * 50}>
               <View style={styles.card}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>{r.description}</Text>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{r.description}</Text>
                   <Text style={styles.cardSub}>Ref: {r.transactionRef}</Text>
                   <Text style={styles.cardSub}>{new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
                 </View>
@@ -133,10 +125,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
       ) : (
         requests.length === 0 ? (
           <FadeSlideIn delay={80}>
-            <View style={styles.emptyCard}>
-              <Icon name="inbox" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No payment requests</Text>
-            </View>
+            <EmptyState icon="inbox" title="No payment requests" body="When someone asks you to pay, the request shows up here." />
           </FadeSlideIn>
         ) : (
           requests.map((r, i) => (
@@ -144,7 +133,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
               <View style={styles.requestCard}>
                 <View style={styles.requestRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{r.description}</Text>
+                    <Text style={styles.cardTitle} numberOfLines={2}>{r.description}</Text>
                     <Text style={styles.cardSub}>{r.direction === 'outgoing' ? (r.recipientEmail ? `To: ${r.recipientEmail}` : 'To: whoever scans its QR code') : `From: ${r.creatorEmail}`}</Text>
                     <Text style={[styles.cardStatus, { color: statusColor(r.status) }]}>{r.status.toUpperCase()}</Text>
                   </View>
@@ -171,15 +160,11 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   tabs: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 4, marginBottom: 16, marginHorizontal: 16 },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: THEME.radius.regular },
   tabActive: { backgroundColor: THEME.colors.accent, shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 },
   tabText: { color: THEME.colors.text3, fontSize: 13, fontWeight: '600' },
   tabTextActive: { color: THEME.colors.onAccent, fontWeight: '700' },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   card: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   requestCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   requestRow: { flexDirection: 'row', alignItems: 'center' },
@@ -193,5 +178,5 @@ const styles = themedSheet(() => StyleSheet.create({
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5 },
+  cardAmount: { color: THEME.colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.5, marginLeft: 12, fontVariant: ['tabular-nums'] },
 }));

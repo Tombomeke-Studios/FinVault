@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Ring, catColor } from '../components/UI';
+import { money, Ring, catColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance, CelebratePop, ScaleIn } from '../components/Motion';
 import { goalPct, reachesGoal } from '../lib/goals';
 import { sanitizeAmountInput } from '../lib/validate';
-import { THEME, themedSheet } from '../theme';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
 
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
@@ -294,7 +294,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                   </Ring>
                   <View style={styles.goalMeta}>
                     <View style={styles.goalTitleRow}>
-                      <Text style={styles.goalName}>{g.name}</Text>
+                      <Text style={styles.goalName} numberOfLines={1}>{g.name}</Text>
                       {done ? (
                         <ScaleIn><Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text></ScaleIn>
                       ) : (
@@ -333,7 +333,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <Icon name="edit" size={15} color={THEME.colors.text2} />
                   </Tappable>
                   <Tappable
-                    style={[styles.goalActionIcon, { borderColor: 'rgba(248,113,113,0.3)' }]}
+                    style={[styles.goalActionIcon, { borderColor: tint(THEME.colors.neg, 0.3) }]}
                     onPress={() => handleDeleteGoal(g)}
                     activeOpacity={0.7}
                     accessibilityRole="button"
@@ -347,15 +347,14 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             );
           })}
           {goals.length === 0 && (
-            <View style={styles.emptyState}>
-              <Icon name="targetRing" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyTitle}>No savings goals yet</Text>
-              <Text style={styles.emptyText}>Create your first vault to start saving towards something.</Text>
-              <Tappable style={styles.emptyCta} onPress={() => setNewGoalOpen(true)} accessibilityRole="button">
-                <Icon name="plus" size={14} color={THEME.colors.onAccent} />
-                <Text style={styles.emptyCtaText}>Create a goal</Text>
-              </Tappable>
-            </View>
+            <EmptyState
+              icon="targetRing"
+              title="No savings goals yet"
+              body="Create your first vault to start saving towards something."
+              actionLabel="Create a goal"
+              onAction={() => setNewGoalOpen(true)}
+              framed={false}
+            />
           )}
         </View>
       </ScrollView>
@@ -512,12 +511,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },
@@ -552,38 +550,6 @@ const styles = themedSheet(() => StyleSheet.create({
   goalCard: {
     padding: 16,
     gap: 12,
-  },
-  emptyState: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 40,
-    paddingHorizontal: 24,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: THEME.colors.text,
-    marginTop: 4,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: THEME.colors.text3,
-    textAlign: 'center',
-  },
-  emptyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.accent,
-    borderRadius: THEME.radius.regular,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    marginTop: 8,
-  },
-  emptyCtaText: {
-    color: THEME.colors.onAccent,
-    fontSize: 13.5,
-    fontWeight: 'bold',
   },
   goalActions: {
     flexDirection: 'row',
@@ -634,6 +600,8 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
   },
   goalName: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 15,
     fontWeight: 'bold',
     color: THEME.colors.text,
@@ -720,7 +688,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   iconChipActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   colorSwatchRow: {
     flexDirection: 'row',

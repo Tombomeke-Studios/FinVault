@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
+import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
@@ -71,9 +71,9 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
   };
 
   const statusColor = (s: string) => {
-    if (s === 'resolved') return '#34d399';
+    if (s === 'resolved') return THEME.colors.pos;
     if (s === 'investigating') return THEME.colors.accent;
-    if (s === 'rejected') return '#fb7185';
+    if (s === 'rejected') return THEME.colors.neg;
     return THEME.colors.text2;
   };
 
@@ -82,33 +82,25 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </Tappable>
-          <Text style={styles.title}>Disputes</Text>
-          <Tappable style={styles.addBtn} onPress={() => setReportOpen(true)} accessibilityRole="button" accessibilityLabel="Report a dispute">
-            <Icon name="plus" size={18} color={THEME.colors.onAccent} />
-          </Tappable>
-        </View>
+        <ScreenHeader title="Disputes" onBack={onBack} right={<HeaderAction icon="plus" label="Report a dispute" onPress={() => setReportOpen(true)} />} />
       </FadeSlideIn>
 
       {disputes.length === 0 ? (
         <FadeSlideIn delay={80}>
-          <View style={styles.emptyCard}>
-            <Icon name="shield" size={32} color={THEME.colors.text3} />
-            <Text style={styles.emptyText}>No disputes filed</Text>
-            <Tappable style={styles.ctaBtn} onPress={() => setReportOpen(true)}>
-              <Text style={styles.ctaBtnText}>Report a transaction</Text>
-            </Tappable>
-          </View>
+          <EmptyState
+            icon="shield"
+            title="No disputes"
+            body="Something wrong with a payment? Report it and we will look into it."
+            actionLabel="Report a transaction"
+            onAction={() => setReportOpen(true)}
+          />
         </FadeSlideIn>
       ) : (
         disputes.map((d, i) => (
           <FadeSlideIn key={d.id} delay={i * 60}>
             <View style={styles.card}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{d.reason}</Text>
+                <Text style={styles.cardTitle} numberOfLines={2}>{d.reason}</Text>
                 <Text style={styles.cardSub}>Transaction: {d.transactionId.slice(0, 8)}...</Text>
                 <Text style={[styles.cardStatus, { color: statusColor(d.status) }]}>{d.status.toUpperCase()}</Text>
                 {d.resolution && <Text style={styles.cardSub}>Resolution: {d.resolution}</Text>}
@@ -153,18 +145,13 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
-  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.accent, alignItems: 'center', justifyContent: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   ctaBtn: { backgroundColor: THEME.colors.accent, paddingVertical: 14, paddingHorizontal: 24, borderRadius: THEME.radius.regular, alignItems: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },
   ctaBtnText: { color: THEME.colors.onAccent, fontWeight: '700', fontSize: 15, letterSpacing: 0.3 },
   card: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 10, marginHorizontal: 16, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardSub: { color: THEME.colors.text2, fontSize: 12, marginTop: 3, letterSpacing: 0.1 },
   cardStatus: { fontSize: 10, fontWeight: '800', marginTop: 6, letterSpacing: 1 },
-  cardDate: { color: THEME.colors.text3, fontSize: 12, letterSpacing: 0.2 },
+  cardDate: { color: THEME.colors.text3, fontSize: 12, letterSpacing: 0.2, marginLeft: 12 },
   input: { backgroundColor: THEME.colors.surface, color: THEME.colors.text, borderRadius: THEME.radius.regular, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 14, paddingVertical: 13, fontSize: 15 },
   txItem: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.regular, padding: 12, marginBottom: 6, borderWidth: 1, borderColor: THEME.colors.line },
   txDesc: { color: THEME.colors.text, fontSize: 13, flex: 1, letterSpacing: -0.1 },

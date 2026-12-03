@@ -1,5 +1,6 @@
 import React from 'react';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { THEME } from '../theme';
 
 interface IconProps {
   name: string;
@@ -72,7 +73,7 @@ const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
   smartphone: 'smartphone',
 };
 
-export function Icon({ name, size = 20, color = '#f7f7f9', style }: IconProps) {
+export function Icon({ name, size = 20, color = THEME.colors.text, style }: IconProps) {
   const mci = MCI_MAPPING[name];
   if (mci) return <MaterialCommunityIcons name={mci} size={size} color={color} style={style} />;
   const iconName = MAPPING[name] || 'help-circle';

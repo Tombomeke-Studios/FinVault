@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
+import { ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 
@@ -60,25 +61,20 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <Tappable onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </Tappable>
-          <Text style={styles.title}>Notifications</Text>
-          {unreadCount > 0 && (
-            <Tappable onPress={markAllRead}>
+        <ScreenHeader
+          title="Notifications"
+          onBack={onBack}
+          right={unreadCount > 0 ? (
+            <Tappable onPress={markAllRead} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} accessibilityRole="button">
               <Text style={{ color: THEME.colors.accent, fontSize: 13, fontWeight: '600' }}>Mark all read</Text>
             </Tappable>
-          )}
-        </View>
+          ) : undefined}
+        />
       </FadeSlideIn>
 
       {notifications.length === 0 ? (
         <FadeSlideIn delay={80}>
-          <View style={styles.emptyCard}>
-            <Icon name="bell" size={32} color={THEME.colors.text3} />
-            <Text style={styles.emptyText}>No notifications</Text>
-          </View>
+          <EmptyState icon="bell" title="You're all caught up" body="Payments, security alerts and account updates will appear here." />
         </FadeSlideIn>
       ) : (
         notifications.map((n, i) => (
@@ -88,7 +84,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
               onPress={() => !n.read && markRead(n.id)}
               activeOpacity={0.7}
             >
-              <Text style={styles.cardTitle}>{n.title}</Text>
+              <Text style={styles.cardTitle} numberOfLines={2}>{n.title}</Text>
               <Text style={styles.cardBody}>{n.body}</Text>
               <Text style={styles.cardTime}>{new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
             </Tappable>
@@ -101,10 +97,6 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
-  emptyCard: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 40, alignItems: 'center', gap: 14, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  emptyText: { color: THEME.colors.text3, fontSize: 14 },
   card: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg, borderWidth: 1, borderColor: THEME.colors.line, padding: 16, marginBottom: 8, marginHorizontal: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
   cardTitle: { color: THEME.colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.2 },
   cardBody: { color: THEME.colors.text2, fontSize: 13, marginTop: 4, lineHeight: 18 },

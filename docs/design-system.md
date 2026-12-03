@@ -14,12 +14,30 @@ Dark-first fintech look: emerald accent, soft-radius surfaces, spring-physics mo
 | Line | `rgba(255,255,255,.085)` | `--line` | Hairline borders |
 | Accent | `#34d399` | `--accent` (oklch h158) | Primary actions, positive |
 | On-accent | `#0a0a0f` | `--on-accent` | Text on accent fills |
-| Text / 2 / 3 | `#f7f7f9 / #b8b8c2 / #8c8c9e` | `--text/-2/-3` | Hierarchy |
+| Text / 2 / 3 | `#f7f7f9 / #b8b8c2 / #9494a6` | `--text/-2/-3` | Hierarchy |
 | Negative | `#f87171` | `--neg` | Outflows, destructive |
 | Warn | `#fbbf24` | `--warn` | Caution states |
 
-Wallet-type accents (both apps): checking = emerald, savings = `#a78bfa` (violet),
-travel = `#38bdf8` (sky).
+Wallet-type accents (both apps): checking = accent, savings = violet (`#a78bfa`),
+travel = sky (`#38bdf8`). Mobile: `walletColor(type)` in `UI.tsx`.
+
+**Named hues (mobile `THEME.colors`)** — for categories, service tiles, wallet types,
+status chips and toasts. Never write a hex inline in a screen; pick a token:
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `info` | `#60a5fa` | `#2563eb` | Info toasts, scheduled payments, transport |
+| `violet` | `#a78bfa` | `#6d28d9` | Savings wallets, transfers, avatar |
+| `sky` | `#38bdf8` | `#0369a1` | Travel wallets, bills, exchange |
+| `orange` / `pink` / `cyan` / `green` | pastels | deep inks | Spending categories |
+| `onNeg` | `#0a0a0f` | `#ffffff` | Text on a `neg` fill (notification badge) |
+
+Soft backgrounds come from `tint(color, alpha = 0.16)` (`theme.ts`), which lightens
+the wash by a quarter in light mode. Goal colours stored as an HSL hue go through
+`catColor(hue)` → `hueColor()`: 65 % lightness on dark, 36 % on light. All hues are
+tested at ≥ 4.5:1 on the card surface in both modes. Colours that depend on the
+theme must be read at render time — a module-level `const X = { color: THEME.colors.pos }`
+freezes the dark palette (the toast icons did this until it was fixed).
 
 ### Logo
 - **Web:** `FVLogo` (`components/Shell.tsx`) — inline SVG lockup: gradient brand mark
@@ -36,6 +54,12 @@ travel = `#38bdf8` (sky).
   the background layer is the solid `adaptiveIcon.backgroundColor: "#062437"` in
   `app.json`. **Android launchers use the adaptive icon, not `icon.png`** — when the
   brand mark changes, regenerate all three together or the launcher keeps the old art.
+
+- **Mobile light palette:** text `#23222c / #4b4a55 / #696873`, pos `#0a7a53`, neg `#bb3636`,
+  warn `#8a5d00`; light accents are deep inks (emerald `#087f59`, azure `#0271ad`, …) so white
+  on-accent text reaches 4.5:1. `theme.test.ts` checks every mode × accent against WCAG AA
+  (`contrastRatio()` in `theme.ts`): on-accent on accent, text/text2/text3 on bg/surface/surface2,
+  pos/neg/warn on surface. Retune a colour and the test tells you if it broke contrast.
 
 - Web colors are **OKLCH** and derive accent variants from `--accent-h/c/l`.
 
@@ -72,7 +96,28 @@ travel = `#38bdf8` (sky).
   **Hanken Grotesque** (body). Alternate presets: Bricolage Grotesque, Instrument
   Serif, JetBrains Mono.
 - Mobile: system font; monospace (`Menlo`/`monospace`) for stat numerals.
+- Mobile type scale `THEME.type` — spread it and add a colour
+  (`{ ...THEME.type.title, color: THEME.colors.text }`):
+
+  | Token | Size / weight | Use |
+  |---|---|---|
+  | `title` | 24 / 700, −0.5 tracking | Screen titles (all screens, via `ScreenHeader` on sub-screens) |
+  | `section` | 18 / 700 | Section headings inside a screen |
+  | `cardTitle` | 15 / 700 | Card and row titles |
+  | `body` | 14 / 400 | Body copy |
+  | `caption` | 13 / 400 | Screen subtitles, secondary lines |
+  | `overline` | 12 / 700, uppercase, 1 tracking | Group labels |
 - Numbers in data contexts always use tabular figures to avoid layout shift.
+
+### Text that can grow (mobile)
+- Names, descriptions and payees in list rows: `numberOfLines` (1 for names/IBANs,
+  2 for descriptions) with the text column `flex: 1` and a 12 px gap before the amount
+  or trailing control, so long text never pushes an amount or a `Switch` off the card.
+- Large balances (account cards, account hero): `numberOfLines={1} adjustsFontSizeToFit
+  minimumFontScale={0.6}` so a seven-figure balance shrinks instead of clipping.
+- Amount columns use `fontVariant: ['tabular-nums']`.
+- Carousels with `snapToInterval`: the card width must be the same constant the interval
+  uses (`ACCOUNT_CARD_W` on Overview), or each swipe drifts.
 
 ### Radius & spacing
 - Mobile `THEME.radius`: xs 4 · sm 8 · regular 12 · lg 16 · xl 22 · pill 999.
@@ -151,6 +196,16 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   close), limits, plan upgrade, top-up, goal sheets.
 - **BankCard** — scheme map (`metal/cyan/violet/gold/accent`); exported as
   `CARD_SCHEMES` for pickers.
+- **ScreenHeader** (`UI.tsx`) — the header of every pushed screen: round 40 dp back
+  button (surface + hairline, `hitSlop` 4 → 48 dp target, "Go back"), one-line title
+  (`THEME.type.title`, `header` role), optional subtitle and a `right` slot. Use
+  **HeaderAction** (round accent button with icon + label) for the primary action.
+  Every screen that is not a tab must pass `onBack` — Budgets and Scheduled Payments
+  had none, so on iOS the only way out was the tab bar.
+- **EmptyState** (`UI.tsx`) — every empty list: accent icon in a 56 dp `accentSoft`
+  circle, a short title (`cardTitle`), one friendly line in `text2` and, where the user
+  can fix it, an accent pill action (≥ 44 dp). Framed as a card by default;
+  `framed={false}` inside an existing card or list. Never ship a bare "No X" line.
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
   `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
 
@@ -170,12 +225,14 @@ The EPC builder and parser are unit-tested on both apps (7 tests each).
 
 ## Accessibility checklist
 
-- Touch targets ≥48 dp (hitSlop where the visual is smaller; back arrows use 13, small
-  trash/clear icons 14).
+- Touch targets ≥48 dp (hitSlop where the visual is smaller; the 40 dp `ScreenHeader` back
+  button uses 4, small trash/clear icons 14).
 - Every icon-only control has `accessibilityLabel`; selectable items expose
   `accessibilityState`; filters/tabs use the `tab` role.
 - Disabled states: 0.5 opacity + `accessibilityState.disabled`.
 - Progress bars expose `accessibilityValue`; toasts use polite live regions.
+- Text contrast ≥ 4.5:1 (WCAG AA) in both modes and with every accent — enforced for the
+  palette by `theme.test.ts`. Small text (≤ 12 px) may use `text3`; never a lighter ad-hoc grey.
 - Color is never the only signal (badges pair icon/text with color).
 - Back arrows are `accessibilityLabel="Go back"`; icon/colour pickers use the `radio`
   role with `accessibilityState.selected`.

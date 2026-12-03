@@ -45,7 +45,7 @@ function auditIcon(action: string): { icon: string; color: string } {
   const a = action.toLowerCase();
   if (a.includes('failed') || a.includes('frozen') || a.includes('blocked')) return { icon: 'alertTriangle', color: THEME.colors.warn };
   if (a.includes('signed out') || a.includes('revoked')) return { icon: 'logout', color: THEME.colors.text2 };
-  if (a.includes('refresh')) return { icon: 'repeat', color: '#60a5fa' };
+  if (a.includes('refresh')) return { icon: 'repeat', color: THEME.colors.info };
   if (a.includes('login')) return { icon: 'lock', color: THEME.colors.accent };
   return { icon: 'shield', color: THEME.colors.text2 };
 }
@@ -370,12 +370,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },
