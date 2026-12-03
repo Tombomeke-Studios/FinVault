@@ -41,6 +41,7 @@ import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
 import { monthlyCashflow, txFlow } from './src/lib/flow';
+import { popRoute, pushRoute, routeBase } from './src/lib/routes';
 import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
 import { walletLabel } from './src/lib/wallets';
@@ -475,7 +476,11 @@ function AppContent() {
   }, []);
 
   // --- Navigation & Overlays ---
-  const [route, setRoute] = useState('overview');
+  // Route history (#144): back follows where you came from (lib/routes.ts).
+  const [history, setHistory] = useState<string[]>(['overview']);
+  const route = history[history.length - 1];
+  const setRoute = useCallback((next: string) => setHistory(h => pushRoute(h, next)), []);
+  const goBack = useCallback(() => setHistory(h => popRoute(h) ?? h), []);
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositWalletId, setDepositWalletId] = useState('');
   const [depositAmt, setDepositAmt] = useState('');
@@ -505,17 +510,17 @@ function AppContent() {
   // Non-blocking toast feedback (Alert is reserved for destructive confirms).
   const { toasts, fire, dismiss } = useToasts();
 
-  // Android hardware back: step back to overview before letting the OS exit.
+  // Android hardware back: one step back through the history; on Home with
+  // nothing behind it, let the OS leave the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route !== 'overview') {
-        setRoute('overview');
-        return true;
-      }
-      return false; // on overview → default behavior (exit)
+      const prev = popRoute(history);
+      if (!prev) return false;
+      setHistory(prev);
+      return true;
     });
     return () => sub.remove();
-  }, [route]);
+  }, [history]);
 
   const setupMockSession = useCallback(() => {
     setRawUser({ id: 'mock-u', email: 'tom@finvault.com', profile: { firstName: 'Tom', lastName: 'Bomeke' } });
@@ -1238,8 +1243,8 @@ function AppContent() {
           <ScreenTransactionDetail
             transaction={tx}
             isIncoming={isIncoming}
-            onBack={() => setRoute('transactions')}
-            onDispute={() => setRoute('disputes')}
+            onBack={goBack}
+            onDispute={() => setRoute(`disputes:${tx.id}`)}
           />
         );
       }
@@ -1257,13 +1262,16 @@ function AppContent() {
         />
       );
     }
-    switch (route) {
+    // `page:argument` routes (#144): `disputes:<txId>` opens the report for that
+    // transaction, `transfer:request` opens Send on its Request tab.
+    const routeArg = route.includes(':') ? route.slice(route.indexOf(':') + 1) : undefined;
+    switch (routeBase(route)) {
       case 'overview':
         return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
       case 'transactions':
         return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'transfer':
-        return <ScreenTransfer data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} />;
+        return <ScreenTransfer key={route} initialMode={routeArg === 'request' ? 'request' : 'send'} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} />;
       case 'cards':
         return <ScreenCards data={appData} fire={fire} cards={cards} setCards={setCards} token={token} apiUrl={API_URL} navigate={setRoute} />;
       case 'analytics':
@@ -1277,22 +1285,22 @@ function AppContent() {
           onSwitchAccount={() => setSwitcherOpen(true)}
           savedAccountCount={accounts.length} />;
       case 'scheduled-payments':
-        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={() => setRoute('overview')} />;
+        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={goBack} />;
       case 'budgets':
-        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('overview')} />;
+        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'notifications':
-        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('overview')} />;
+        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'security':
-        return <ScreenSecurityCenter token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} onPasswordChanged={(at, rt) => { setToken(at); saveSession(at, rt); forgetLocalBiometricLink(); }}
+        return <ScreenSecurityCenter token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPasswordChanged={(at, rt) => { setToken(at); saveSession(at, rt); forgetLocalBiometricLink(); }}
           thisDeviceId={thisDeviceId} onThisDeviceRevoked={forgetLocalBiometricLink} bioLabel={bioLabel} />;
       case 'mandates':
-        return <ScreenMandates token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} />;
+        return <ScreenMandates token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'fx-exchange':
-        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={() => setRoute('overview')} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={goBack} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
       case 'invoices':
-        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
       case 'disputes':
-        return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={() => setRoute('settings')} />;
+        return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={goBack} reportTxId={routeArg} />;
       default:
         return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
     }

@@ -55,6 +55,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Retry with a refreshed session on any 401, not only at launch (#138) 🐛
 - [x] Show API errors and loading states instead of silent failures and false empty states (#145) 🐛
 - [x] Show real account names (blank source-wallet picker, "Account" on Home) (#139) 🐛
+- [x] Back navigation follows where you came from (#144) 🐛
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
 - [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)

@@ -62,9 +62,9 @@ function OverviewSkeleton() {
 
 const QUICK_ACTIONS = [
   { icon: 'send',  label: 'Send',    primary: true,  route: 'transfer' },
-  { icon: 'qr',   label: 'Request', primary: false, route: 'transfer' },
+  { icon: 'qr',   label: 'Request', primary: false, route: 'transfer:request' },
   { icon: 'plus', label: 'Top up',  primary: false, route: '' },
-  { icon: 'bolt', label: 'Bills',   primary: false, route: 'transfer' },
+  { icon: 'calendar', label: 'Bills', primary: false, route: 'scheduled-payments' },
 ];
 
 // Account-card width + gap; keeps the horizontal carousel snapping exactly

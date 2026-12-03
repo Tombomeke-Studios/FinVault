@@ -15,6 +15,8 @@ import type { AppData, Beneficiary } from '../../App';
 import { walletLabel } from '../lib/wallets';
 
 interface TransferProps {
+  /** Which tab opens first; Home's "Request" opens on Request (#144). */
+  initialMode?: 'send' | 'request';
   data: AppData;
   beneficiaries?: Beneficiary[];
   onTransfer: (target: { email?: string; iban?: string }, amt: number, desc: string, walletId: string) => Promise<boolean>;
@@ -41,8 +43,8 @@ export interface ReferenceRequest {
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
 
-export function ScreenTransfer({ data, beneficiaries, onTransfer, onRequest, lookupReference, payReference }: TransferProps) {
-  const [mode, setMode] = useState<'send' | 'request'>('send');
+export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTransfer, onRequest, lookupReference, payReference }: TransferProps) {
+  const [mode, setMode] = useState<'send' | 'request'>(initialMode);
   const [recipient, setRecipient] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [amt, setAmt] = useState('');

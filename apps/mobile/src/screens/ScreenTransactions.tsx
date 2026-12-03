@@ -95,7 +95,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
         onOpenChange={o => setOpenId(o ? t.id : null)}
         actions={[
           { key: 'details', label: 'Details', icon: 'file', color: THEME.colors.accent, onPress: () => navigate?.(`tx:${t.id}`) },
-          { key: 'report', label: 'Report', icon: 'alertTriangle', color: THEME.colors.neg, onPress: () => navigate?.('disputes') },
+          { key: 'report', label: 'Report', icon: 'alertTriangle', color: THEME.colors.neg, onPress: () => navigate?.(`disputes:${t.id}`) },
         ]}
       >
       <Tappable

@@ -30,12 +30,14 @@ interface Props {
   transactions: Transaction[];
   fire: (t: string, b: string, type?: string) => void;
   onBack: () => void;
+  /** Open the report sheet with this transaction already chosen ("Report" on a transaction, #144). */
+  reportTxId?: string;
 }
 
-export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Props) {
+export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack, reportTxId }: Props) {
   const [disputes, setDisputes] = useState<Dispute[]>([]);
-  const [reportOpen, setReportOpen] = useState(false);
-  const [selectedTxId, setSelectedTxId] = useState('');
+  const [reportOpen, setReportOpen] = useState(!!reportTxId);
+  const [selectedTxId, setSelectedTxId] = useState(reportTxId ?? '');
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -82,7 +84,11 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
     return THEME.colors.text2;
   };
 
-  const recentTxs = transactions.slice(0, 20);
+  // The reported transaction always stays in the list, even if it is older than the last 20.
+  const reported = reportTxId ? transactions.find(t => t.id === reportTxId) : undefined;
+  const recentTxs = reported
+    ? [reported, ...transactions.filter(t => t.id !== reported.id).slice(0, 19)]
+    : transactions.slice(0, 20);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
