@@ -52,6 +52,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 
+- [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
 - [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)

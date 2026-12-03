@@ -6,6 +6,7 @@ import { BankCard } from '../components/BankCard';
 import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer, Tappable } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { signedAmount, txFlow } from '../lib/flow';
 
 interface OverviewProps {
   navigate: (r: string) => void;
@@ -81,6 +82,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
   const { onScroll, heroStyle } = useParallax(0.35);
 
   const { wallets, transactions, cards, goals, spendByCat, balanceTrend, monthly } = data;
+  const mine = new Set<string>(wallets.map((w: any) => w.id));
 
   const totalEUR = wallets.filter((w: any) => w.currency === 'EUR').reduce((s: number, w: any) => s + w.balance, 0);
   const recent = transactions.slice(0, 5);
@@ -263,8 +265,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
         </View>
         <View>
           {recent.map((t: any, idx: number) => {
-            const cat = t.type === 'deposit' ? 'deposit' : 'transfer';
-            const displayAmt = t.receiverWalletId && wallets.some((w: any) => w.id === t.receiverWalletId) ? t.amount : -t.amount;
+            const internal = txFlow(t, mine) === 'internal';
+            const cat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
+            const displayAmt = signedAmount(t, mine);
             return (
               <View key={t.id} style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}>
                 <CategoryIcon cat={cat} size={42} />
@@ -273,8 +276,8 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
                   <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : THEME.colors.text }]}>
-                    {money(displayAmt, t.currency || 'EUR', { signed: true })}
+                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : internal ? THEME.colors.text2 : THEME.colors.text }]}>
+                    {internal ? money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}
                   </Text>
                   <Text style={styles.txCur}>{t.currency || 'EUR'}</Text>
                 </View>

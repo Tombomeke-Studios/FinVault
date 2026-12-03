@@ -51,6 +51,7 @@ export function CategoryIcon({ cat, size = 36 }: { cat: string; size?: number })
   const cats: Record<string, { color: string; icon: string }> = {
     deposit:   { color: c.pos,    icon: 'arrowDownLeft' },
     transfer:  { color: c.violet, icon: 'send' },
+    internal:  { color: c.text2,  icon: 'repeat' },
     groceries: { color: c.green,  icon: 'cart' },
     dining:    { color: c.orange, icon: 'coffee' },
     transport: { color: c.info,   icon: 'car' },

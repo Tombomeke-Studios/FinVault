@@ -40,6 +40,7 @@ import { SuccessOverlay } from './src/components/SuccessOverlay';
 import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
+import { monthlyCashflow, txFlow } from './src/lib/flow';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -178,9 +179,8 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
   let totalOutgoing = 0;
   transactions.forEach(t => {
     const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-    
-    if (isOutgoing) {
+    // A move between my own wallets is not spending (#142).
+    if (txFlow(t, myWalletIds) === 'out') {
       totalOutgoing += amt;
       const desc = (t.description || '').toLowerCase();
       let cat = 'other';
@@ -209,33 +209,8 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
     spendByCat.push({ cat: 'other', label: 'Other', amount: 0, hue: 265 });
   }
 
-  // 3. Compute dynamic monthly cashflow (In vs Out)
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthlyMap: Record<string, { in: number; out: number; sortKey: number }> = {};
-
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const label = monthNames[d.getMonth()];
-    monthlyMap[label] = { in: 0, out: 0, sortKey: d.getTime() };
-  }
-
-  transactions.forEach(t => {
-    const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const date = new Date(t.createdAt);
-    const label = monthNames[date.getMonth()];
-    const isIncoming = t.receiverWalletId && myWalletIds.has(t.receiverWalletId);
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-
-    if (monthlyMap[label]) {
-      if (isIncoming) monthlyMap[label].in += amt;
-      if (isOutgoing) monthlyMap[label].out += amt;
-    }
-  });
-
-  const monthly: MonthlyBar[] = Object.entries(monthlyMap)
-    .sort((a, b) => a[1].sortKey - b[1].sortKey)
-    .map(([m, val]) => ({ m, in: Math.round(val.in), out: Math.round(val.out) }));
+  // 3. Monthly cash flow (in vs out), keyed by year-month; own-account moves left out (#142).
+  const monthly: MonthlyBar[] = monthlyCashflow(transactions, myWalletIds, new Date());
 
   // 4. Balance Trend — deterministic, reconstructed from monthly cashflow
   const currentBalance = wallets.reduce((sum, w) => sum + w.balance, 0);

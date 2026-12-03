@@ -5,6 +5,7 @@ import { money, CategoryIcon, relTime, EmptyState } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
 import { SwipeRow, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { groupByDay } from '../lib/dayGroups';
+import { signedAmount, txFlow } from '../lib/flow';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
 
@@ -30,10 +31,11 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
 
   const walletName = (w: any) => w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
 
-  const getDisplayAmt = (t: any) => {
-    const isIncoming = t.receiverWalletId && data.wallets.some(w => w.id === t.receiverWalletId);
-    return isIncoming ? t.amount : -t.amount;
-  };
+  // Signed from the customer's side; a move between their own wallets is 0
+  // here and shown neutral, unless Activity is filtered to one wallet (#142).
+  const mine = useMemo(() => new Set(data.wallets.map((w: any) => w.id)), [data.wallets]);
+  const flowOf = (t: any) => txFlow(t, mine, filterWalletId);
+  const getDisplayAmt = (t: any) => signedAmount(t, mine, filterWalletId);
 
   const filtered = useMemo(() => {
     return data.transactions.filter(t => {
@@ -48,7 +50,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
   // Activity grouped by day with each day's net total (#129).
   const sections = useMemo(
     () => groupByDay(filtered, t => t.createdAt, t => getDisplayAmt(t)),
-    [filtered, data.wallets],
+    [filtered, mine, filterWalletId],
   );
 
   const monthIn = useMemo(() => filtered.filter(t => getDisplayAmt(t) > 0).reduce((s, t) => s + getDisplayAmt(t), 0), [filtered]);
@@ -59,9 +61,9 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
     const csv = buildTransactionsCsv(filtered.map(t => ({
       date: new Date(t.createdAt).toISOString(),
       description: t.description || 'Transaction',
-      category: t.type === 'deposit' ? 'deposit' : 'transfer',
+      category: flowOf(t) === 'internal' ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer',
       status: t.status,
-      amount: getDisplayAmt(t),
+      amount: flowOf(t) === 'internal' ? Number(t.amount) : getDisplayAmt(t),
       currency: t.currency || 'EUR',
     })));
     try {
@@ -80,8 +82,10 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
   }, [sections]);
 
   const renderTx = useCallback(({ item: t }: { item: typeof filtered[0] }) => {
-    const displayCat = t.type === 'deposit' ? 'deposit' : 'transfer';
+    const internal = flowOf(t) === 'internal';
+    const displayCat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
     const amt = getDisplayAmt(t);
+    const amtText = internal ? money(t.amount, t.currency || 'EUR') : money(amt, t.currency || 'EUR', { signed: true });
     return (
       <StaggerIn index={orderOf.get(t.id) ?? 0} openedAt={openedAt}>
       <SwipeRow
@@ -98,7 +102,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
         activeOpacity={0.7}
         onPress={() => (openId === t.id ? setOpenId(null) : navigate?.(`tx:${t.id}`))}
         accessibilityRole="button"
-        accessibilityLabel={`${t.description}, ${money(amt, t.currency || 'EUR', { signed: true })}`}
+        accessibilityLabel={`${t.description}, ${internal ? 'between your accounts, ' : ''}${amtText}`}
       >
         <CategoryIcon cat={displayCat} size={40} />
         <View style={styles.txMeta}>
@@ -106,8 +110,8 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
           <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[styles.txAmt, { color: amt > 0 ? THEME.colors.pos : THEME.colors.text }]}>
-            {money(amt, t.currency || 'EUR', { signed: true })}
+          <Text style={[styles.txAmt, { color: amt > 0 ? THEME.colors.pos : internal ? THEME.colors.text2 : THEME.colors.text }]}>
+            {amtText}
           </Text>
           <Icon name="chevRight" size={14} color={THEME.colors.text3} style={{ marginTop: 2 }} />
         </View>
@@ -115,7 +119,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       </SwipeRow>
       </StaggerIn>
     );
-  }, [data.wallets, navigate, openId, orderOf, openedAt]);
+  }, [mine, filterWalletId, navigate, openId, orderOf, openedAt]);
 
   const listHeader = useMemo(() => (
     <>
