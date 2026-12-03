@@ -237,6 +237,7 @@ erDiagram
 | `/users/sessions/:id` | DELETE | Revoke a specific session |
 | `/users/audit-logs` | GET | Security activity log |
 | `/users/profile-by-email` | GET | Internal (X-Service-Secret) |
+| `/users/profile-by-id` | GET | Internal (X-Service-Secret): the holder behind a wallet's `userId`, for the payee check (#141) |
 | `/auth/biometric/enroll` | POST | Bind this phone for biometric sign-in; returns a device secret once (#120) |
 | `/auth/biometric/login` | POST | `{deviceId, secret}` → token pair; rate-limited |
 | `/users/biometric-devices` | GET | Enrolled phones |
@@ -248,6 +249,7 @@ erDiagram
 |---|---|---|
 | `/wallets` | GET/POST | Multi-wallet management |
 | `/transactions` | GET | Filterable (date, amount, wallet) |
+| `/transactions/payee-check` | GET | Verification of Payee (#141): `?name=` plus `email=` or `iban=` → `match` / `close` (+ the holder's `name`) / `none` / `unavailable` (no FinVault account or no name on file). 30 checks / 10 min / user |
 | `/transactions/transfer` | POST | P2P by email or IBAN |
 | `/transactions/own-transfer` | POST | Between own wallets |
 | `/transactions/sepa-transfer` | POST | SEPA XML transfer |

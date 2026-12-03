@@ -8,6 +8,7 @@ import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
+import { createWindowLimiter, payeeCheckResponse } from './payee.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
@@ -848,6 +849,43 @@ app.post('/wallets/deposit', requireAuth, async (req, res) => {
   } catch (error: any) {
     res.status(500).json({ error: 'Deposit failed', message: error.message });
   }
+});
+
+// Verification of Payee (#141): does the name the customer typed match the
+// FinVault account behind this email or IBAN? See payee.ts for what is revealed.
+async function holderOf(query: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${ACCOUNT_SERVICE_URL}/users/${query}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (!res.ok) return null;
+    const name = holderName((await res.json()).profile);
+    return name === holderName(null) ? null : name; // no name on file: nothing to check against
+  } catch (err: any) {
+    console.error('[Wallet Service] Payee lookup failed:', err.message);
+    return null;
+  }
+}
+
+const payeeCheckAllowed = createWindowLimiter(30, 10 * 60 * 1000);
+
+app.get('/transactions/payee-check', requireAuth, async (req, res) => {
+  if (!payeeCheckAllowed((req as any).user.userId)) {
+    return res.status(429).json({ error: 'Too many name checks. Try again in a few minutes.' });
+  }
+  const name = String(req.query.name || '').trim();
+  const email = String(req.query.email || '').trim().toLowerCase();
+  const iban = req.query.iban ? normalizeIban(String(req.query.iban)) : '';
+  if (!name || name.length > 140) return res.status(400).json({ error: 'Enter the account holder name to check' });
+  if (!email && !iban) return res.status(400).json({ error: 'Email or IBAN required' });
+  if (iban && !isValidIbanFormat(iban)) return res.status(400).json({ error: 'Invalid IBAN format' });
+
+  let holder: string | null = null;
+  if (iban) {
+    const wallet = await prisma.wallet.findUnique({ where: { iban } });
+    if (wallet) holder = await holderOf(`profile-by-id?id=${encodeURIComponent(wallet.userId)}`);
+  } else {
+    holder = await holderOf(`profile-by-email?email=${encodeURIComponent(email)}`);
+  }
+  res.json(payeeCheckResponse(name, holder));
 });
 
 app.get('/transactions', requireAuth, async (req, res) => {

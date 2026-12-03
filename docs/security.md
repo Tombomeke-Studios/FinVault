@@ -93,6 +93,7 @@ graph TD
 | Gateway rate limit | 500 requests / min / IP (Redis or in-memory) |
 | Account lockout | 10 failed logins → account frozen + `account.frozen` event |
 | Error hygiene | Generic "Invalid email or password" — no account-existence or attempt-count leak |
+| Payee name check (#141) | `GET /transactions/payee-check` follows the EU Verification of Payee rule: a match says only "match", a close match shows the holder's name, no match shows nothing. It does tell a signed-in customer whether an email/IBAN is a FinVault account (so does a transfer attempt), so it is limited to 30 checks / 10 min per user, in memory per wallet-service instance |
 
 ---
 
