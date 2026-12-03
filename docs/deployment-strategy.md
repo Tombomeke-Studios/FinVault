@@ -577,6 +577,8 @@ The `Build Mobile (EAS)` GitHub workflow builds Android only.
 
 ### 10.3 Still needed for a real iPhone / TestFlight
 
+The step-by-step TestFlight guide, for you and for testers, is [iphone-testing.md](iphone-testing.md).
+
 1. **Apple Developer Program** membership (USD 99/year) for the account that will own the app.
 2. **Credentials:** run `npx eas-cli credentials -p ios` (or let the first device build do it).
    EAS creates the distribution certificate, provisioning profile and the push key (APNs)

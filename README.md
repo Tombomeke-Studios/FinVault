@@ -180,6 +180,7 @@ on expo.dev, where the download link appears.
 (no Apple account needed; run it in the Simulator on a Mac with Xcode). A build for a real
 iPhone or TestFlight needs the Apple Developer Program first; see
 [docs/deployment-strategy.md → iOS](docs/deployment-strategy.md#10-ios-iphone).
+Teammates testing on an iPhone: [docs/iphone-testing.md](docs/iphone-testing.md) (TestFlight, no Mac needed).
 
 If the app says *"Can't reach the FinVault server (http://192.168.0.117:8000)"*: check that the
 phone is on the home Wi-Fi, then open `http://192.168.0.117:8000/api/wallets` in the phone's
