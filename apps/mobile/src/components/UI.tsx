@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Tappable } from './Motion';
+import { Tappable, Shimmer } from './Motion';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 import { THEME, themedSheet, tint, hueColor } from '../theme';
@@ -282,6 +282,40 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, framed = 
   );
 }
 
+// ---- ListStatus (#145) ----
+// What a sub-screen shows before its list is known: shimmer rows while it
+// loads, and an error with Retry when the request failed. Without it the
+// empty state ("No budgets") flashed while loading and stood in for "offline".
+export type LoadStatus = 'loading' | 'ready' | 'error';
+
+export function ListStatus({ status, onRetry, rows = 3 }: { status: LoadStatus; onRetry: () => void; rows?: number }) {
+  if (status === 'error') {
+    return (
+      <EmptyState
+        icon="wifiOff"
+        title="Couldn't load this"
+        body="Check your connection, then try again."
+        actionLabel="Retry"
+        onAction={onRetry}
+      />
+    );
+  }
+  if (status !== 'loading') return null;
+  return (
+    <View style={styles.loadingList} accessibilityLabel="Loading" accessibilityState={{ busy: true }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={styles.loadingRow}>
+          <Shimmer width={40} height={40} borderRadius={20} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Shimmer width="60%" height={14} />
+            <Shimmer width="35%" height={11} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // ---- Avatar ----
 export function Avatar({ initials, size = 38 }: { initials: string; size?: number }) {
   return (
@@ -293,6 +327,11 @@ export function Avatar({ initials, size = 38 }: { initials: string; size?: numbe
 
 // ---- Styles ----
 const styles = themedSheet(() => StyleSheet.create({
+  loadingList: { marginHorizontal: THEME.spacing.gap, gap: 10 },
+  loadingRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
+    backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.lg,
+  },
   screenHeader: {
     flexDirection: 'row',
     alignItems: 'center',

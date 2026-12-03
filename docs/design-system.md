@@ -206,6 +206,10 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   circle, a short title (`cardTitle`), one friendly line in `text2` and, where the user
   can fix it, an accent pill action (≥ 44 dp). Framed as a card by default;
   `framed={false}` inside an existing card or list. Never ship a bare "No X" line.
+- **ListStatus** (`UI.tsx`, #145) — what a list shows before it is known: three shimmer
+  rows while loading, an EmptyState-styled "Couldn't load this" with **Retry** on error.
+  Show it while the list is empty and `status !== 'ready'`, so the empty state only ever
+  means "you really have none".
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
   `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
 

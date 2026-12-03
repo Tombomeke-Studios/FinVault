@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, Alert, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader, EmptyState } from '../components/UI';
+import { money, ScreenHeader, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
@@ -30,12 +30,16 @@ interface Props {
 export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
   const [mandates, setMandates] = useState<Mandate[]>([]);
 
+  // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
+  const [status, setStatus] = useState<LoadStatus>('loading');
+
   const fetchMandates = useCallback(async () => {
-    if (!token) return;
+    if (!token || token === 'mock-token') { setStatus('ready'); return; }
+    setStatus(st => (st === 'error' ? 'loading' : st));
     try {
       const res = await authFetch(`${apiUrl}/api/invoices/mandates`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setMandates(await res.json());
-    } catch { /* offline */ }
+      if (res.ok) { setMandates(await res.json()); setStatus('ready'); } else setStatus('error');
+    } catch { setStatus('error'); }
   }, [token, apiUrl]);
 
   useEffect(() => { fetchMandates(); }, [fetchMandates]);
@@ -76,7 +80,9 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
         <ScreenHeader title="Direct Debits" onBack={onBack} />
       </FadeSlideIn>
 
-      {mandates.length === 0 ? (
+      {mandates.length === 0 && status !== 'ready' ? (
+        <ListStatus status={status} onRetry={fetchMandates} />
+      ) : mandates.length === 0 ? (
         <FadeSlideIn delay={80}>
           <EmptyState icon="repeat" title="No direct debits" body="Direct debits you authorise with a company will show up here, and you can cancel them any time." />
         </FadeSlideIn>

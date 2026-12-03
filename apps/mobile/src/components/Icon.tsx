@@ -18,6 +18,7 @@ const MCI_MAPPING: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> 
 };
 
 const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
+  wifiOff: 'wifi-off',
   home: 'home',
   list: 'list',
   send: 'send',

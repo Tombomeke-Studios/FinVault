@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
+import { money, ScreenHeader, HeaderAction, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, AnimatedProgressBar, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
@@ -36,12 +36,16 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
 
   const currentMonth = new Date().toISOString().slice(0, 7);
 
+  // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
+  const [status, setStatus] = useState<LoadStatus>('loading');
+
   const fetchBudgets = useCallback(async () => {
-    if (!token) return;
+    if (!token || token === 'mock-token') { setStatus('ready'); return; }
+    setStatus(st => (st === 'error' ? 'loading' : st));
     try {
       const res = await authFetch(`${apiUrl}/api/budgets?month=${currentMonth}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setBudgets(await res.json());
-    } catch { /* offline */ }
+      if (res.ok) { setBudgets(await res.json()); setStatus('ready'); } else setStatus('error');
+    } catch { setStatus('error'); }
   }, [token, apiUrl, currentMonth]);
 
   useEffect(() => { fetchBudgets(); }, [fetchBudgets]);
@@ -91,7 +95,9 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
         />
       </FadeSlideIn>
 
-      {budgets.length === 0 ? (
+      {budgets.length === 0 && status !== 'ready' ? (
+        <ListStatus status={status} onRetry={fetchBudgets} />
+      ) : budgets.length === 0 ? (
         <FadeSlideIn delay={80}>
           <EmptyState
             icon="chart"

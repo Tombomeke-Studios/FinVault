@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI';
+import { money, ScreenHeader, HeaderAction, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
@@ -41,12 +41,16 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
   const [frequency, setFrequency] = useState('monthly');
   const [loading, setLoading] = useState(false);
 
+  // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
+  const [status, setStatus] = useState<LoadStatus>('loading');
+
   const fetchPayments = useCallback(async () => {
-    if (!token) return;
+    if (!token || token === 'mock-token') { setStatus('ready'); return; }
+    setStatus(st => (st === 'error' ? 'loading' : st));
     try {
       const res = await authFetch(`${apiUrl}/api/scheduled-payments`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setPayments(await res.json());
-    } catch { /* offline fallback */ }
+      if (res.ok) { setPayments(await res.json()); setStatus('ready'); } else setStatus('error');
+    } catch { setStatus('error'); }
   }, [token, apiUrl]);
 
   useEffect(() => { fetchPayments(); }, [fetchPayments]);
@@ -109,7 +113,9 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
         />
       </FadeSlideIn>
 
-      {payments.length === 0 ? (
+      {payments.length === 0 && status !== 'ready' ? (
+        <ListStatus status={status} onRetry={fetchPayments} />
+      ) : payments.length === 0 ? (
         <FadeSlideIn delay={80}>
           <EmptyState
             icon="calendar"

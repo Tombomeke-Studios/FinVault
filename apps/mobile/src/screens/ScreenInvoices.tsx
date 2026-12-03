@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader, EmptyState } from '../components/UI';
+import { money, ScreenHeader, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
@@ -43,8 +43,12 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
 
+  // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
+  const [status, setStatus] = useState<LoadStatus>('loading');
+
   const fetchData = useCallback(async () => {
-    if (!token) return;
+    if (!token || token === 'mock-token') { setStatus('ready'); return; }
+    setStatus(st => (st === 'error' ? 'loading' : st));
     try {
       const [rRes, pRes] = await Promise.all([
         authFetch(`${apiUrl}/api/invoices/receipts`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -52,7 +56,8 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
       ]);
       if (rRes.ok) setReceipts(await rRes.json());
       if (pRes.ok) setRequests(await pRes.json());
-    } catch { /* offline */ }
+      setStatus(rRes.ok && pRes.ok ? 'ready' : 'error');
+    } catch { setStatus('error'); }
   }, [token, apiUrl]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
@@ -104,7 +109,9 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
         </View>
       </FadeSlideIn>
 
-      {tab === 'receipts' ? (
+      {(tab === 'receipts' ? receipts : requests).length === 0 && status !== 'ready' ? (
+        <ListStatus status={status} onRetry={fetchData} />
+      ) : tab === 'receipts' ? (
         receipts.length === 0 ? (
           <FadeSlideIn delay={80}>
             <EmptyState icon="file" title="No receipts yet" body="Receipts for your payments and plan fees will appear here." />

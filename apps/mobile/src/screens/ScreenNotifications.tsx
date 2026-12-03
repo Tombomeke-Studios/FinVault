@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { ScreenHeader, EmptyState } from '../components/UI';
+import { ScreenHeader, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
@@ -25,12 +25,16 @@ interface Props {
 export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
+  // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
+  const [status, setStatus] = useState<LoadStatus>('loading');
+
   const fetchNotifications = useCallback(async () => {
-    if (!token) return;
+    if (!token || token === 'mock-token') { setStatus('ready'); return; }
+    setStatus(st => (st === 'error' ? 'loading' : st));
     try {
       const res = await authFetch(`${apiUrl}/api/notifications`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setNotifications(await res.json());
-    } catch { /* offline */ }
+      if (res.ok) { setNotifications(await res.json()); setStatus('ready'); } else setStatus('error');
+    } catch { setStatus('error'); }
   }, [token, apiUrl]);
 
   useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
@@ -75,7 +79,9 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
         />
       </FadeSlideIn>
 
-      {notifications.length === 0 ? (
+      {notifications.length === 0 && status !== 'ready' ? (
+        <ListStatus status={status} onRetry={fetchNotifications} />
+      ) : notifications.length === 0 ? (
         <FadeSlideIn delay={80}>
           <EmptyState icon="bell" title="You're all caught up" body="Payments, security alerts and account updates will appear here." />
         </FadeSlideIn>
