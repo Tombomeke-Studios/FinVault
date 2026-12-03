@@ -257,7 +257,7 @@ erDiagram
 | `/goals` | CRUD | Savings goals: earmarks inside the savings wallet. The savings balance is never recomputed from goal totals, no demo goals are seeded, and deleting a goal refunds at most what savings holds (`goals.ts`, #137) |
 | `/goals/:id/fund` | POST | Fund a goal |
 | `/goals/:id/round-up` | POST | Round-up savings |
-| `/scheduled-payments` | CRUD | Standing orders. `PUT /:id` sets `status`: `active`, `paused`, `completed` (it ran) or `cancelled` (the customer stopped it, #146) |
+| `/scheduled-payments` | CRUD | Standing orders. `PUT /:id` sets `status`: `active`, `paused`, `completed` (it ran) or `cancelled` (the customer stopped it, #146). Due payments run hourly (and 30 s after boot) through `runScheduledPayments()` → `executeTransfer()`, the same money path as a manual send; each is claimed with a conditional update first so overlapping runs never pay twice. Success and failure both leave a notification (failure also pushes); a recurring payment that fails tries again next period, a one-time one becomes `failed` (#140) |
 | `/budgets` | GET/POST/DELETE | Monthly category budgets. `currentSpend` (and every card's `monthSpend`) is computed on read from the month's outgoing transactions — own-account moves and failed payments excluded, category by whole-word rules (`spend.ts`, #140); the stored columns are not used |
 | `/notifications` | GET | User notifications |
 | `/notifications/:id/read` | PUT | Mark as read |

@@ -9,6 +9,7 @@ import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
+import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
 import { Expo, type ExpoPushMessage } from 'expo-server-sdk';
 
@@ -2264,6 +2265,61 @@ app.get('/scheduled-payments', requireAuth, async (req, res) => {
   }
 });
 
+// ── Scheduled-payment runner (#140, audit B11) ────────────────────────────
+// Payments used to be listed as ACTIVE and never run. Hourly (and shortly
+// after boot) every due payment goes through executeTransfer(), the same path
+// as a transfer the customer sends by hand. A payment is claimed first — its
+// next run moved forward in one conditional update — so two overlapping runs
+// can never pay it twice. A failed run (e.g. insufficient balance) is skipped
+// until the next period and the customer is told; a one-time payment that
+// fails is marked failed.
+export async function runScheduledPayments(now = new Date()): Promise<{ paid: number; failed: number }> {
+  let paid = 0, failed = 0;
+  const due = await prisma.scheduledPayment.findMany({
+    where: { status: 'active', nextRunAt: { lte: now } },
+    orderBy: { nextRunAt: 'asc' },
+    take: 200,
+  });
+  for (const p of due) {
+    const next = nextFutureRun(p.nextRunAt, p.frequency, now);
+    const claimed = await prisma.scheduledPayment.updateMany({
+      where: { id: p.id, status: 'active', nextRunAt: p.nextRunAt },
+      data: next ? { nextRunAt: next, lastRunAt: now } : { status: 'completed', lastRunAt: now },
+    });
+    if (claimed.count === 0) continue; // another run took it
+
+    const label = p.targetName || p.targetEmail || p.targetIban || 'payee';
+    let result: Awaited<ReturnType<typeof executeTransfer>>;
+    try {
+      result = await executeTransfer({
+        userId: p.userId,
+        senderEmail: p.ownerEmail || 'scheduled payment',
+        senderWalletId: p.sourceWalletId,
+        receiverEmail: p.targetEmail || undefined,
+        receiverIban: p.targetEmail ? undefined : p.targetIban || undefined,
+        amount: p.amount,
+        description: p.description || `To ${label}`,
+      });
+    } catch (err: any) {
+      result = { ok: false, status: 500, error: err.message || 'Transfer failed' };
+    }
+
+    if (result.ok) {
+      paid++;
+      await prisma.notification.create({
+        data: { userId: p.userId, title: 'Scheduled payment sent', body: `${p.amount.toFixed(2)} ${p.currency} to ${label}.` },
+      }).catch(() => {});
+    } else {
+      failed++;
+      if (!next) await prisma.scheduledPayment.update({ where: { id: p.id }, data: { status: 'failed' } }).catch(() => {});
+      const body = `${p.amount.toFixed(2)} ${p.currency} to ${label} could not be sent: ${result.error}.${next ? ' We will try again at the next date.' : ''}`;
+      await prisma.notification.create({ data: { userId: p.userId, title: 'Scheduled payment failed', body } }).catch(() => {});
+      sendPushNotification(p.userId, 'Scheduled payment failed', body);
+    }
+  }
+  return { paid, failed };
+}
+
 app.post('/scheduled-payments', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { sourceWalletId, targetEmail, targetIban, targetName, amount, currency, description, frequency, nextRunAt } = req.body;
@@ -2295,7 +2351,8 @@ app.post('/scheduled-payments', requireAuth, async (req, res) => {
         currency: currency || 'EUR',
         description: description || '',
         frequency,
-        nextRunAt: new Date(nextRunAt)
+        nextRunAt: new Date(nextRunAt),
+        ownerEmail: (req as any).user.email || ''
       }
     });
     res.status(201).json(payment);
@@ -2687,6 +2744,13 @@ const startWallet = () => {
     console.log(`[Wallet & Transaction Service] running on http://localhost:${PORT}`);
     startRabbitConsumer();
     healSeedAccountsWithRetry();
+    // Scheduled payments (#140): hourly, and once shortly after boot.
+    const runScheduled = () => runScheduledPayments()
+      .then(r => { if (r.paid || r.failed) console.log(`[Wallet Service] Scheduled payments: ${r.paid} paid, ${r.failed} failed`); })
+      .catch((err: any) => console.error('[Wallet Service] Scheduled-payment run failed:', err.message));
+    setTimeout(runScheduled, 30_000).unref();
+    setInterval(runScheduled, 60 * 60 * 1000).unref();
+
     // Wallets from before #98 hold account numbers the validator rejects.
     repairInvalidIbans(prisma as unknown as IbanRepairClient)
       .then((r) => {
