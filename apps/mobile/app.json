@@ -16,7 +16,8 @@
         "backgroundColor": "#16161c"
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "FinVault connects to your FinVault server on this network to load your accounts."
       }
     },
     "android": {

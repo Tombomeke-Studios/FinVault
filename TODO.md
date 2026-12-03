@@ -47,6 +47,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 - [x] Remove fake data and dead controls from release builds (#140) 🐛
 - [x] Review screen with the payee's checked name before money leaves (#141)
+- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
 - [ ] Review step with payee name check on the web dashboard Send screen (#147)
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
