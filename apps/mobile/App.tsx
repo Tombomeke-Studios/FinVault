@@ -52,13 +52,30 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
   componentDidCatch(e: Error, info: React.ErrorInfo) {
     console.error('[ErrorBoundary] Caught:', e.message, info.componentStack);
   }
+  // Customers get a calm message and a way back (#145, B30); the message and
+  // stack are for developers only. Restart remounts the app, which restores
+  // the saved session, so nobody has to sign in again.
   render() {
     if (!this.state.error) return this.props.children;
+    const c = THEME.colors;
     return (
-      <View style={{ flex: 1, backgroundColor: '#16161c', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-        <Text style={{ color: '#fb7185', fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>FinVault — Crash</Text>
-        <Text style={{ color: '#f7f7f9', fontSize: 13, textAlign: 'center', marginBottom: 8 }}>{this.state.error.message}</Text>
-        <Text style={{ color: '#8c8c9e', fontSize: 11, textAlign: 'center' }}>{this.state.error.stack?.slice(0, 400)}</Text>
+      <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+        <Text accessibilityRole="header" style={{ color: c.text, fontSize: 20, fontWeight: '700', marginBottom: 8 }}>Something went wrong</Text>
+        <Text style={{ color: c.text2, fontSize: 14, textAlign: 'center', marginBottom: 24, lineHeight: 20 }}>
+          FinVault hit an unexpected problem. Your money is safe — restart the app to carry on.
+        </Text>
+        <TouchableOpacity
+          onPress={() => this.setState({ error: null })}
+          accessibilityRole="button"
+          style={{ backgroundColor: c.accent, paddingHorizontal: 28, minHeight: 48, borderRadius: 24, justifyContent: 'center' }}
+        >
+          <Text style={{ color: c.onAccent, fontSize: 15, fontWeight: '700' }}>Restart</Text>
+        </TouchableOpacity>
+        {__DEV__ ? (
+          <Text style={{ color: c.text3, fontSize: 11, textAlign: 'center', marginTop: 24 }}>
+            {this.state.error.message}{'\n'}{this.state.error.stack?.slice(0, 400)}
+          </Text>
+        ) : null}
       </View>
     );
   }
