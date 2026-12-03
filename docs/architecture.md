@@ -257,7 +257,7 @@ erDiagram
 | `/goals` | CRUD | Savings goals: earmarks inside the savings wallet. The savings balance is never recomputed from goal totals, no demo goals are seeded, and deleting a goal refunds at most what savings holds (`goals.ts`, #137) |
 | `/goals/:id/fund` | POST | Fund a goal |
 | `/goals/:id/round-up` | POST | Round-up savings |
-| `/scheduled-payments` | CRUD | Standing orders |
+| `/scheduled-payments` | CRUD | Standing orders. `PUT /:id` sets `status`: `active`, `paused`, `completed` (it ran) or `cancelled` (the customer stopped it, #146) |
 | `/budgets` | GET/POST/DELETE | Monthly category budgets |
 | `/notifications` | GET | User notifications |
 | `/notifications/:id/read` | PUT | Mark as read |

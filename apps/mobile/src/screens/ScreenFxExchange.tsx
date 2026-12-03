@@ -78,7 +78,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>From</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => wallets.some(w => w.currency === c)).map(c => (
-              <Tappable key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: fromCurrency === c }} accessibilityLabel={`From ${c}`}>
                 <Text style={[styles.chipText, fromCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
               </Tappable>
             ))}
@@ -102,7 +102,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>To</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => c !== fromCurrency).map(c => (
-              <Tappable key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: toCurrency === c }} accessibilityLabel={`To ${c}`}>
                 <Text style={[styles.chipText, toCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
               </Tappable>
             ))}

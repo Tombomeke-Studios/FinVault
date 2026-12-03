@@ -216,7 +216,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
                 <Tappable key={w.id} onPress={() => setSelWallet(w.id)} style={[
                   styles.walletOption,
                   selWallet === w.id ? styles.walletOptionActive : null
-                ]}>
+                ]} accessibilityRole="radio" accessibilityState={{ selected: selWallet === w.id }} accessibilityLabel={`Pay from ${walletLabel(w)}`}>
                   <Text style={[styles.walletName, selWallet === w.id ? styles.walletNameActive : null]}>{walletLabel(w)}</Text>
                   <Text style={styles.walletBal}>{money(w.balance, w.currency)}</Text>
                 </Tappable>
@@ -261,7 +261,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
             accessibilityLabel="Scan a payment QR code"
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: THEME.radius.regular, backgroundColor: THEME.colors.accentSoft, borderWidth: 1, borderColor: THEME.colors.accentLine }}
           >
-            <Icon name="card" size={16} color={THEME.colors.accent} />
+            <Icon name="qr" size={16} color={THEME.colors.accent} />
             <Text style={{ color: THEME.colors.accent, fontWeight: '700', fontSize: 14 }}>Scan QR to pay</Text>
           </Tappable>
         )}

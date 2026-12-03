@@ -210,7 +210,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
             { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: THEME.colors.sky },
             { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: THEME.colors.warn },
           ].map(s => (
-            <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93}>
+            <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93} accessibilityRole="button" accessibilityLabel={s.label}>
               <View style={[styles.serviceIcon, { backgroundColor: tint(s.color, 0.12) }]}>
                 <Icon name={s.icon} size={18} color={s.color} />
               </View>
@@ -270,7 +270,13 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
             const cat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
             const displayAmt = signedAmount(t, mine);
             return (
-              <View key={t.id} style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}>
+              <Tappable
+                key={t.id}
+                style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}
+                onPress={() => navigate(`tx:${t.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t.description}, ${internal ? 'between your accounts, ' + money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}`}
+              >
                 <CategoryIcon cat={cat} size={42} />
                 <View style={styles.txMeta}>
                   <Text style={styles.txDesc} numberOfLines={1}>{t.description}</Text>
@@ -282,7 +288,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, am
                   </Text>
                   <Text style={styles.txCur}>{t.currency || 'EUR'}</Text>
                 </View>
-              </View>
+              </Tappable>
             );
           })}
           {recent.length === 0 && (

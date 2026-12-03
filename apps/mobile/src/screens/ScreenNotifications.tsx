@@ -20,13 +20,18 @@ interface Props {
   apiUrl: string;
   fire: (t: string, b: string, type?: string) => void;
   onBack: () => void;
+  /** Keeps the bell badge in step as notifications are read (#146). */
+  onUnreadChange?: (count: number) => void;
 }
 
-export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
+export function ScreenNotifications({ token, apiUrl, fire, onBack, onUnreadChange }: Props) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // Loading / error state so the empty state never stands in for "still loading" or "offline" (#145).
   const [status, setStatus] = useState<LoadStatus>('loading');
+  useEffect(() => {
+    if (status === 'ready') onUnreadChange?.(notifications.filter(n => !n.read).length);
+  }, [notifications, status]);
 
   const fetchNotifications = useCallback(async () => {
     if (!token || token === 'mock-token') { setStatus('ready'); return; }

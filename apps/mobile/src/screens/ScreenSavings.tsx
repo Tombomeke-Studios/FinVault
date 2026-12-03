@@ -276,7 +276,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             <Text style={styles.title}>Goals</Text>
             <Text style={styles.subtitle}>Savings vaults and milestones.</Text>
           </View>
-          <Tappable style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)}>
+          <Tappable style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)} accessibilityRole="button" accessibilityLabel="Create a new goal">
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newGoalBtnText}>New Goal</Text>
           </Tappable>
@@ -378,7 +378,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
 
           <View style={styles.quickChips}>
             {[20, 50, 100, 250].map(v => (
-              <Tappable key={v} style={styles.chip} onPress={() => setAddAmt(String(v))}>
+              <Tappable key={v} style={styles.chip} onPress={() => setAddAmt(String(v))} accessibilityRole="button" accessibilityLabel={`Add ${v} euro`}>
                 <Text style={styles.chipText}>+€{v}</Text>
               </Tappable>
             ))}

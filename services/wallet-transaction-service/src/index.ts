@@ -2261,8 +2261,9 @@ app.put('/scheduled-payments/:id', requireAuth, async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
 
-  if (!status || !['active', 'paused', 'completed'].includes(status)) {
-    return res.status(400).json({ error: 'status must be one of: active, paused, completed' });
+  // `cancelled` is what the customer chose; `completed` means it ran (#146).
+  if (!status || !['active', 'paused', 'completed', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'status must be one of: active, paused, completed, cancelled' });
   }
 
   try {

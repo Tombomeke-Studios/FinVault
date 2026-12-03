@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, ScreenHeader, HeaderAction, EmptyState, ListStatus, type LoadStatus } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
@@ -89,16 +89,26 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
     setLoading(false);
   };
 
-  const cancel = async (id: string) => {
-    try {
-      await authFetch(`${apiUrl}/api/scheduled-payments/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: 'completed' }),
-      });
-      fire('Cancelled', 'Scheduled payment cancelled.', 'success');
-      fetchPayments();
-    } catch { fire('Error', 'Failed to cancel.', 'error'); }
+  // Cancelling is destructive, so it asks first; it is stored as `cancelled`,
+  // not `completed`, which read as if the payment had run (#146).
+  const cancel = (id: string) => {
+    Alert.alert('Cancel this payment?', 'It will not go out again. You can schedule a new one any time.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Cancel payment', style: 'destructive', onPress: async () => {
+          try {
+            const res = await authFetch(`${apiUrl}/api/scheduled-payments/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ status: 'cancelled' }),
+            });
+            if (!res.ok) { fire("Couldn't cancel the payment", await errorText(res, 'Please try again.'), 'error'); return; }
+            fire('Cancelled', 'Scheduled payment cancelled.', 'success');
+            fetchPayments();
+          } catch { fire('Could not reach FinVault', 'Check your connection and try again.', 'error'); }
+        },
+      },
+    ]);
   };
 
   const freqLabel = (f: string) => f === 'once' ? 'One-time' : f.charAt(0).toUpperCase() + f.slice(1);
@@ -157,12 +167,12 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
           <TextInput style={styles.input} placeholder="Description" placeholderTextColor={THEME.colors.text3} value={desc} onChangeText={setDesc} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {['once', 'daily', 'weekly', 'monthly'].map(f => (
-              <Tappable key={f} style={[styles.freqChip, frequency === f && { backgroundColor: THEME.colors.accent }]} onPress={() => setFrequency(f)}>
+              <Tappable key={f} style={[styles.freqChip, frequency === f && { backgroundColor: THEME.colors.accent }]} onPress={() => setFrequency(f)} accessibilityRole="radio" accessibilityState={{ selected: frequency === f }}>
                 <Text style={[styles.freqText, frequency === f && { color: THEME.colors.onAccent }]}>{freqLabel(f)}</Text>
               </Tappable>
             ))}
           </View>
-          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading} accessibilityRole="button" accessibilityState={{ disabled: loading, busy: loading }}>
             <Text style={styles.ctaBtnText}>{loading ? 'Creating...' : 'Schedule Payment'}</Text>
           </Tappable>
         </View>

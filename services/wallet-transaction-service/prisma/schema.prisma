@@ -131,7 +131,7 @@ model ScheduledPayment {
   frequency       String   // once, daily, weekly, monthly
   nextRunAt       DateTime
   lastRunAt       DateTime?
-  status          String   @default("active") // active, paused, completed, failed
+  status          String   @default("active") // active, paused, completed, cancelled, failed
   createdAt       DateTime @default(now())
 }
 

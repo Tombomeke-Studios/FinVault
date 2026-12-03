@@ -120,7 +120,7 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
                     <Icon name="trash" size={16} color={THEME.colors.text3} />
                   </Tappable>
                 </View>
-                <AnimatedProgressBar pct={pct} color={over ? THEME.colors.neg : THEME.colors.accent} />
+                <AnimatedProgressBar pct={pct * 100} color={over ? THEME.colors.neg : THEME.colors.accent} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
                   <Text style={[styles.cardSub, over && { color: THEME.colors.neg }]}>{money(b.currentSpend)} spent</Text>
                   <Text style={styles.cardSub}>{money(b.monthlyLimit)} limit</Text>
@@ -136,13 +136,13 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
           <Text style={{ color: THEME.colors.text2, fontSize: 13 }}>Category</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {CATEGORIES.map(c => (
-              <Tappable key={c} style={[styles.catChip, category === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setCategory(c)}>
+              <Tappable key={c} style={[styles.catChip, category === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setCategory(c)} accessibilityRole="radio" accessibilityState={{ selected: category === c }}>
                 <Text style={[styles.catChipText, category === c && { color: THEME.colors.onAccent }]}>{c}</Text>
               </Tappable>
             ))}
           </View>
           <TextInput style={styles.input} placeholder="Monthly limit" placeholderTextColor={THEME.colors.text3} value={limit} onChangeText={v => setLimit(sanitizeAmountInput(v))} keyboardType="decimal-pad" />
-          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading}>
+          <Tappable style={[styles.ctaBtn, { marginTop: 8 }]} onPress={create} disabled={loading} accessibilityRole="button" accessibilityState={{ disabled: loading, busy: loading }}>
             <Text style={styles.ctaBtnText}>{loading ? 'Saving...' : 'Set Budget'}</Text>
           </Tappable>
         </View>

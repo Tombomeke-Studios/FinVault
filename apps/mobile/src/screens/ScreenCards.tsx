@@ -257,7 +257,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             <Text style={styles.title}>Cards</Text>
             <Text style={styles.subtitle}>Physical and virtual vault cards.</Text>
           </View>
-          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)}>
+          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)} accessibilityRole="button" accessibilityLabel="Order a new card">
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newCardBtnText}>New Card</Text>
           </Tappable>
@@ -342,7 +342,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             </View>
           ))}
 
-          <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)}>
+          <Tappable style={styles.controlRow} onPress={() => setDetailsOpen(true)} accessibilityRole="button">
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.violet) }]}>
                 <Icon name="eye" size={16} color={THEME.colors.violet} />
@@ -355,7 +355,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             <Icon name="chevRight" size={18} color={THEME.colors.text3} />
           </Tappable>
 
-          <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)}>
+          <Tappable style={[styles.controlRow, { borderBottomWidth: 0 }]} onPress={() => setLimitsOpen(true)} accessibilityRole="button">
             <View style={styles.controlLabelCol}>
               <View style={[styles.controlCircle, { backgroundColor: tint(THEME.colors.sky) }]}>
                 <Icon name="settings" size={16} color={THEME.colors.sky} />

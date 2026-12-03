@@ -122,7 +122,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
       </View>
 
       {/* Membership Upgrade Card */}
-      <Tappable style={[styles.card, styles.upgradeCard]} onPress={openUpgrade} activeOpacity={0.85}>
+      <Tappable style={[styles.card, styles.upgradeCard]} onPress={openUpgrade} activeOpacity={0.85} accessibilityRole="button">
         <View style={styles.upgradeLeft}>
           <Icon name="shield" size={20} color={THEME.colors.accent} />
           <View>
@@ -143,7 +143,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
               <Tappable key={name} onPress={() => selectPreset(name, p)} style={[
                 styles.presetBtn,
                 active ? styles.presetActive : null
-              ]}>
+              ]} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${name} theme`}>
                 <View style={[styles.presetSwatch, { backgroundColor: p.mode === 'dark' ? '#1f1f28' : '#fff' }]}>
                   <View style={[styles.presetIndicator, { backgroundColor: (ACCENTS[p.accent] || ACCENTS.emerald)[p.mode === 'light' ? 'light' : 'dark'] }]} />
                 </View>

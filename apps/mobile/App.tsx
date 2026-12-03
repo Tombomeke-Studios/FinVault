@@ -1289,7 +1289,7 @@ function AppContent() {
       case 'budgets':
         return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'notifications':
-        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
+        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onUnreadChange={setUnreadNotifications} />;
       case 'security':
         return <ScreenSecurityCenter token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPasswordChanged={(at, rt) => { setToken(at); saveSession(at, rt); forgetLocalBiometricLink(); }}
           thisDeviceId={thisDeviceId} onThisDeviceRevoked={forgetLocalBiometricLink} bioLabel={bioLabel} />;

@@ -100,10 +100,10 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
 
       <FadeSlideIn delay={40}>
         <View style={styles.tabs}>
-          <Tappable style={[styles.tab, tab === 'receipts' && styles.tabActive]} onPress={() => setTab('receipts')}>
+          <Tappable style={[styles.tab, tab === 'receipts' && styles.tabActive]} onPress={() => setTab('receipts')} accessibilityRole="tab" accessibilityState={{ selected: tab === 'receipts' }}>
             <Text style={[styles.tabText, tab === 'receipts' && styles.tabTextActive]}>Receipts</Text>
           </Tappable>
-          <Tappable style={[styles.tab, tab === 'requests' && styles.tabActive]} onPress={() => setTab('requests')}>
+          <Tappable style={[styles.tab, tab === 'requests' && styles.tabActive]} onPress={() => setTab('requests')} accessibilityRole="tab" accessibilityState={{ selected: tab === 'requests' }}>
             <Text style={[styles.tabText, tab === 'requests' && styles.tabTextActive]}>Payment Requests</Text>
           </Tappable>
         </View>
