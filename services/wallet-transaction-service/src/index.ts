@@ -7,6 +7,7 @@ import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromReques
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
+import { holderName, newCardDetails } from './cards.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
 import { Expo, type ExpoPushMessage } from 'expo-server-sdk';
 
@@ -207,6 +208,18 @@ async function creditWallet(
 // =============================================
 // Helper: Create default wallets & cards for new user (Checking, Savings, Travel + Visa/Mastercard)
 // =============================================
+/** The name printed on a new card: the customer's profile name (#143). */
+async function cardHolderFor(email: string | undefined): Promise<string> {
+  if (!email) return holderName(null);
+  try {
+    const res = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(email)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (res.ok) return holderName((await res.json()).profile);
+  } catch (err: any) {
+    console.error('[Wallet Service] Failed to fetch profile from account-service:', err.message);
+  }
+  return holderName(null);
+}
+
 async function createDefaultWalletsAndCardsForUser(userId: string, email: string): Promise<void> {
   try {
     let checkingWallet = await prisma.wallet.findFirst({ where: { userId, type: 'checking' } });
@@ -287,35 +300,15 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
     });
 
     if (cardsCount === 0) {
-      let holder = 'FinVault Holder';
-      if (email === 'test@finvault.com') {
-        holder = 'Tom Bomeke';
-      } else if (email === 'admin@finvault.com') {
-        holder = 'FinVault Administrator';
-      } else {
-        try {
-          const profileRes = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(email)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
-          if (profileRes.ok) {
-            const profileData = await profileRes.json();
-            if (profileData.profile) {
-              holder = `${profileData.profile.firstName} ${profileData.profile.lastName}`;
-            }
-          }
-        } catch (err: any) {
-          console.error('[Wallet Service] Failed to fetch profile from account-service:', err.message);
-        }
-      }
+      const holder = await cardHolderFor(email);
 
       const card1 = await prisma.card.create({
         data: {
           name: 'Everyday Checking',
           kind: 'physical',
           network: 'Visa',
-          last4: '4182',
-          number: '4182 7771 0377 4182',
-          cvv: '428',
+          ...newCardDetails('Visa'),
           holder,
-          exp: '05/31',
           frozen: false,
           scheme: 'metal',
           walletId: checkingWallet.id,
@@ -329,11 +322,8 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           name: 'Travel Multi-Currency',
           kind: 'virtual',
           network: 'Mastercard',
-          last4: '9912',
-          number: '5412 9900 0011 9912',
-          cvv: '831',
+          ...newCardDetails('Mastercard'),
           holder,
-          exp: '11/27',
           frozen: false,
           scheme: 'cyan',
           walletId: travelWallet.id,
@@ -1713,8 +1703,7 @@ app.get('/cards', requireAuth, async (req, res) => {
 
       if (checkingWallet) {
         // Auto-create default cards
-        const first = 'Tom';
-        const last = 'Bomeke';
+        const holder = await cardHolderFor((req as any).user.email);
         const travelWalletId = travelWallet ? travelWallet.id : checkingWallet.id;
 
         cards = [
@@ -1723,11 +1712,8 @@ app.get('/cards', requireAuth, async (req, res) => {
               name: 'Everyday Checking',
               kind: 'physical',
               network: 'Visa',
-              last4: '4182',
-              number: '4182 7771 0377 4182',
-              cvv: '428',
-              holder: `${first} ${last}`,
-              exp: '05/31',
+              ...newCardDetails('Visa'),
+              holder,
               frozen: false,
               scheme: 'metal',
               walletId: checkingWallet.id,
@@ -1740,11 +1726,8 @@ app.get('/cards', requireAuth, async (req, res) => {
               name: 'Travel Multi-Currency',
               kind: 'virtual',
               network: 'Mastercard',
-              last4: '9912',
-              number: '5412 9900 0011 9912',
-              cvv: '831',
-              holder: `${first} ${last}`,
-              exp: '11/27',
+              ...newCardDetails('Mastercard'),
+              holder,
               frozen: false,
               scheme: 'cyan',
               walletId: travelWalletId,
@@ -1774,20 +1757,16 @@ app.post('/cards', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Wallet not found' });
     }
 
-    const last4 = Math.floor(1000 + Math.random() * 9000).toString();
-    const number = `4182 ${Math.floor(1000 + Math.random() * 9000)} ${Math.floor(1000 + Math.random() * 9000)} ${last4}`;
-    const cvv = Math.floor(100 + Math.random() * 900).toString();
-    const exp = '12/30';
+    const network = kind === 'physical' ? 'Visa' : 'Mastercard';
+    const details = newCardDetails(network);
+    const cardHolder = typeof holder === 'string' && holder.trim() ? holder.trim() : await cardHolderFor((req as any).user.email);
     const card = await prisma.card.create({
       data: {
         name,
         kind,
-        network: kind === 'physical' ? 'Visa' : 'Mastercard',
-        last4,
-        number,
-        cvv,
-        holder: holder || 'FinVault Holder',
-        exp,
+        network,
+        ...details,
+        holder: cardHolder,
         frozen: false,
         scheme: scheme || 'violet',
         walletId,

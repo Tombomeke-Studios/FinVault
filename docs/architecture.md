@@ -251,7 +251,7 @@ erDiagram
 | `/transactions/transfer` | POST | P2P by email or IBAN |
 | `/transactions/own-transfer` | POST | Between own wallets |
 | `/transactions/sepa-transfer` | POST | SEPA XML transfer |
-| `/cards` | GET/POST | Card management |
+| `/cards` | GET/POST | Card management. Each new card gets its own Luhn-valid number, CVV and a four-year expiry, printed with the customer's profile name (`cards.ts`, #143). Cards created before #143 keep their old shared number |
 | `/cards/:id/freeze` | PUT | Freeze/unfreeze |
 | `/cards/:id/controls` | PUT | Contactless/foreign/ATM toggles |
 | `/goals` | CRUD | Savings goals: earmarks inside the savings wallet. The savings balance is never recomputed from goal totals, no demo goals are seeded, and deleting a goal refunds at most what savings holds (`goals.ts`, #137) |
