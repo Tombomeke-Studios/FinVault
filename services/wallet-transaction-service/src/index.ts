@@ -981,6 +981,219 @@ app.post('/transactions/own-transfer', requireAuth, async (req, res) => {
 });
 
 // P2P Transfer (Atomically) — with idempotency + integrity hash + auto-receipt
+// The core of a P2P transfer: checks, double-entry booking, events, push,
+// receipt and the saved payee. Shared by POST /transactions/transfer and the
+// scheduled-payment runner, so both move money exactly the same way.
+interface TransferInput {
+  userId: string;
+  senderEmail: string;
+  senderWalletId: string;
+  receiverEmail?: any;
+  receiverIban?: any;
+  amount: number;
+  description?: any;
+}
+type TransferResult = { ok: true; transaction: any } | { ok: false; status: number; error: string };
+
+async function executeTransfer(input: TransferInput): Promise<TransferResult> {
+  const { userId, senderEmail, senderWalletId, receiverEmail, receiverIban, amount, description } = input;
+  const reject = (status: number, error: string): TransferResult => {
+    console.warn(`[Wallet Service] Transfer rejected (${status}): ${error}`);
+    return { ok: false, status, error };
+  };
+
+  // 1. Validate sender wallet
+  const senderWallet = await prisma.wallet.findUnique({
+    where: { id: senderWalletId },
+    include: { creditLine: true }
+  });
+  if (!senderWallet) return reject(404, 'Sender wallet not found');
+  if (senderWallet.userId !== userId) return reject(403, 'Unauthorized to spend from this wallet');
+
+  let availableCredit = 0.0;
+  if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
+    availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
+  }
+
+  if (senderWallet.balance + availableCredit < amount) {
+    return reject(400, 'Insufficient balance');
+  }
+
+  // 2. Resolve the receiver wallet — by IBAN directly, or by email via the
+  // Account Service (#9: transfers now also accept an IBAN target).
+  let receiverWallet: { id: string; userId: string; currency: string; iban: string } | null = null;
+
+  if (receiverIban) {
+    const iban = normalizeIban(receiverIban);
+    if (!isValidIbanFormat(iban)) {
+      return reject(400, 'Invalid IBAN format');
+    }
+    receiverWallet = await prisma.wallet.findUnique({ where: { iban } });
+    if (!receiverWallet) {
+      return reject(404, 'No FinVault wallet found for this IBAN');
+    }
+    if (receiverWallet.currency !== senderWallet.currency) {
+      return reject(400, 'Receiver wallet uses a different currency');
+    }
+  } else {
+    let receiverUserId: string | null = null;
+    try {
+      const response = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(receiverEmail)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+      if (response.ok) {
+        const data = await response.json();
+        receiverUserId = data.id;
+      }
+    } catch (err: any) {
+      console.error('[Wallet Service] Failed to call Account Service to resolve email:', err.message);
+    }
+
+    if (!receiverUserId) {
+      return reject(404, `No FinVault account found for email: ${receiverEmail}`);
+    }
+
+    receiverWallet = await prisma.wallet.findFirst({
+      where: { userId: receiverUserId, currency: senderWallet.currency }
+    });
+
+    if (!receiverWallet) {
+      return reject(404, 'Receiver has no matching wallet for this currency');
+    }
+  }
+
+  if (senderWallet.id === receiverWallet.id) {
+    return reject(400, 'Cannot transfer to the same wallet');
+  }
+
+  const targetLabel = receiverEmail || receiverWallet.iban;
+
+  const reference = `TX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+
+  // Compute integrity hash
+  const integrityHash = computeTransactionHash({
+    senderWalletId: senderWallet.id,
+    receiverWalletId: receiverWallet.id,
+    amount,
+    reference,
+    currency: senderWallet.currency
+  });
+
+  // 4. Perform atomic double-entry bookkeeping in Prisma Transaction
+  const [transaction, debitRes, receiverBalance] = await prisma.$transaction(async (prismaTx) => {
+    // 1. Debit sender
+    const debitRes = await debitWallet(senderWallet.id, amount, prismaTx);
+    
+    // 2. Credit receiver
+    const receiverBalance = await creditWallet(receiverWallet.id, amount, prismaTx);
+
+    // 3. Create transaction log with integrity hash
+    const transaction = await prismaTx.transaction.create({
+      data: {
+        reference,
+        senderWalletId: senderWallet.id,
+        receiverWalletId: receiverWallet.id,
+        amount,
+        currency: senderWallet.currency,
+        status: 'confirmed',
+        type: 'transfer',
+        description: description || `Transfer to ${targetLabel}`,
+        integrityHash
+      }
+    });
+
+    // 4. Log sender balance history
+    await prismaTx.balanceHistory.create({
+      data: {
+        walletId: senderWallet.id,
+        amount: -amount,
+        balanceAfter: debitRes.newBalance,
+        reason: description || `Transfer to ${targetLabel}`
+      }
+    });
+
+    // 5. Log receiver balance history
+    await prismaTx.balanceHistory.create({
+      data: {
+        walletId: receiverWallet.id,
+        amount: amount,
+        balanceAfter: receiverBalance,
+        reason: `Transfer from ${senderEmail}`
+      }
+    });
+
+    return [transaction, debitRes, receiverBalance];
+  });
+
+  console.log(`[Wallet Service] P2P transaction confirmed: ${reference}`);
+
+  // Publish event for payment confirmed
+  await publishEvent('wallet-transaction-service', {
+    type: 'payment.confirmed',
+    payload: {
+      transactionId: transaction.id,
+      reference,
+      amount,
+      senderWalletId: senderWallet.id,
+      receiverWalletId: receiverWallet.id,
+      // The gateway sends the event to these two users only (#108).
+      senderUserId: senderWallet.userId,
+      receiverUserId: receiverWallet.userId
+    }
+  });
+
+  // Publish balance updates for both users
+  await publishEvent('wallet-transaction-service', {
+    type: 'balance.updated',
+    payload: {
+      walletId: senderWallet.id,
+      userId: senderWallet.userId,
+      balance: debitRes.newBalance,
+      currency: senderWallet.currency
+    }
+  });
+
+  await publishEvent('wallet-transaction-service', {
+    type: 'balance.updated',
+    payload: {
+      walletId: receiverWallet.id,
+      userId: receiverWallet.userId,
+      balance: receiverBalance,
+      currency: receiverWallet.currency
+    }
+  });
+
+  // Push notification to receiver
+  sendPushNotification(receiverWallet.userId, 'Payment received', `You received ${amount} ${senderWallet.currency} — ${description}`);
+
+  // Generate receipt asynchronously (non-blocking)
+  generateReceipt({
+    transactionRef: reference,
+    payerUserId: senderWallet.userId,
+    payeeUserId: receiverWallet.userId,
+    payerEmail: senderEmail,
+    payeeEmail: receiverEmail || receiverWallet.iban,
+    amount,
+    currency: senderWallet.currency,
+    description: description || `Transfer to ${targetLabel}`
+  });
+
+  // Remember the payee for the next transfer (#25) — best effort, the
+  // frontends send descriptions like "To <name>".
+  const payeeName = (description || '').replace(/^To /, '').trim() || targetLabel;
+  prisma.beneficiary.upsert({
+    where: receiverEmail
+      ? { userId_email: { userId, email: String(receiverEmail).toLowerCase() } }
+      : { userId_iban: { userId, iban: normalizeIban(receiverIban) } },
+    update: { lastUsedAt: new Date() },
+    create: {
+      userId, name: payeeName,
+      email: receiverEmail ? String(receiverEmail).toLowerCase() : null,
+      iban: receiverEmail ? null : normalizeIban(receiverIban),
+    },
+  }).catch((e: any) => console.warn('[Wallet Service] Beneficiary upsert failed:', e.message));
+
+  return { ok: true, transaction };
+}
+
 app.post('/transactions/transfer', requireAuth, async (req, res) => {
   const { senderWalletId, receiverEmail, receiverIban, amount, description } = req.body;
   const userId = (req as any).user.userId;
@@ -1021,194 +1234,9 @@ app.post('/transactions/transfer', requireAuth, async (req, res) => {
   }
 
   try {
-    // 1. Validate sender wallet
-    const senderWallet = await prisma.wallet.findUnique({
-      where: { id: senderWalletId },
-      include: { creditLine: true }
-    });
-    if (!senderWallet) return reject(404, 'Sender wallet not found');
-    if (senderWallet.userId !== userId) return reject(403, 'Unauthorized to spend from this wallet');
-
-    let availableCredit = 0.0;
-    if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
-      availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
-    }
-
-    if (senderWallet.balance + availableCredit < amount) {
-      return reject(400, 'Insufficient balance');
-    }
-
-    // 2. Resolve the receiver wallet — by IBAN directly, or by email via the
-    // Account Service (#9: transfers now also accept an IBAN target).
-    let receiverWallet: { id: string; userId: string; currency: string; iban: string } | null = null;
-
-    if (receiverIban) {
-      const iban = normalizeIban(receiverIban);
-      if (!isValidIbanFormat(iban)) {
-        return reject(400, 'Invalid IBAN format');
-      }
-      receiverWallet = await prisma.wallet.findUnique({ where: { iban } });
-      if (!receiverWallet) {
-        return reject(404, 'No FinVault wallet found for this IBAN');
-      }
-      if (receiverWallet.currency !== senderWallet.currency) {
-        return reject(400, 'Receiver wallet uses a different currency');
-      }
-    } else {
-      let receiverUserId: string | null = null;
-      try {
-        const response = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-email?email=${encodeURIComponent(receiverEmail)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
-        if (response.ok) {
-          const data = await response.json();
-          receiverUserId = data.id;
-        }
-      } catch (err: any) {
-        console.error('[Wallet Service] Failed to call Account Service to resolve email:', err.message);
-      }
-
-      if (!receiverUserId) {
-        return reject(404, `No FinVault account found for email: ${receiverEmail}`);
-      }
-
-      receiverWallet = await prisma.wallet.findFirst({
-        where: { userId: receiverUserId, currency: senderWallet.currency }
-      });
-
-      if (!receiverWallet) {
-        return reject(404, 'Receiver has no matching wallet for this currency');
-      }
-    }
-
-    if (senderWallet.id === receiverWallet.id) {
-      return reject(400, 'Cannot transfer to the same wallet');
-    }
-
-    const targetLabel = receiverEmail || receiverWallet.iban;
-
-    const reference = `TX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-
-    // Compute integrity hash
-    const integrityHash = computeTransactionHash({
-      senderWalletId: senderWallet.id,
-      receiverWalletId: receiverWallet.id,
-      amount,
-      reference,
-      currency: senderWallet.currency
-    });
-
-    // 4. Perform atomic double-entry bookkeeping in Prisma Transaction
-    const [transaction, debitRes, receiverBalance] = await prisma.$transaction(async (prismaTx) => {
-      // 1. Debit sender
-      const debitRes = await debitWallet(senderWallet.id, amount, prismaTx);
-      
-      // 2. Credit receiver
-      const receiverBalance = await creditWallet(receiverWallet.id, amount, prismaTx);
-
-      // 3. Create transaction log with integrity hash
-      const transaction = await prismaTx.transaction.create({
-        data: {
-          reference,
-          senderWalletId: senderWallet.id,
-          receiverWalletId: receiverWallet.id,
-          amount,
-          currency: senderWallet.currency,
-          status: 'confirmed',
-          type: 'transfer',
-          description: description || `Transfer to ${targetLabel}`,
-          integrityHash
-        }
-      });
-
-      // 4. Log sender balance history
-      await prismaTx.balanceHistory.create({
-        data: {
-          walletId: senderWallet.id,
-          amount: -amount,
-          balanceAfter: debitRes.newBalance,
-          reason: description || `Transfer to ${targetLabel}`
-        }
-      });
-
-      // 5. Log receiver balance history
-      await prismaTx.balanceHistory.create({
-        data: {
-          walletId: receiverWallet.id,
-          amount: amount,
-          balanceAfter: receiverBalance,
-          reason: `Transfer from ${(req as any).user.email}`
-        }
-      });
-
-      return [transaction, debitRes, receiverBalance];
-    });
-
-    console.log(`[Wallet Service] P2P transaction confirmed: ${reference}`);
-
-    // Publish event for payment confirmed
-    await publishEvent('wallet-transaction-service', {
-      type: 'payment.confirmed',
-      payload: {
-        transactionId: transaction.id,
-        reference,
-        amount,
-        senderWalletId: senderWallet.id,
-        receiverWalletId: receiverWallet.id,
-        // The gateway sends the event to these two users only (#108).
-        senderUserId: senderWallet.userId,
-        receiverUserId: receiverWallet.userId
-      }
-    });
-
-    // Publish balance updates for both users
-    await publishEvent('wallet-transaction-service', {
-      type: 'balance.updated',
-      payload: {
-        walletId: senderWallet.id,
-        userId: senderWallet.userId,
-        balance: debitRes.newBalance,
-        currency: senderWallet.currency
-      }
-    });
-
-    await publishEvent('wallet-transaction-service', {
-      type: 'balance.updated',
-      payload: {
-        walletId: receiverWallet.id,
-        userId: receiverWallet.userId,
-        balance: receiverBalance,
-        currency: receiverWallet.currency
-      }
-    });
-
-    // Push notification to receiver
-    sendPushNotification(receiverWallet.userId, 'Payment received', `You received ${amount} ${senderWallet.currency} — ${description}`);
-
-    // Generate receipt asynchronously (non-blocking)
-    generateReceipt({
-      transactionRef: reference,
-      payerUserId: senderWallet.userId,
-      payeeUserId: receiverWallet.userId,
-      payerEmail: (req as any).user.email,
-      payeeEmail: receiverEmail || receiverWallet.iban,
-      amount,
-      currency: senderWallet.currency,
-      description: description || `Transfer to ${targetLabel}`
-    });
-
-    // Remember the payee for the next transfer (#25) — best effort, the
-    // frontends send descriptions like "To <name>".
-    const payeeName = (description || '').replace(/^To /, '').trim() || targetLabel;
-    prisma.beneficiary.upsert({
-      where: receiverEmail
-        ? { userId_email: { userId, email: String(receiverEmail).toLowerCase() } }
-        : { userId_iban: { userId, iban: normalizeIban(receiverIban) } },
-      update: { lastUsedAt: new Date() },
-      create: {
-        userId, name: payeeName,
-        email: receiverEmail ? String(receiverEmail).toLowerCase() : null,
-        iban: receiverEmail ? null : normalizeIban(receiverIban),
-      },
-    }).catch((e: any) => console.warn('[Wallet Service] Beneficiary upsert failed:', e.message));
+    const result = await executeTransfer({ userId, senderEmail: (req as any).user.email, senderWalletId, receiverEmail, receiverIban, amount, description });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    const transaction = result.transaction;
 
     const responseBody = { message: 'Transfer successful', transaction };
     await storeIdempotencyResult(req.headers['x-idempotency-key'] as string, 200, responseBody);
