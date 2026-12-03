@@ -5,6 +5,7 @@ import { money, ScreenHeader, HeaderAction, EmptyState } from '../components/UI'
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Dispute {
   id: string;
@@ -41,7 +42,7 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
   const fetchDisputes = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/disputes`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/disputes`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setDisputes(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -52,7 +53,7 @@ export function ScreenDisputes({ token, apiUrl, transactions, fire, onBack }: Pr
     if (!selectedTxId || !reason) return;
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/disputes`, {
+      const res = await authFetch(`${apiUrl}/api/disputes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ transactionId: selectedTxId, reason }),

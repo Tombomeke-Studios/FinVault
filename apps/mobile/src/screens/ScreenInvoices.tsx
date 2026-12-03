@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { money, ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Receipt {
   id: string;
@@ -46,8 +47,8 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
     if (!token) return;
     try {
       const [rRes, pRes] = await Promise.all([
-        fetch(`${apiUrl}/api/invoices/receipts`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${apiUrl}/api/invoices/payment-requests`, { headers: { Authorization: `Bearer ${token}` } }),
+        authFetch(`${apiUrl}/api/invoices/receipts`, { headers: { Authorization: `Bearer ${token}` } }),
+        authFetch(`${apiUrl}/api/invoices/payment-requests`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
       if (rRes.ok) setReceipts(await rRes.json());
       if (pRes.ok) setRequests(await pRes.json());
@@ -63,7 +64,7 @@ export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
     if (busyId || !token) return;
     setBusyId(r.id);
     try {
-      const res = await fetch(`${apiUrl}/api/invoices/payment-requests/${r.id}/${action}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/invoices/payment-requests/${r.id}/${action}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
         if (action === 'pay') onPaid?.();

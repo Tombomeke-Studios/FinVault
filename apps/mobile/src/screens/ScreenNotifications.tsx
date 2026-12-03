@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Notification {
   id: string;
@@ -26,7 +27,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
   const fetchNotifications = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/notifications`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/notifications`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setNotifications(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -35,7 +36,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
   const markRead = async (id: string) => {
     try {
-      await fetch(`${apiUrl}/api/notifications/${id}/read`, {
+      await authFetch(`${apiUrl}/api/notifications/${id}/read`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -45,7 +46,7 @@ export function ScreenNotifications({ token, apiUrl, fire, onBack }: Props) {
 
   const markAllRead = async () => {
     try {
-      await fetch(`${apiUrl}/api/notifications/read-all`, {
+      await authFetch(`${apiUrl}/api/notifications/read-all`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
       });

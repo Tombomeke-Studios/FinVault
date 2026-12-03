@@ -6,6 +6,7 @@ import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, AnimatedProgressBar, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Budget {
   id: string;
@@ -37,7 +38,7 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
   const fetchBudgets = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/budgets?month=${currentMonth}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/budgets?month=${currentMonth}`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setBudgets(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl, currentMonth]);
@@ -49,7 +50,7 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
     if (!val || val <= 0) return;
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/budgets`, {
+      const res = await authFetch(`${apiUrl}/api/budgets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ category, monthlyLimit: val, month: currentMonth }),
@@ -66,7 +67,7 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
 
   const remove = async (id: string) => {
     try {
-      await fetch(`${apiUrl}/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      await authFetch(`${apiUrl}/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       fire('Removed', 'Budget removed.', 'success');
       fetchBudgets();
     } catch { fire('Error', 'Failed to remove.', 'error'); }

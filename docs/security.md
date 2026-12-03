@@ -103,6 +103,14 @@ graph TD
 | **Mobile** | In memory (`useState`) | iOS Keychain / Android Keystore (`expo-secure-store`) | SecureStore |
 | **Web** | In memory (`useState`) | `localStorage` (`fv_refresh`) | `localStorage` (`fv_theme`) |
 
+**Mobile refresh on 401 (#138).** Every signed-in request goes through `authFetch`
+(`apps/mobile/src/api.ts` over `src/lib/authFetch.ts`). A 401 on a request that carried a
+bearer token triggers one refresh — shared by all requests failing at the same moment — and
+one retry with the new token, which App.tsx then uses everywhere (the WebSocket reconnects
+with it). A refresh the server refuses signs the customer out with a message; offline keeps
+the session. Before this, only the launch-time profile fetch refreshed, so after an hour every
+request returned 401 and the app froze with stale balances.
+
 ### Mobile biometrics and saved accounts (#121)
 
 ```mermaid

@@ -7,6 +7,7 @@ import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, ACCENTS } from '../theme';
 import type { AppData, ThemeConfig } from '../../App';
+import { authFetch } from '../api';
 
 interface SettingsProps {
   data: AppData;
@@ -83,7 +84,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     }
     setLogsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/users/audit-logs`, {
+      const res = await authFetch(`${apiUrl}/api/users/audit-logs`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setLogs(res.ok ? await res.json() : MOCK_AUDIT);

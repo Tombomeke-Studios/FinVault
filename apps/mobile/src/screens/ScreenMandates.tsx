@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { money, ScreenHeader, EmptyState } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Mandate {
   id: string;
@@ -31,7 +32,7 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
   const fetchMandates = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/invoices/mandates`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/invoices/mandates`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setMandates(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -44,7 +45,7 @@ export function ScreenMandates({ token, apiUrl, fire, onBack }: Props) {
       {
         text: 'Cancel Mandate', style: 'destructive', onPress: async () => {
           try {
-            const res = await fetch(`${apiUrl}/api/invoices/mandates/${id}/cancel`, {
+            const res = await authFetch(`${apiUrl}/api/invoices/mandates/${id}/cancel`, {
               method: 'POST',
               headers: { Authorization: `Bearer ${token}` },
             });

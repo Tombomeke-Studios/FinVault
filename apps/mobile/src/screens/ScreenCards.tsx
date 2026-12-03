@@ -8,6 +8,7 @@ import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
 import { money, Ring } from '../components/UI';
 import type { AppData } from '../../App';
+import { authFetch } from '../api';
 
 /* Animated selection state for the stacked card list. The selected card
    eases up and comes to full size; the others recede (smaller, dimmer). On
@@ -101,7 +102,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${id}/freeze`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${id}/freeze`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -131,7 +132,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
       return;
     }
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${id}/controls`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${id}/controls`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ [field]: newVal })
@@ -175,7 +176,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
     try {
       const walletId = data.wallets[0]?.id;
-      const res = await fetch(`${apiUrl}/api/cards`, {
+      const res = await authFetch(`${apiUrl}/api/cards`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -210,7 +211,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/cards/${activeCard.id}/limit`, {
+      const res = await authFetch(`${apiUrl}/api/cards/${activeCard.id}/limit`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

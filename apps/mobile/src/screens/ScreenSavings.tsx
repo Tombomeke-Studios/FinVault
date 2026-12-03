@@ -8,6 +8,7 @@ import { goalPct, reachesGoal } from '../lib/goals';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { authFetch } from '../api';
 
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
 
@@ -68,7 +69,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals/${editGoalId}`, {
+      const res = await authFetch(`${apiUrl}/api/goals/${editGoalId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -107,7 +108,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         }
 
         try {
-          const res = await fetch(`${apiUrl}/api/goals/${g.id}`, {
+          const res = await authFetch(`${apiUrl}/api/goals/${g.id}`, {
             method: 'DELETE',
             headers: {
               Authorization: `Bearer ${token}`
@@ -115,7 +116,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           });
           if (res.ok) {
             setGoals((prev: any[]) => prev.filter((x: any) => x.id !== g.id));
-            const walletsRes = await fetch(`${apiUrl}/api/wallets`, {
+            const walletsRes = await authFetch(`${apiUrl}/api/wallets`, {
               headers: { Authorization: `Bearer ${token}` }
             });
             if (walletsRes.ok) {
@@ -188,7 +189,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals/${activeGoalId}/fund`, {
+      const res = await authFetch(`${apiUrl}/api/goals/${activeGoalId}/fund`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -238,7 +239,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals`, {
+      const res = await authFetch(`${apiUrl}/api/goals`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -6,6 +6,7 @@ import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface ScheduledPayment {
   id: string;
@@ -42,7 +43,7 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
   const fetchPayments = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/scheduled-payments`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/scheduled-payments`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setPayments(await res.json());
     } catch { /* offline fallback */ }
   }, [token, apiUrl]);
@@ -66,7 +67,7 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
       if (isIban) body.targetIban = target.replace(/\s/g, '').toUpperCase();
       else body.targetEmail = target.trim().toLowerCase();
 
-      const res = await fetch(`${apiUrl}/api/scheduled-payments`, {
+      const res = await authFetch(`${apiUrl}/api/scheduled-payments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
@@ -83,7 +84,7 @@ export function ScreenScheduledPayments({ token, apiUrl, wallets, fire, onBack }
 
   const cancel = async (id: string) => {
     try {
-      await fetch(`${apiUrl}/api/scheduled-payments/${id}`, {
+      await authFetch(`${apiUrl}/api/scheduled-payments/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: 'completed' }),

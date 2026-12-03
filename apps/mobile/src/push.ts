@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { authFetch } from './api';
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -86,7 +87,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
 
 export async function sendTokenToServer(apiUrl: string, authToken: string, pushToken: string) {
   try {
-    await fetch(`${apiUrl}/api/users/push-token`, {
+    await authFetch(`${apiUrl}/api/users/push-token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({ pushToken }),

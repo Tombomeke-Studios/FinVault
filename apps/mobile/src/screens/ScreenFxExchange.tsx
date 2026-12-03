@@ -5,6 +5,7 @@ import { money, ScreenHeader } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Props {
   token: string | null;
@@ -27,7 +28,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
   const fetchRates = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/fx/rates`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/fx/rates`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setRates(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -44,7 +45,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
     if (!fromWallet || !toWallet || val <= 0 || !rate) return;
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/fx/exchange`, {
+      const res = await authFetch(`${apiUrl}/api/fx/exchange`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ fromWalletId: fromWallet.id, toWalletId: toWallet.id, amount: val, fromCurrency, toCurrency }),

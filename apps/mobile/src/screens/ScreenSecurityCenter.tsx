@@ -5,6 +5,7 @@ import { ScreenHeader } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
 import { FadeSlideIn, Tappable } from '../components/Motion';
 import { THEME, themedSheet, tint } from '../theme';
+import { authFetch } from '../api';
 
 // iOS has no 'monospace' family; it would silently fall back to the proportional system font.
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -44,7 +45,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetchSessions = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/sessions`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/sessions`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setSessions(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -52,7 +53,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetch2FAStatus = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/2fa/status`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/2fa/status`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) { const data = await res.json(); setTwoFAEnabled(data.enabled); }
     } catch {}
   }, [token, apiUrl]);
@@ -61,7 +62,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
   const fetchDevices = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/users/biometric-devices`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/users/biometric-devices`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setDevices(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -80,7 +81,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
         {
           text: 'Unlink', style: 'destructive', onPress: async () => {
             try {
-              const res = await fetch(`${apiUrl}/api/users/biometric-devices/${d.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+              const res = await authFetch(`${apiUrl}/api/users/biometric-devices/${d.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
               if (!res.ok && res.status !== 404) throw new Error();
               if (isThis) onThisDeviceRevoked?.();
               fire('Device unlinked', `${isThis ? 'This phone' : d.name} no longer signs in with ${bioLabel.toLowerCase()}.`, 'success');
@@ -99,7 +100,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/users/change-password`, {
+      const res = await authFetch(`${apiUrl}/api/users/change-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
@@ -122,7 +123,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
 
   const revokeSession = async (id: string) => {
     try {
-      await fetch(`${apiUrl}/api/users/sessions/${id}`, {
+      await authFetch(`${apiUrl}/api/users/sessions/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -154,7 +155,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
             setTwoFAOpen(true);
           } else {
             try {
-              const res = await fetch(`${apiUrl}/api/users/2fa/setup`, {
+              const res = await authFetch(`${apiUrl}/api/users/2fa/setup`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}` }
               });
               if (res.ok) { const data = await res.json(); setTwoFASetup(data); setTwoFAOpen(true); }
@@ -267,7 +268,7 @@ export function ScreenSecurityCenter({ token, apiUrl, fire, onBack, onPasswordCh
               setTwoFALoading(true);
               try {
                 const endpoint = twoFAEnabled ? '/api/users/2fa/disable' : '/api/users/2fa/verify';
-                const res = await fetch(`${apiUrl}${endpoint}`, {
+                const res = await authFetch(`${apiUrl}${endpoint}`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                   body: JSON.stringify({ code: twoFACode }),

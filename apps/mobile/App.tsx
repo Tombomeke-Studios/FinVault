@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, Component } from 'react';
+import React, { useState, useCallback, useEffect, useRef, Component } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, StatusBar, TextInput, Alert, Platform, BackHandler, AppState } from 'react-native';
 import { ScreenAuth } from './src/screens/ScreenAuth';
 import { ScreenOverview } from './src/screens/ScreenOverview';
@@ -41,6 +41,7 @@ import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
 import { monthlyCashflow, txFlow } from './src/lib/flow';
+import { authFetch, setAuthHandlers } from './src/api';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -544,7 +545,7 @@ function AppContent() {
   const fetchWallets = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/wallets`, {
+      const res = await authFetch(`${API_URL}/api/wallets`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setWallets(await res.json());
@@ -556,7 +557,7 @@ function AppContent() {
   const fetchTransactions = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/transactions`, {
+      const res = await authFetch(`${API_URL}/api/transactions`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setTransactions(await res.json());
@@ -618,7 +619,7 @@ function AppContent() {
   const fetchCards = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/cards`, {
+      const res = await authFetch(`${API_URL}/api/cards`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setCards(await res.json());
@@ -628,7 +629,7 @@ function AppContent() {
   const fetchGoals = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/goals`, {
+      const res = await authFetch(`${API_URL}/api/goals`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setGoals(await res.json());
@@ -638,7 +639,7 @@ function AppContent() {
   const fetchBeneficiaries = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/beneficiaries`, {
+      const res = await authFetch(`${API_URL}/api/beneficiaries`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setBeneficiaries(await res.json());
@@ -648,7 +649,7 @@ function AppContent() {
   const fetchNotificationCount = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/notifications`, {
+      const res = await authFetch(`${API_URL}/api/notifications`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -670,7 +671,7 @@ function AppContent() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/api/users/profile`, {
+      const res = await authFetch(`${API_URL}/api/users/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -688,9 +689,11 @@ function AppContent() {
         const refreshed = await tryRefreshSession(API_URL);
         if (refreshed) {
           setToken(refreshed);
-        } else {
+        } else if (refreshed === null) {
           await clearSession();
           setToken(null);
+        } else if (!DEMO_MODE_ENABLED) {
+          fire('Offline', UNREACHABLE_MESSAGE, 'error');
         }
       }
     } catch {
@@ -799,7 +802,7 @@ function AppContent() {
   const linkBiometric = async (): Promise<boolean> => {
     if (!token || token === 'mock-token' || !activeEmail) return false;
     try {
-      const res = await fetch(`${API_URL}/api/auth/biometric/enroll`, {
+      const res = await authFetch(`${API_URL}/api/auth/biometric/enroll`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: thisDeviceName() }),
@@ -809,7 +812,7 @@ function AppContent() {
       const stored = await storeBiometricCredential(activeEmail, body, `Scan to link ${bioLabel.toLowerCase()} to ${activeEmail}`);
       if (!stored) {
         // Cancelled the scan: withdraw the credential the server just issued.
-        fetch(`${API_URL}/api/users/biometric-devices/${body.deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        authFetch(`${API_URL}/api/users/biometric-devices/${body.deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
         fire(`${bioLabel} not linked`, 'The scan was cancelled.', 'info');
         return false;
       }
@@ -826,7 +829,7 @@ function AppContent() {
     if (!activeEmail) return;
     const deviceId = await biometricDeviceId(activeEmail);
     if (deviceId && token && token !== 'mock-token') {
-      await fetch(`${API_URL}/api/users/biometric-devices/${deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      await authFetch(`${API_URL}/api/users/biometric-devices/${deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
     await clearBiometricCredential(activeEmail);
     setAccounts(await patchAccount(activeEmail, { biometric: false }));
@@ -899,6 +902,20 @@ function AppContent() {
     setAuthEntry(e => ({ n: e.n + 1, ...entry }));
   };
 
+  // A refreshed token replaces the old one everywhere; a refused refresh signs
+  // out with a message instead of leaving a frozen app (#138).
+  const logoutRef = useRef(handleLogout);
+  logoutRef.current = handleLogout;
+  useEffect(() => {
+    setAuthHandlers({
+      onToken: t => setToken(t),
+      onExpired: () => {
+        logoutRef.current();
+        fire('Signed out', 'Your session ended. Sign in again to continue.', 'info');
+      },
+    });
+  }, [fire]);
+
   // Account switcher (#121): one active session at a time, so switching signs
   // out of the current account and into the other — with its own biometrics
   // when linked, otherwise its password.
@@ -928,7 +945,7 @@ function AppContent() {
       return true;
     }
     try {
-      const res = await fetch(`${API_URL}/api/users/plan`, {
+      const res = await authFetch(`${API_URL}/api/users/plan`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ plan: newPlan })
@@ -965,7 +982,7 @@ function AppContent() {
 
     if (token && token !== 'mock-token') {
       try {
-        const res = await fetch(`${API_URL}/api/transactions/transfer`, {
+        const res = await authFetch(`${API_URL}/api/transactions/transfer`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1006,7 +1023,7 @@ function AppContent() {
 
   const handleRequest = async (email: string, amount: number, desc: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ recipientEmail: email, amount, description: desc || 'Payment request', currency: 'EUR' }),
@@ -1029,7 +1046,7 @@ function AppContent() {
   const lookupReference = async (reference: string): Promise<ReferenceRequest | null> => {
     if (!token || token === 'mock-token') return null;
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       return res.ok ? await res.json() : null;
@@ -1040,7 +1057,7 @@ function AppContent() {
 
   const payReference = async (reference: string, amount: number): Promise<boolean> => {
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}/pay`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}/pay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ amount }),
@@ -1069,7 +1086,7 @@ function AppContent() {
     const wallet = wallets.find(w => w.id === selectedId) || wallets[0];
 
     if (token && token !== 'mock-token') {
-      fetch(`${API_URL}/api/wallets/deposit`, {
+      authFetch(`${API_URL}/api/wallets/deposit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1139,7 +1156,7 @@ function AppContent() {
 
     if (token && token !== 'mock-token') {
       try {
-        const res = await fetch(`${API_URL}/api/transactions/own-transfer`, {
+        const res = await authFetch(`${API_URL}/api/transactions/own-transfer`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ fromWalletId, toWalletId, amount, description })

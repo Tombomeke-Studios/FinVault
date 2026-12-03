@@ -45,7 +45,6 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
-- [ ] Retry with a refreshed session on any 401, not only at launch (#138) 🐛
 - [ ] Show real account names (blank source-wallet picker, "Account" on Home) (#139) 🐛
 - [ ] Remove fake data and dead controls from release builds (#140) 🐛
 - [ ] Review screen with the payee's checked name before money leaves (#141)
@@ -54,6 +53,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 - [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
 - [x] Every card has the same number, CVV and holder name (#143) 🐛
+- [x] Retry with a refreshed session on any 401, not only at launch (#138) 🐛
 - [x] Amounts typed with a decimal comma are misread (12,50 → 1250 or 12) (#130) 🐛
 - [x] Day-grouped activity, pull to refresh, privacy mode, faster sending (#129)
 - [x] CI: build the installable preview APK on main instead of the Play Store AAB (#133)
