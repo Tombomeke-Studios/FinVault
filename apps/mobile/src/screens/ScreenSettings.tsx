@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
 import { Avatar, relTime, EmptyState } from '../components/UI';
 import { DEMO_MODE_ENABLED } from '../config';
+import { loadPushEnabled, setPushEnabled } from '../push';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, ACCENTS } from '../theme';
@@ -73,6 +74,23 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     try { await onToggleBiometric(v); } finally { setBioBusy(false); }
   };
   const [pushNotifs, setPushNotifs] = useState(true);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => { loadPushEnabled().then(setPushNotifs); }, []);
+
+  // Saved for real (#140): off removes this account's push token on the server.
+  const togglePush = async (v: boolean) => {
+    if (!token || token === 'mock-token' || !apiUrl) { setPushNotifs(v); return; }
+    setPushBusy(true);
+    setPushNotifs(v);
+    const ok = await setPushEnabled(apiUrl, token, v);
+    setPushBusy(false);
+    if (ok) {
+      fire(v ? 'Notifications on' : 'Notifications off', v ? 'You will be notified about your transactions.' : 'This phone will no longer get transaction notifications.', 'success');
+    } else {
+      setPushNotifs(!v);
+      fire("Couldn't change notifications", v ? 'Allow notifications for FinVault in your phone settings, then try again.' : 'Check your connection and try again.', 'error');
+    }
+  };
   const [securityOpen, setSecurityOpen] = useState(false);
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [logsError, setLogsError] = useState(false);
@@ -237,7 +255,8 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           </View>
           <Switch
             value={pushNotifs}
-            onValueChange={v => { setPushNotifs(v); fire(v ? 'Notifications on' : 'Notifications off', v ? 'You will be notified about every transaction.' : 'Transaction notifications muted.', 'success'); }}
+            disabled={pushBusy}
+            onValueChange={togglePush}
             trackColor={{ false: THEME.colors.surfaceHi, true: THEME.colors.accent }}
             thumbColor="#fff"
             accessibilityLabel="Push transaction notifications"

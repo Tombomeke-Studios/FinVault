@@ -45,7 +45,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
-- [ ] Remove fake data and dead controls from release builds (#140) 🐛
+- [ ] Remove fake data and dead controls from release builds (#140) 🐛 — B6–B9 done; B10 (spend at €0) and B11 (scheduled payments never run) left
 - [ ] Review screen with the payee's checked name before money leaves (#141)
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)

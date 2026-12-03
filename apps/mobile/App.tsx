@@ -33,7 +33,7 @@ import {
 import { findAccount, initialsOf, type SavedAccount } from './src/lib/accounts';
 import { sanitizeAmountInput } from './src/lib/validate';
 import { THEME, themedSheet, setAppTheme, persistThemeConfig, loadPersistedThemeConfig } from './src/theme';
-import { registerForPushNotifications, sendTokenToServer } from './src/push';
+import { loadPushEnabled, registerForPushNotifications, sendTokenToServer } from './src/push';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from './src/haptics';
 import { SuccessOverlay } from './src/components/SuccessOverlay';
@@ -698,7 +698,7 @@ function AppContent() {
         fetchGoals();
         fetchBeneficiaries();
         fetchNotificationCount();
-        registerForPushNotifications().then(pt => { if (pt && token) sendTokenToServer(API_URL, token, pt); });
+        loadPushEnabled().then(on => (on ? registerForPushNotifications() : null)).then(pt => { if (pt && token) sendTokenToServer(API_URL, token, pt); });
       } else {
         // Access token expired/invalid — try one silent refresh before signing out.
         const refreshed = await tryRefreshSession(API_URL);
