@@ -38,7 +38,7 @@ pie title Feature Completion (v2.0.0)
 | 16 | Dispute flow (report transactions) | ✅ Shipped | #68 |
 | 21 | Paid plans billed monthly from the checking account | ✅ Shipped | #119 |
 | 23 | Review before sending, with a Verification of Payee name check and hold-to-send (F1) | ✅ Shipped | #141 |
-| 24 | Home-screen widgets: balance, latest payments and quick actions | ✅ Shipped | #160, #161 |
+| 24 | Home-screen widgets: balance, quick actions, trend, spending, goals, budgets, coming payments and a QR code to get paid | ✅ Shipped | #160, #161, #172–#174 |
 | 25 | Marketing website with an in-browser demo; banking is mobile-only | ✅ Shipped | #165 |
 | 26 | Paid plans that give something: more cards and designs, higher card limits, savings interest paid monthly, a fee-free exchange allowance | ✅ Shipped | #166–#169 |
 
