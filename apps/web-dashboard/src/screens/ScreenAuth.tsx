@@ -82,15 +82,6 @@ export function ScreenAuth({ compact, onLogin, onRegister, authError, authSucces
           </div>
         </div>
 
-        {mode === 'login' && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--text-2)', cursor: 'pointer' }}>
-              <input type="checkbox" defaultChecked style={{ accentColor: 'var(--accent)', width: 15, height: 15 }} /> Keep me signed in
-            </label>
-            <a style={{ color: 'var(--accent)', fontWeight: 600, cursor: 'pointer' }}>Forgot?</a>
-          </div>
-        )}
-
         <button type="submit" className="btn btn-primary btn-block" style={{ marginTop: 4, padding: '14px' }} disabled={loading}>
           {loading ? 'Loading…' : (mode === 'login' ? 'Sign in' : 'Create account')} <Icon name="arrowRight" size={18} />
         </button>
@@ -127,12 +118,12 @@ export function ScreenAuth({ compact, onLogin, onRegister, authError, authSucces
             Multi-currency wallets, instant transfers and a real-time ledger — wrapped in a vault.
           </p>
           <div style={{ display: 'flex', gap: 24, marginTop: 32 }}>
-            {[['€2.4B', 'moved monthly'], ['180+', 'countries'], ['4.9★', 'app rating']].map(([a, b]) => (
+            {[['11', 'currencies'], ['€0', 'to send money'], ['24/7', 'instant transfers']].map(([a, b]) => (
               <div key={b}><div className="display num" style={{ fontSize: '1.7rem', fontWeight: 700 }}>{a}</div><div style={{ fontSize: '0.82rem', opacity: 0.85 }}>{b}</div></div>
             ))}
           </div>
         </div>
-        <div style={{ position: 'relative', fontSize: '0.82rem', opacity: 0.8 }}>Insured deposits · ISO 27001 · PSD2 licensed</div>
+        <div style={{ position: 'relative', fontSize: '0.82rem', opacity: 0.8 }}>A demo bank. No real money is held or moved.</div>
       </div>
       {/* Form panel */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>{form}</div>

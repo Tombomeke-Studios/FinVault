@@ -27,7 +27,7 @@ const FEATURES = [
   {
     icon: 'send',
     title: 'Instant transfers',
-    body: 'Send money to anyone, anywhere in seconds. Real-time P2P, SEPA and multi-currency — no hidden fees, ever.',
+    body: 'Send to an email address or IBAN and see it arrive straight away. The recipient’s name is checked before you confirm.',
     color: '#34d399',
   },
   {
@@ -45,33 +45,33 @@ const FEATURES = [
   {
     icon: 'targetRing',
     title: 'Savings goals',
-    body: 'Create saving vaults with targets and deadlines. Auto-stash funds and watch your progress in real time.',
+    body: 'Set a target, move money in when you like and watch the ring fill up.',
     color: '#fb923c',
   },
   {
     icon: 'shield',
-    title: 'Bank-grade security',
-    body: 'ISO 27001 certified. PSD2 licensed. End-to-end encrypted. Your vault is protected at every layer.',
+    title: 'Security you control',
+    body: 'Two-factor sign-in, a list of every active session and one click to end any of them.',
     color: '#f472b6',
   },
   {
     icon: 'globe',
-    title: '180+ currencies',
-    body: 'Hold, exchange and spend in 180+ currencies at the real interbank rate. Travel without surprises.',
+    title: '11 currencies',
+    body: 'Open a pocket in dollars, pounds, francs and more, and exchange between them in seconds.',
     color: '#facc15',
   },
 ];
 
 const STATS = [
-  { value: '€2.4B', label: 'moved monthly' },
-  { value: '180+',  label: 'countries' },
-  { value: '4.9★',  label: 'app rating' },
-  { value: '< 1 s', label: 'transfer time' },
+  { value: '11',   label: 'currencies' },
+  { value: '€0',   label: 'to send money' },
+  { value: '24/7', label: 'instant transfers' },
+  { value: '2',    label: 'apps: web and phone' },
 ];
 
 const HOW_IT_WORKS = [
-  { step: '01', title: 'Open your vault', body: 'Fill in a few details and your IBAN is ready in under 2 minutes. No paperwork, no branch visit.' },
-  { step: '02', title: 'Add funds', body: 'Top up via bank transfer, card or cash. Funds land instantly and are ready to send or invest.' },
+  { step: '01', title: 'Open your vault', body: 'Fill in a few details and your IBAN is ready. No paperwork, no branch visit.' },
+  { step: '02', title: 'Add funds', body: 'Top up and the money is there straight away, ready to send, save or exchange.' },
   { step: '03', title: 'Move money freely', body: 'Send, receive, exchange and save — all from one screen. Set goals and track every penny in real time.' },
 ];
 
@@ -130,7 +130,7 @@ export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
         <div style={{ flex: '1 1 440px', minWidth: 280, zIndex: 1 }}>
           <div className="chip chip-accent rise" style={{ display: 'inline-flex', marginBottom: 24, gap: 6 }}>
             <Icon name="sparkle" size={12} />
-            PSD2 licensed · ISO 27001 certified
+            A demo bank to explore
           </div>
           <h1 className="display rise rise-d1" style={{
             fontSize: 'clamp(2.2rem, 4.5vw, 3.9rem)',
@@ -156,7 +156,7 @@ export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
             </button>
           </div>
           <div className="rise rise-d4" style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            {['No monthly fee', 'Instant IBAN', 'Real exchange rate'].map(t => (
+            {['No monthly fee', 'Instant IBAN', '11 currencies'].map(t => (
               <span key={t} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.83rem', color: 'var(--text-2)' }}>
                 <span style={{
                   width: 20, height: 20, borderRadius: '50%',
@@ -323,7 +323,7 @@ export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
           Ready to open your vault?
         </h2>
         <p className={ctaReveal.visible ? 'rise rise-d2' : ''} style={{ position: 'relative', color: 'var(--text-2)', fontSize: 'clamp(0.95rem, 1.4vw, 1.05rem)', marginBottom: 40, maxWidth: 400, lineHeight: 1.72 }}>
-          Join thousands of users who track, save and move their money smarter every day.
+          Open a demo account in a minute and try everything. No real money involved.
         </p>
         <div className={ctaReveal.visible ? 'rise rise-d3' : ''} style={{ position: 'relative', display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 40 }}>
           <button className="btn btn-primary" onClick={onGetStarted} style={{ fontSize: '1.05rem', padding: '16px 36px', gap: 10 }}>
@@ -334,7 +334,7 @@ export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
           </button>
         </div>
         <div className={ctaReveal.visible ? 'rise rise-d4' : ''} style={{ position: 'relative', display: 'flex', gap: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {['Insured deposits', 'ISO 27001', 'PSD2 licensed', 'GDPR compliant'].map(b => (
+          {['Two-factor sign-in', 'Session control', 'Payee name check'].map(b => (
             <span key={b} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-3)' }}>
               <Icon name="shield" size={12} style={{ color: 'var(--text-3)' }} /> {b}
             </span>
