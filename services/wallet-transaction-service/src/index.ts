@@ -943,6 +943,35 @@ app.get('/transactions', requireAuth, async (req, res) => {
   }
 });
 
+// "Send again" (#155): the saved payee a transfer went to. It answers only with
+// what this customer already saved — never the IBAN behind an email address, or
+// the other way round.
+app.get('/transactions/:id/payee', requireAuth, async (req, res) => {
+  const userId = (req as any).user.userId;
+  try {
+    const [tx, mine] = await Promise.all([
+      prisma.transaction.findUnique({ where: { id: req.params.id } }),
+      prisma.wallet.findMany({ where: { userId }, select: { id: true } }),
+    ]);
+    const own = new Set(mine.map(w => w.id));
+    if (!tx?.senderWalletId || !own.has(tx.senderWalletId) || !tx.receiverWalletId || own.has(tx.receiverWalletId)) {
+      return res.status(404).json({ error: 'No payee for this transaction' });
+    }
+    const receiver = await prisma.wallet.findUnique({ where: { id: tx.receiverWalletId } });
+    const saved = await prisma.beneficiary.findMany({ where: { userId } });
+    let payee = saved.find(b => b.iban && b.iban === receiver?.iban);
+    if (!payee && receiver && saved.some(b => b.email)) {
+      const r = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-id?id=${encodeURIComponent(receiver.userId)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+      const email = r.ok ? String((await r.json()).email || '').toLowerCase() : '';
+      payee = email ? saved.find(b => b.email?.toLowerCase() === email) : undefined;
+    }
+    if (!payee) return res.status(404).json({ error: 'No saved payee for this transaction' });
+    res.json({ id: payee.id, name: payee.name, email: payee.email, iban: payee.iban });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Failed to look up the payee', message: error.message });
+  }
+});
+
 // Own-wallet Transfer — move money between user's own accounts (no email required)
 // Wallet has no `name` column — display names are derived from the type.
 function walletLabel(type: string, currency = ''): string {
