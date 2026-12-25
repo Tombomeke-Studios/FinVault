@@ -20,6 +20,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Point `EXPO_PUBLIC_API_URL` to the live backend (home server `http://192.168.0.117:8000`, all EAS profiles); cleartext only for `http://`; no silent demo fallback in release builds (#104)
 - [ ] Expose the gateway on a public HTTPS hostname (Cloudflare Tunnel) so the app works off-LAN / on the Play Store, then switch `EXPO_PUBLIC_API_URL` to it (#105)
 - [ ] Run `eas submit --platform android` for the first Play Store upload (internal track)
+- [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
 
 **Known bugs (next session)**
 - [x] QR scan-to-pay shows "That QR is not a SEPA payment code" — the parser was right: every
@@ -65,10 +66,9 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Home-screen and lock-screen widget on iPhone (#161)
 - [x] Animate the moments that still stand still (#162)
 
-## Active — `claude/keen-gates-q6ydh0` marketing site
+## Done — `claude/keen-gates-q6ydh0` marketing site and plan perks (merged into `dev` via PR #163, issues #165–#170 auto-closed, 2026-12-25)
 
 - [x] Turn the web dashboard into a marketing site with an in-browser demo on built-in data; remove web sign-in and the server-only web screens (#165)
-- [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
 - [x] Plan perks: card allowance, card designs and card spending caps per plan (#166)
 - [x] Plan perks: savings interest paid monthly at the plan's rate (#167)
 - [x] Plan perks: fee-free currency exchange allowance per plan (#168)
