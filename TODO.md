@@ -51,7 +51,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
 - [x] Review step with payee name check on the web dashboard Send screen (#147)
 
-## Active — `claude/keen-keller-ucnlzl` (design and navigation round, stacked on the group below)
+## Done — `claude/keen-keller-ucnlzl` design, navigation, widgets and animations (merged into `dev` via PR #159, issues #147/#150–#158/#160–#162 auto-closed, 2026-12-25)
 
 - [x] FX exchange creates money: check request currencies against the wallets (#150) 🐛
 - [x] Saved payees are named after the payment description (#151) 🐛
@@ -66,7 +66,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Home-screen and lock-screen widget on iPhone (#161)
 - [x] Animate the moments that still stand still (#162)
 
-## Active — `claude/keen-gates-q6ydh0` (usability round)
+## Done — `claude/keen-gates-q6ydh0` usability round (merged into `dev` via PR #132, issues #129/#130/#133–#146/#148/#149 auto-closed, 2026-12-25)
 
 - [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
 - [x] Every card has the same number, CVV and holder name (#143) 🐛
