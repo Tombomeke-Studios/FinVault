@@ -40,6 +40,7 @@ pie title Feature Completion (v2.0.0)
 | 23 | Review before sending, with a Verification of Payee name check and hold-to-send (F1) | ✅ Shipped | #141 |
 | 24 | Home-screen widgets: balance, latest payments and quick actions | ✅ Shipped | #160, #161 |
 | 25 | Marketing website with an in-browser demo; banking is mobile-only | ✅ Shipped | #165 |
+| 26 | Paid plans that give something: more cards and designs, higher card limits, savings interest paid monthly, a fee-free exchange allowance | ✅ Shipped | #166–#169 |
 
 ### Planned
 

@@ -4,6 +4,7 @@ import { Avatar, Sheet, Toast } from './UI';
 import { CommandPalette } from './CommandPalette';
 import type { Searchable } from '../lib/search';
 import type { ToastData } from '../types';
+import { perkLines } from '../lib/plans';
 
 // ---- Logo ----
 // Theme-aware lockup: gradient brand mark + wordmark in currentColor, so it
@@ -76,9 +77,10 @@ function UpgradeSheet({ open, onClose, compact, fire, currentPlan, onUpgrade }: 
   const [sel, setSel] = useState(currentPlanClean || 'Metal');
 
   const plans = [
-    { name: 'Standard', price: '€0',    tag: 'Free forever', feats: ['1 free card', '€200/mo fee-free ATM', 'Instant P2P transfers', 'Basic insights'], cur: currentPlanClean === 'Standard' },
-    { name: 'Metal',    price: '€9.99', tag: 'Popular plan', feats: ['3 metal & virtual cards', '€2,000/mo fee-free ATM', 'Priority support', 'Full analytics & budgets'], cur: currentPlanClean === 'Metal' },
-    { name: 'Metal+',   price: '€16.99',tag: 'Best value',   feats: ['Unlimited virtual cards', 'Unlimited fee-free ATM', 'Worldwide travel insurance', '3% savings interest', 'Airport lounge access'], cur: currentPlanClean === 'Metal+', hot: true },
+    // Perks come from the rules the app's server enforces (shared/src/plans.ts, #169).
+    { name: 'Standard', price: '€0',    tag: 'Free forever', feats: perkLines('Standard'), cur: currentPlanClean === 'Standard' },
+    { name: 'Metal',    price: '€9.99', tag: 'Popular plan', feats: perkLines('Metal'), cur: currentPlanClean === 'Metal' },
+    { name: 'Metal+',   price: '€16.99',tag: 'Best value',   feats: perkLines('Metal+'), cur: currentPlanClean === 'Metal+', hot: true },
   ];
 
   return (
@@ -271,7 +273,7 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>€16.99 / month</div>
                 </div>
               </div>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Unlimited cards · Lounge access · 3% savings rate</p>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Up to 12 cards · 3% on savings · Fee-free exchange</p>
               <button className="btn btn-primary" style={{ padding: '8px', fontSize: '0.82rem' }} onClick={openUpgrade}>Upgrade plan</button>
             </div>
           )}

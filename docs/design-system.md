@@ -294,6 +294,8 @@ The EPC builder and parser are unit-tested on both apps (7 tests each).
 - **Copy must be true of the shipped app.** No certifications, licences, user counts,
   ratings or "insured" claims. The footer says FinVault is in beta and not a licensed bank.
   A new feature card names something the mobile app really does.
+  Plan perks come from `perkLines()` (`shared/src/plans.ts`), the rules the wallet service
+  enforces; never write perk copy by hand on the plan sheets or the landing page FAQ (#169).
 - **Demo** (`src/demo/`): `DemoApp` runs the app's screens (Shell phone layout, always
   `compact`) on `demoData.ts`: a fictional customer, valid IBANs and Luhn card numbers,
   six months of transactions dated relative to today. State lives in React only; reloads

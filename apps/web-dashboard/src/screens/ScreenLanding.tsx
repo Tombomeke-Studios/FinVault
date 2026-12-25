@@ -64,7 +64,7 @@ const STEPS = [
 const FAQ = [
   { q: 'Is the demo my real account?', a: 'No. The demo on this page runs entirely in your browser on made-up data for a pretend customer. Nothing you do there is sent anywhere, and a reload starts it over.' },
   { q: 'Which phones does FinVault run on?', a: 'Android phones, and iPhones through Apple\'s TestFlight beta programme. There is no separate web banking: your account lives in the app.' },
-  { q: 'What does it cost?', a: 'The Standard plan is free. Metal (€9.99 a month) and Metal+ (€16.99 a month) are optional upgrades you can switch to, or away from, in the app.' },
+  { q: 'What does it cost?', a: 'The Standard plan is free: up to 3 cards, 1.5% on savings and €1,000 of fee-free currency exchange a month. Metal (€9.99 a month) raises that to 6 cards, 2.5% and €5,000, with the metal card design. Metal+ (€16.99 a month) gives 12 cards, 3% on savings, no exchange fees and the gold design. You can switch plans, or go back to Standard, in the app.' },
   { q: 'Is FinVault a bank?', a: 'FinVault is in beta and is not a licensed bank. Don\'t keep money in it that you can\'t do without.' },
 ];
 

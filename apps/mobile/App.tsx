@@ -53,6 +53,7 @@ import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
 import { walletLabel } from './src/lib/wallets';
 import type { PayeeCheck } from './src/lib/payee';
+import { perkLines } from './src/lib/plans';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -256,11 +257,12 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
 
 // ---- Plan upgrade bottom sheet ----
 // Display copy only: the server owns the prices and decides what is charged
-// (services/account-service/src/billing.ts, #119).
+// (services/account-service/src/billing.ts, #119). The perks are generated from
+// the rules the wallet service enforces (shared/src/plans.ts, #169).
 const PLANS = [
-  { name: 'Standard', price: '€0',     tag: 'Free',       feats: ['1 card', '€200/mo free ATM', 'P2P transfers'] },
-  { name: 'Metal',    price: '€9.99',  tag: 'Popular',    feats: ['3 cards', '€2,000/mo free ATM', 'Priority support'] },
-  { name: 'Metal+',   price: '€16.99', tag: 'Best value', feats: ['Unlimited cards', 'Unlimited ATM', 'Travel insurance', '3% savings APY'] },
+  { name: 'Standard', price: '€0',     tag: 'Free',       feats: perkLines('Standard') },
+  { name: 'Metal',    price: '€9.99',  tag: 'Popular',    feats: perkLines('Metal') },
+  { name: 'Metal+',   price: '€16.99', tag: 'Best value', feats: perkLines('Metal+') },
 ];
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
