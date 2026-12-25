@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { walletLabel } from '../lib/wallets';
 import { txAmount, txCategory, txTitle } from '../lib/transactions';
 import { Icon } from '../components/Icon';
 import { money, dayLabel, relTime, CategoryIcon, CATS_META, PageHead, Sheet } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 const FILTERS = [['all', 'All'], ['in', 'Money in'], ['out', 'Money out'], ['internal', 'Own accounts']] as const;
 
@@ -13,6 +12,9 @@ interface TransactionsProps {
   compact: boolean;
   data: AppData;
   onExport: () => void;
+  /** The route's arguments, e.g. `tx=<id>` opens that payment. */
+  query?: string;
+  navigate?: (r: string) => void;
 }
 
 interface TxItem {
@@ -28,13 +30,12 @@ interface TxItem {
   senderWalletId: string | null;
 }
 
-export function ScreenTransactions({ compact, data, onExport }: TransactionsProps) {
+export function ScreenTransactions({ compact, data, onExport, query = '', navigate }: TransactionsProps) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
   const mine = useMemo(() => new Set(data.wallets.map(w => w.id)), [data.wallets]);
   const [selectedTx, setSelectedTx] = useState<TxItem | null>(null);
-  const { search } = useLocation();
-  const navigate = useNavigate();
+  const search = query;
 
   const filterWalletId = useMemo(() => new URLSearchParams(search).get('walletId'), [search]);
   const activeWallet = useMemo(() => data.wallets.find(w => w.id === filterWalletId), [data.wallets, filterWalletId]);
@@ -45,7 +46,7 @@ export function ScreenTransactions({ compact, data, onExport }: TransactionsProp
     const t = txId && data.transactions.find(x => x.id === txId);
     if (t) setSelectedTx(t);
   }, [txId, data.transactions]);
-  const closeTx = () => { setSelectedTx(null); if (txId) navigate('/activity', { replace: true }); };
+  const closeTx = () => { setSelectedTx(null); if (txId) navigate?.('transactions'); };
 
   // Convert backend transactions to display format
   const txList = useMemo(() => data.transactions.map(t => ({
@@ -113,7 +114,7 @@ export function ScreenTransactions({ compact, data, onExport }: TransactionsProp
           <span>
             Showing activity for <strong>{walletLabel(activeWallet)}</strong>
           </span>
-          <button onClick={() => navigate('/activity')} className="btn btn-quiet" style={{ padding: '4px 8px', fontSize: '0.78rem', color: 'var(--accent)', border: '1px solid var(--accent-line)', background: 'var(--surface)' }}>
+          <button onClick={() => navigate?.('transactions')} className="btn btn-quiet" style={{ padding: '4px 8px', fontSize: '0.78rem', color: 'var(--accent)', border: '1px solid var(--accent-line)', background: 'var(--surface)' }}>
             Clear filter
           </button>
         </div>

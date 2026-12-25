@@ -11,16 +11,8 @@ export const DESTINATIONS: Destination[] = [
   { route: 'overview', label: 'Overview', icon: 'grid', hint: 'Balance and accounts', keywords: 'home dashboard' },
   { route: 'transactions', label: 'Activity', icon: 'list', hint: 'Every payment', keywords: 'transactions history export csv' },
   { route: 'cards', label: 'Cards', icon: 'card', hint: 'Freeze, limits, details', keywords: 'freeze pin limit visa mastercard' },
-  { route: 'analytics', label: 'Insights', icon: 'chart', hint: 'Where your money goes', keywords: 'analytics spending statistics' },
+  { route: 'analytics', label: 'Insights', icon: 'chart', hint: 'Where your money goes', keywords: 'analytics spending statistics budgets limit' },
   { route: 'savings', label: 'Goals', icon: 'targetRing', hint: 'Save for something', keywords: 'savings vault' },
-  { route: 'budgets', label: 'Budgets', icon: 'target', hint: 'Limits per category', keywords: 'limit spending' },
-  { route: 'scheduled-payments', label: 'Scheduled payments', icon: 'calendar', hint: 'Rent, standing orders', keywords: 'recurring standing order rent' },
-  { route: 'fx-exchange', label: 'Exchange', icon: 'globe', hint: 'Other currencies', keywords: 'fx currency dollar pound franc pocket' },
-  { route: 'invoices', label: 'Invoices', icon: 'file-text', hint: 'Receipts and requests', keywords: 'receipts payment requests pdf' },
-  { route: 'mandates', label: 'Direct debits', icon: 'repeat', hint: 'Who may collect', keywords: 'mandates sepa' },
-  { route: 'disputes', label: 'Disputes', icon: 'alert-triangle', hint: 'Report a payment', keywords: 'report fraud problem help' },
-  { route: 'security', label: 'Security', icon: 'shield', hint: 'Password, 2FA, sessions', keywords: 'password two-factor sessions devices' },
-  { route: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Alerts', keywords: 'messages inbox' },
   { route: 'settings', label: 'Settings', icon: 'settings', hint: 'Theme, plan, profile', keywords: 'theme dark light plan profile appearance' },
 ];
 

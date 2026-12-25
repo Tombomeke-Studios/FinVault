@@ -28,7 +28,7 @@ pie title Feature Completion (v2.0.0)
 | 7 | QR scan-to-pay (EPC069-12 SEPA standard) | ✅ Shipped | #44 |
 | 8 | Biometric sign-in bound per account to this phone (Face ID / fingerprint) | ✅ Shipped | #45, #120, #121 |
 | 22 | Multiple accounts on one phone with a switcher | ✅ Shipped | #121 |
-| 9 | CSV statement export (web download + mobile share) | ✅ Shipped | #36 |
+| 9 | CSV statement export (mobile share) | ✅ Shipped | #36 |
 | 10 | Beneficiary management (auto-save on transfer) | ✅ Shipped | #42 |
 | 11 | Scheduled & recurring payments | ✅ Shipped | #68 |
 | 12 | Budgets with category limits + alerts | ✅ Shipped | #68 |
@@ -39,6 +39,8 @@ pie title Feature Completion (v2.0.0)
 | 21 | Paid plans billed monthly from the checking account | ✅ Shipped | #119 |
 | 23 | Review before sending, with a Verification of Payee name check and hold-to-send (F1) | ✅ Shipped | #141 |
 | 24 | Home-screen widgets: balance, latest payments and quick actions | ✅ Shipped | #160, #161 |
+| 25 | Marketing website with an in-browser demo; banking is mobile-only | ✅ Shipped | #165 |
+| 26 | Paid plans that give something: more cards and designs, higher card limits, savings interest paid monthly, a fee-free exchange allowance | ✅ Shipped | #166–#169 |
 
 ### Planned
 

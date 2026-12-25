@@ -564,11 +564,9 @@ const styles = themedSheet(() => StyleSheet.create({
     borderWidth: 1.5,
     borderColor: THEME.colors.accent,
     backgroundColor: THEME.colors.accentSoft,
-    elevation: 4,
-    shadowColor: THEME.colors.accent,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    // No shadow: it shows through a translucent background as a dark box (#170).
+    elevation: 0,
+    shadowOpacity: 0,
   },
   upgradeLeft: {
     flexDirection: 'row',

@@ -1,22 +1,21 @@
 import React, { useState } from 'react';
-import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { money, Ring, catColor, catSoft, PageHead, Sheet } from '../components/UI';
 
-interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
+import type { Goal, Transaction, Wallet } from '../types';
 
+// Demo only (#165): goals and their money live in this browser tab.
 interface SavingsProps {
   compact: boolean;
   fire: (t: string, b: string, type?: string) => void;
   goals: Goal[];
   setGoals: React.Dispatch<React.SetStateAction<Goal[]>>;
-  wallets: any[];
-  setWallets: React.Dispatch<React.SetStateAction<any[]>>;
-  setTransactions: React.Dispatch<React.SetStateAction<any[]>>;
-  token?: string | null;
+  wallets: Wallet[];
+  setWallets: React.Dispatch<React.SetStateAction<Wallet[]>>;
+  setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>;
 }
 
-export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWallets, setTransactions, token }: SavingsProps) {
+export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWallets, setTransactions }: SavingsProps) {
   const [add, setAdd] = useState<Goal | null>(null);
   const [addAmt, setAddAmt] = useState('');
 
@@ -37,73 +36,21 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
     setEditHue(g.hue);
   };
 
-  const handleEditGoal = async () => {
+  const handleEditGoal = () => {
     const tgt = parseFloat(editTarget);
     if (!editGoal || !editName || !tgt) return;
 
-    if (!token || token.startsWith('mock-token')) {
-      setGoals(gs => gs.map(g => g.id === editGoal.id ? {
-        ...g, name: editName, target: tgt, icon: editIcon, hue: editHue,
-        due: editDue || 'No date',
-      } : g));
-      fire('Goal updated', `"${editName}" has been saved.`, 'success');
-      setEditGoal(null);
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/goals/${editGoal.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          name: editName,
-          target: tgt,
-          hue: editHue,
-          icon: editIcon,
-          due: editDue || 'No date'
-        })
-      });
-      if (res.ok) {
-        const updated = await res.json();
-        setGoals(gs => gs.map(g => g.id === editGoal.id ? updated : g));
-        fire('Goal updated', `"${editName}" has been saved.`, 'success');
-        setEditGoal(null);
-      } else {
-        const err = await res.json();
-        fire('Error', err.error || 'Failed to update goal', 'error');
-      }
-    } catch (e: any) {
-      fire('Error', 'Failed to update goal: ' + e.message, 'error');
-    }
+    setGoals(gs => gs.map(g => g.id === editGoal.id ? {
+      ...g, name: editName, target: tgt, icon: editIcon, hue: editHue,
+      due: editDue || 'No date',
+    } : g));
+    fire('Goal updated', `"${editName}" has been saved.`, 'success');
+    setEditGoal(null);
   };
 
-  const handleDeleteGoal = async (g: Goal) => {
-    if (!token || token.startsWith('mock-token')) {
-      setGoals(gs => gs.filter(x => x.id !== g.id));
-      fire('Goal removed', `"${g.name}" has been deleted.`, 'info');
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/goals/${g.id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-      if (res.ok) {
-        setGoals(gs => gs.filter(x => x.id !== g.id));
-        fire('Goal removed', `"${g.name}" has been deleted.`, 'info');
-      } else {
-        const err = await res.json();
-        fire('Error', err.error || 'Failed to delete goal', 'error');
-      }
-    } catch (e: any) {
-      fire('Error', 'Failed to delete goal: ' + e.message, 'error');
-    }
+  const handleDeleteGoal = (g: Goal) => {
+    setGoals(gs => gs.filter(x => x.id !== g.id));
+    fire('Goal removed', `"${g.name}" has been deleted.`, 'info');
   };
 
   // New goal forms state
@@ -117,109 +64,54 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
   const totalTarget = goals.reduce((s, g) => s + g.target, 0);
   const overallPct = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
 
-  const doAdd = async () => {
+  // Goals are earmarks inside the savings account (#137): adding to one moves
+  // money from Everyday into Savings, an own-account move, not spending.
+  const doAdd = () => {
     const v = parseFloat(addAmt || '0');
     if (!(v > 0) || !add) return;
-
-    if (!token || token.startsWith('mock-token')) {
-      // offline fallback
-      setWallets(prev => prev.map((w, idx) => idx === 0 ? { ...w, balance: Math.max(0, w.balance - v) } : w));
-      setGoals(gs => gs.map(g => g.id === add.id ? { ...g, saved: Math.min(g.target, g.saved + v) } : g));
-      setTransactions(prev => [
-        {
-          id: 'tx-' + Date.now(),
-          senderWalletId: wallets[0]?.id || 'mock-wallet-eur',
-          receiverWalletId: null,
-          amount: v,
-          currency: 'EUR',
-          status: 'confirmed',
-          type: 'transfer',
-          description: `Stashed to ${add.name}`,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev
-      ]);
-      fire('Added to ' + add.name, money(v) + ' moved from Everyday', 'success');
-      setAdd(null); setAddAmt('');
+    const from = wallets.find(w => w.type === 'checking') ?? wallets[0];
+    const to = wallets.find(w => w.type === 'savings');
+    if (!from || !to) return;
+    if (v > from.balance) {
+      fire('Not enough money', `Your Everyday balance is ${money(from.balance)}.`, 'warn');
       return;
     }
-
-    try {
-      const res = await fetch(`/api/goals/${add.id}/fund`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ amount: v })
-      });
-      if (res.ok) {
-        const { wallet, goal, transaction } = await res.json();
-        setWallets(prev => prev.map(w => w.id === wallet.id ? wallet : w));
-        setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
-        setTransactions(prev => [transaction, ...prev]);
-        fire('Added to ' + goal.name, money(v) + ' moved from Everyday', 'success');
-      } else {
-        fire("Couldn't add money", await errorText(res, 'Please try again.'), 'error');
-        return; // the sheet stays open to correct and retry
-      }
-    } catch (e: any) {
-      fire('Error', 'Failed to fund savings goal: ' + e.message, 'error');
-    }
+    setWallets(prev => prev.map(w => w.id === from.id ? { ...w, balance: w.balance - v } : w.id === to.id ? { ...w, balance: w.balance + v } : w));
+    setGoals(gs => gs.map(g => g.id === add.id ? { ...g, saved: Math.min(g.target, g.saved + v) } : g));
+    setTransactions(prev => [{
+      id: 'demo-tx-' + Date.now(),
+      senderWalletId: from.id,
+      receiverWalletId: to.id,
+      amount: v,
+      currency: 'EUR',
+      status: 'confirmed',
+      type: 'transfer',
+      description: `To goal: ${add.name}`,
+      createdAt: new Date().toISOString(),
+    }, ...prev]);
+    fire('Added to ' + add.name, money(v) + ' moved from Everyday', 'success');
     setAdd(null); setAddAmt('');
   };
 
-  const handleCreateGoal = async () => {
+  const handleCreateGoal = () => {
     const tgt = parseFloat(newTarget);
     if (!newName || !tgt) return;
 
-    if (!token || token.startsWith('mock-token')) {
-      // offline fallback
-      const newG = {
-        id: 'g-' + Date.now(),
-        name: newName,
-        target: tgt,
-        saved: 0,
-        hue: newHue,
-        icon: newIcon,
-        due: 'No date',
-      };
-      setGoals(prev => [...prev, newG]);
-      setNewGoalOpen(false);
-      setNewName('');
-      setNewTarget('');
-      fire('Success', `Savings vault "${newName}" created successfully!`, 'success');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/goals', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          name: newName,
-          target: tgt,
-          hue: newHue,
-          icon: newIcon,
-          due: 'No date'
-        })
-      });
-      if (res.ok) {
-        const goal = await res.json();
-        setGoals(prev => [...prev, goal]);
-        setNewGoalOpen(false);
-        setNewName('');
-        setNewTarget('');
-        fire('Goal created', `"${goal.name}" is ready to fill.`, 'success');
-      } else {
-        fire("Couldn't create the goal", await errorText(res, 'Please try again.'), 'error');
-      }
-    } catch (e: any) {
-      fire('Error', 'Failed to create savings goal: ' + e.message, 'error');
-    }
+    // offline fallback
+    const newG = {
+      id: 'demo-goal-' + Date.now(),
+      name: newName,
+      target: tgt,
+      saved: 0,
+      hue: newHue,
+      icon: newIcon,
+      due: 'No date',
+    };
+    setGoals(prev => [...prev, newG]);
+    setNewGoalOpen(false);
+    setNewName('');
+    setNewTarget('');
+    fire('Goal created', `"${newName}" is ready for its first deposit.`, 'success');
   };
 
   return (

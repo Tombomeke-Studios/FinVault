@@ -41,7 +41,6 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] App Store submission (the iOS build itself is in the Final Work MVP below)
 - [ ] iOS build profile + App Store submission
 - [ ] Parallax scroll effect on Overview hero card
-- [ ] Search functionality in web top bar (currently non-functional input)
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
@@ -66,6 +65,16 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Home-screen and lock-screen widget on iPhone (#161)
 - [x] Animate the moments that still stand still (#162)
 
+## Active — `claude/keen-gates-q6ydh0` marketing site
+
+- [x] Turn the web dashboard into a marketing site with an in-browser demo on built-in data; remove web sign-in and the server-only web screens (#165)
+- [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
+- [x] Plan perks: card allowance, card designs and card spending caps per plan (#166)
+- [x] Plan perks: savings interest paid monthly at the plan's rate (#167)
+- [x] Plan perks: fee-free currency exchange allowance per plan (#168)
+- [x] Plan sheets list only perks FinVault delivers (#169)
+- [x] Plan card in Settings shows a dark box behind its text on Android (#170)
+
 ## Done — `claude/keen-gates-q6ydh0` usability round (merged into `dev` via PR #132, issues #129/#130/#133–#146/#148/#149 auto-closed, 2026-12-25)
 
 - [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
@@ -82,6 +91,10 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] iOS basics: bundle id, Info.plist, ATS for the LAN backend, simulator build profile (#136)
 - [x] Smoother, Revolut-like motion: spring presses everywhere, list entrances, sheet depth, toast swipe (#134)
 - [x] Styling pass: WCAG AA in light mode, theme hue tokens, one screen header, empty states, no overflow (#135)
+- [x] Remove fake data and dead controls from release builds (#140) 🐛
+- [x] Review screen with the payee's checked name before money leaves (#141)
+- [x] Document how teammates test the iPhone build with TestFlight (#149)
+- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 

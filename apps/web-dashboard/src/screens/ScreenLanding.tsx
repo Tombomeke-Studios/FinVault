@@ -1,11 +1,17 @@
+// FinVault's marketing site (#165). Everything it claims must be true of the
+// shipped app: no certifications, licences, user counts or ratings we don't
+// have. The live demo next to the hero runs on made-up data (src/demo).
+
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { FVLogo } from '../components/Shell';
+import { DemoFrame } from '../demo/DemoApp';
+import type { ThemeConfig } from '../theme';
 
-interface LandingProps {
-  onGetStarted: () => void;
-  onLogin: () => void;
-}
+/** Download links come from the build (see README → Web): unset = no button. */
+const ANDROID_URL = (import.meta.env.VITE_ANDROID_APK_URL as string | undefined) || '';
+const IPHONE_URL = (import.meta.env.VITE_IPHONE_BETA_URL as string | undefined) || '';
 
 function useReveal(threshold = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,147 +29,123 @@ function useReveal(threshold = 0.1) {
   return { ref, visible };
 }
 
+function useViewport() {
+  const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return size;
+}
+
 const FEATURES = [
-  {
-    icon: 'send',
-    title: 'Instant transfers',
-    body: 'Send to an email address or IBAN and see it arrive straight away. The recipient’s name is checked before you confirm.',
-    color: '#34d399',
-  },
-  {
-    icon: 'card',
-    title: 'Smart cards',
-    body: 'Physical and virtual cards with instant freeze/unfreeze, custom spend limits, and real-time notifications.',
-    color: '#a78bfa',
-  },
-  {
-    icon: 'chart',
-    title: 'Spending insights',
-    body: 'Automatic categorisation, monthly budgets and trends. Know exactly where every euro goes.',
-    color: '#38bdf8',
-  },
-  {
-    icon: 'targetRing',
-    title: 'Savings goals',
-    body: 'Set a target, move money in when you like and watch the ring fill up.',
-    color: '#fb923c',
-  },
-  {
-    icon: 'shield',
-    title: 'Security you control',
-    body: 'Two-factor sign-in, a list of every active session and one click to end any of them.',
-    color: '#f472b6',
-  },
-  {
-    icon: 'globe',
-    title: '11 currencies',
-    body: 'Open a pocket in dollars, pounds, francs and more, and exchange between them in seconds.',
-    color: '#facc15',
-  },
+  { icon: 'send', hue: 158, title: 'Send in seconds', body: 'Pay anyone by IBAN or email address. Saved payees, recent amounts and a clear review screen before anything leaves your account.' },
+  { icon: 'qr', hue: 230, title: 'Scan to pay', body: 'Point your camera at a SEPA payment QR code on an invoice and the form fills itself in: name, IBAN, amount and reference.' },
+  { icon: 'targetRing', hue: 28, title: 'Savings goals', body: 'Put money aside for a trip or a rainy day and watch each goal fill up. Your goals live inside your savings account.' },
+  { icon: 'repeat', hue: 300, title: 'Standing orders', body: 'Rent, pocket money or a monthly transfer to savings: set the date once and FinVault pays it for you, on time.' },
+  { icon: 'chart', hue: 200, title: 'See where it goes', body: 'Spending is sorted into categories automatically, with this month next to the last six so trends jump out.' },
+  { icon: 'card', hue: 320, title: 'Card controls', body: 'Freeze a card the moment it goes missing, set a monthly limit, or make a virtual card just for online shopping.' },
 ];
 
-const STATS = [
-  { value: '11',   label: 'currencies' },
-  { value: '€0',   label: 'to send money' },
-  { value: '24/7', label: 'instant transfers' },
-  { value: '2',    label: 'apps: web and phone' },
+const SAFETY = [
+  { icon: 'user', title: 'Name check before you pay', body: 'FinVault compares the name you typed with the account holder and warns you about a mismatch, before the money moves.' },
+  { icon: 'lock', title: 'Hold to send', body: 'Payments go out with a deliberate press and hold, so a stray tap never sends money.' },
+  { icon: 'shield', title: 'Face ID and fingerprint', body: 'Sign in with your face or fingerprint. The key stays on your phone, tied to its secure hardware.' },
+  { icon: 'eyeOff', title: 'Privacy mode', body: 'One tap hides every amount on screen. Handy on the train, at the till, or when someone looks over your shoulder.' },
 ];
 
-const HOW_IT_WORKS = [
-  { step: '01', title: 'Open your vault', body: 'Fill in a few details and your IBAN is ready. No paperwork, no branch visit.' },
-  { step: '02', title: 'Add funds', body: 'Top up and the money is there straight away, ready to send, save or exchange.' },
-  { step: '03', title: 'Move money freely', body: 'Send, receive, exchange and save — all from one screen. Set goals and track every penny in real time.' },
+const STEPS = [
+  { step: '01', title: 'Get the app', body: 'Install FinVault on your Android phone or join the iPhone beta.' },
+  { step: '02', title: 'Open your account', body: 'Sign up with your email address and you get a Belgian IBAN straight away.' },
+  { step: '03', title: 'Bank from your phone', body: 'Pay, save and keep an eye on your spending. Balances update live, the moment money moves.' },
 ];
 
-export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
-  const featReveal  = useReveal(0.06);
-  const statsReveal = useReveal(0.08);
-  const howReveal   = useReveal(0.08);
-  const ctaReveal   = useReveal(0.08);
-  const [hovered, setHovered] = useState<number | null>(null);
+const FAQ = [
+  { q: 'Is the demo my real account?', a: 'No. The demo on this page runs entirely in your browser on made-up data for a pretend customer. Nothing you do there is sent anywhere, and a reload starts it over.' },
+  { q: 'Which phones does FinVault run on?', a: 'Android phones, and iPhones through Apple\'s TestFlight beta programme. There is no separate web banking: your account lives in the app.' },
+  { q: 'What does it cost?', a: 'The Standard plan is free: up to 3 cards, 1.5% on savings and €1,000 of fee-free currency exchange a month. Metal (€9.99 a month) raises that to 6 cards, 2.5% and €5,000, with the metal card design. Metal+ (€16.99 a month) gives 12 cards, 3% on savings, no exchange fees and the gold design. You can switch plans, or go back to Standard, in the app.' },
+  { q: 'Is FinVault a bank?', a: 'FinVault is in beta and is not a licensed bank. Don\'t keep money in it that you can\'t do without.' },
+];
+
+const pad = '0 clamp(20px, 5vw, 80px)';
+
+export function ScreenLanding({ theme, setTheme }: { theme: ThemeConfig; setTheme: (t: ThemeConfig) => void }) {
+  const { w, h } = useViewport();
+  const wide = w >= 980;
+  const featReveal = useReveal(0.06);
+  const safeReveal = useReveal(0.08);
+  const howReveal = useReveal(0.08);
+  const dlReveal = useReveal(0.08);
+
+  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <div style={{ minHeight: '100dvh', overflowX: 'hidden', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'var(--font-body)' }}>
 
-      {/* ── Sticky nav ──────────────────────────────────────────────── */}
+      {/* ── Nav ─────────────────────────────────────────────────────── */}
       <header style={{
-        position: 'sticky', top: 0, zIndex: 100,
-        display: 'flex', alignItems: 'center',
-        padding: '0 clamp(20px, 5vw, 80px)',
-        height: 64,
+        position: 'sticky', top: 0, zIndex: 100, display: 'flex', alignItems: 'center', gap: 8,
+        padding: pad, height: 64,
         background: 'color-mix(in oklab, var(--bg) 84%, transparent)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
         borderBottom: '1px solid var(--line)',
-        animation: 'fvRise .4s cubic-bezier(.22,.9,.3,1) both',
       }}>
         <FVLogo size={28} />
         <div style={{ flex: 1 }} />
-        <nav style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button className="btn btn-quiet" onClick={onLogin} style={{ fontSize: '0.9rem', padding: '9px 18px' }}>
-            Sign in
-          </button>
-          <button className="btn btn-primary" onClick={onGetStarted} style={{ fontSize: '0.9rem', padding: '10px 20px' }}>
-            Open account
-          </button>
-        </nav>
+        {w >= 720 && (
+          <nav aria-label="Sections" style={{ display: 'flex', gap: 4 }}>
+            {[['features', 'Features'], ['safety', 'Safety'], ['download', 'Download'], ['faq', 'FAQ']].map(([id, label]) => (
+              <button key={id} className="btn btn-quiet" onClick={() => scrollTo(id)} style={{ fontSize: '0.9rem', padding: '9px 14px' }}>{label}</button>
+            ))}
+          </nav>
+        )}
+        <button className="btn btn-primary" onClick={() => scrollTo('download')} style={{ fontSize: '0.9rem', padding: '10px 20px' }}>
+          Get the app
+        </button>
       </header>
 
-      {/* ── Hero ────────────────────────────────────────────────────── */}
-      <section style={{
-        minHeight: 'calc(100dvh - 64px)',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'clamp(32px, 5vw, 80px)',
-        padding: '64px clamp(20px, 5vw, 80px)',
-        flexWrap: 'wrap',
-        position: 'relative',
-        overflow: 'hidden',
+      {/* ── Hero + live demo ───────────────────────────────────────── */}
+      <section id="demo" style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        gap: 'clamp(32px, 6vw, 96px)', padding: `clamp(40px, 7vh, 80px) clamp(20px, 5vw, 80px)`,
+        flexWrap: wide ? 'nowrap' : 'wrap', position: 'relative', overflow: 'hidden',
       }}>
-        {/* Background glows */}
         <div aria-hidden style={{
           position: 'absolute', inset: 0, pointerEvents: 'none',
           background: 'radial-gradient(ellipse 55% 65% at 85% 15%, var(--accent-soft) 0%, transparent 60%), radial-gradient(ellipse 40% 40% at 8% 85%, oklch(0.56 0.15 265 / 0.07) 0%, transparent 65%)',
         }} />
 
-        {/* Copy ─────────────────────────────── */}
-        <div style={{ flex: '1 1 440px', minWidth: 280, zIndex: 1 }}>
+        <div style={{ flex: '1 1 440px', maxWidth: 560, zIndex: 1 }}>
           <div className="chip chip-accent rise" style={{ display: 'inline-flex', marginBottom: 24, gap: 6 }}>
-            <Icon name="sparkle" size={12} />
-            A demo bank to explore
+            <Icon name="sparkle" size={12} /> Now in beta on Android and iPhone
           </div>
-          <h1 className="display rise rise-d1" style={{
-            fontSize: 'clamp(2.2rem, 4.5vw, 3.9rem)',
-            fontWeight: 800, lineHeight: 1.04,
-            letterSpacing: '-0.04em', marginBottom: 22,
-          }}>
-            Banking that moves<br />at the{' '}
-            <span style={{ color: 'var(--accent)' }}>speed of you.</span>
+          <h1 className="display rise rise-d1" style={{ fontSize: 'clamp(2.3rem, 4.6vw, 4rem)', fontWeight: 800, lineHeight: 1.04, letterSpacing: '-0.04em', marginBottom: 22 }}>
+            Your money,<br /><span style={{ color: 'var(--accent-ink)' }}>calm and in view.</span>
           </h1>
-          <p className="rise rise-d2" style={{
-            fontSize: 'clamp(0.95rem, 1.4vw, 1.1rem)',
-            color: 'var(--text-2)', lineHeight: 1.75,
-            maxWidth: 460, marginBottom: 36,
-          }}>
-            Multi-currency wallets, instant transfers, real-time analytics and savings goals — all wrapped in a vault. Free forever. No bank needed.
+          <p className="rise rise-d2" style={{ fontSize: 'clamp(1rem, 1.4vw, 1.12rem)', color: 'var(--text-2)', lineHeight: 1.7, maxWidth: 480, marginBottom: 34 }}>
+            FinVault is a mobile bank account that shows you what's happening with your money, and checks with you before anything goes wrong.
+            {wide ? ' Try it right here: the phone on the right is the real app, running on a pretend account.' : ' Try the real app right here in your browser, on a pretend account.'}
           </p>
           <div className="rise rise-d3" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
-            <button className="btn btn-primary" onClick={onGetStarted} style={{ fontSize: '1rem', padding: '14px 28px', gap: 10 }}>
-              Open free account <Icon name="arrowRight" size={18} />
-            </button>
-            <button className="btn btn-ghost" onClick={onLogin} style={{ fontSize: '1rem', padding: '14px 24px' }}>
-              Sign in
+            {wide ? (
+              <button className="btn btn-primary" onClick={() => scrollTo('download')} style={{ fontSize: '1rem', padding: '14px 28px', gap: 10 }}>
+                Get the app <Icon name="arrowRight" size={18} />
+              </button>
+            ) : (
+              <Link to="/demo" className="btn btn-primary" style={{ fontSize: '1rem', padding: '14px 28px', gap: 10, textDecoration: 'none' }}>
+                Try the demo <Icon name="arrowRight" size={18} />
+              </Link>
+            )}
+            <button className="btn btn-ghost" onClick={() => scrollTo('features')} style={{ fontSize: '1rem', padding: '14px 24px' }}>
+              See what it does
             </button>
           </div>
           <div className="rise rise-d4" style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            {['No monthly fee', 'Instant IBAN', '11 currencies'].map(t => (
-              <span key={t} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.83rem', color: 'var(--text-2)' }}>
-                <span style={{
-                  width: 20, height: 20, borderRadius: '50%',
-                  background: 'var(--accent-soft)', border: '1px solid var(--accent-line)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                }}>
-                  <Icon name="check" size={11} style={{ color: 'var(--accent)' }} />
+            {['Free Standard plan', 'Belgian IBAN', 'Name check on every payment'].map(t => (
+              <span key={t} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.85rem', color: 'var(--text-2)' }}>
+                <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon name="check" size={11} style={{ color: 'var(--accent-ink)' }} />
                 </span>
                 {t}
               </span>
@@ -171,176 +153,168 @@ export function ScreenLanding({ onGetStarted, onLogin }: LandingProps) {
           </div>
         </div>
 
-        {/* Mock UI card ─────────────────────── */}
-        <div className="rise rise-d2" style={{ flex: '0 1 340px', minWidth: 260, zIndex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Balance card */}
-          <div className="float" style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--line)',
-            borderRadius: 22,
-            padding: '22px 24px 18px',
-            boxShadow: 'var(--shadow)',
-            position: 'relative', overflow: 'hidden',
-          }}>
-            <div aria-hidden style={{ position: 'absolute', top: -50, right: -50, width: 180, height: 180, borderRadius: '50%', background: 'var(--accent-soft)', pointerEvents: 'none' }} />
-            <div style={{ position: 'relative' }}>
-              <div className="eyebrow" style={{ marginBottom: 6 }}>Total balance</div>
-              <div className="num display" style={{ fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.04em' }}>€12,382.55</div>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', borderRadius: 999, padding: '3px 10px', marginTop: 10, fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent)' }}>
-                <Icon name="arrowUpRight" size={11} /> +2.4% this month
-              </div>
-            </div>
-            {/* Sparkline */}
-            <div style={{ height: 48, marginTop: 14, opacity: 0.9 }}>
-              <svg width="100%" height="48" viewBox="0 0 280 48" preserveAspectRatio="none" aria-hidden>
-                <defs>
-                  <linearGradient id="fv-lg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--accent)" stopOpacity=".18" />
-                    <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path d="M0,40 C30,36 55,28 80,22 C105,16 125,24 150,18 C175,12 200,8 220,11 C240,14 260,7 280,3 L280,48 L0,48 Z" fill="url(#fv-lg)" />
-                <path d="M0,40 C30,36 55,28 80,22 C105,16 125,24 150,18 C175,12 200,8 220,11 C240,14 260,7 280,3" fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
+        {wide && (
+          <div className="rise rise-d2" style={{ zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+            <DemoFrame theme={theme} setTheme={setTheme} maxHeight={Math.max(540, Math.min(780, h - 230))} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem', color: 'var(--text-3)' }}>
+              <span className="chip" style={{ padding: '3px 10px', fontSize: '0.74rem' }}>Live demo</span>
+              Made-up data · nothing leaves your browser ·{' '}
+              <Link to="/demo" style={{ color: 'var(--accent-ink)', fontWeight: 600 }}>full screen</Link>
             </div>
           </div>
+        )}
+      </section>
 
-          {/* Mini account rows */}
-          {[
-            { name: 'Everyday Checking', currency: 'EUR', bal: '€4,182', icon: 'card',       color: '#34d399' },
-            { name: 'Savings Vault',     currency: 'EUR', bal: '€8,200', icon: 'targetRing', color: '#a78bfa' },
-          ].map(w => (
-            <div key={w.name} style={{
-              background: 'var(--surface)', border: '1px solid var(--line)',
-              borderRadius: 14, padding: '12px 16px',
-              display: 'flex', alignItems: 'center', gap: 12,
-              boxShadow: 'var(--shadow-sm)',
-            }}>
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: `color-mix(in oklab, ${w.color} 14%, transparent)`, border: `1px solid color-mix(in oklab, ${w.color} 28%, transparent)`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Icon name={w.icon} size={16} style={{ color: w.color }} />
+      {/* ── Features ──────────────────────────────────────────────── */}
+      <section id="features" ref={featReveal.ref} style={{ padding: `72px clamp(20px, 5vw, 80px)`, scrollMarginTop: 64 }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>Everyday banking</div>
+          <h2 className="display" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.5rem)', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: 40, maxWidth: 640 }}>
+            Everything you do with money, in one app.
+          </h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 'var(--gap)' }}>
+            {FEATURES.map((f, i) => (
+              <div key={f.title} className="card card-lift" style={{
+                padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', gap: 12,
+                opacity: featReveal.visible ? 1 : 0, transform: featReveal.visible ? 'none' : 'translateY(18px)',
+                transition: `opacity .5s ${i * 60}ms, transform .5s cubic-bezier(.22,.9,.3,1) ${i * 60}ms`,
+              }}>
+                <span style={{ width: 44, height: 44, borderRadius: 'var(--r)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: `oklch(var(--cat-l, 0.68) 0.13 ${f.hue} / var(--cat-soft-a, 0.16))`, color: `oklch(var(--cat-l, 0.68) 0.13 ${f.hue})` }}>
+                  <Icon name={f.icon} size={21} />
+                </span>
+                <div className="display" style={{ fontWeight: 700, fontSize: '1.08rem' }}>{f.title}</div>
+                <p style={{ color: 'var(--text-2)', fontSize: '0.92rem', lineHeight: 1.65 }}>{f.body}</p>
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.84rem', fontWeight: 600, lineHeight: 1.2 }}>{w.name}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginTop: 2 }}>{w.currency}</div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Safety ────────────────────────────────────────────────── */}
+      <section id="safety" ref={safeReveal.ref} style={{ padding: `72px clamp(20px, 5vw, 80px)`, background: 'var(--surface)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', scrollMarginTop: 64 }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto', display: 'grid', gridTemplateColumns: wide ? '1fr 1.4fr' : '1fr', gap: 'clamp(28px, 5vw, 72px)', alignItems: 'start' }}>
+          <div>
+            <div className="eyebrow" style={{ marginBottom: 10 }}>Safety</div>
+            <h2 className="display" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.5rem)', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: 16 }}>
+              Checks that catch mistakes before they cost you.
+            </h2>
+            <p style={{ color: 'var(--text-2)', lineHeight: 1.7 }}>
+              Most payment fraud works by getting you to send money to the wrong person. FinVault slows down the one moment that matters, the moment you pay, and stays out of the way the rest of the time.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: w >= 640 ? '1fr 1fr' : '1fr', gap: 'var(--gap)' }}>
+            {SAFETY.map((s, i) => (
+              <div key={s.title} style={{
+                display: 'flex', gap: 14, alignItems: 'flex-start',
+                opacity: safeReveal.visible ? 1 : 0, transform: safeReveal.visible ? 'none' : 'translateY(14px)',
+                transition: `opacity .5s ${i * 70}ms, transform .5s cubic-bezier(.22,.9,.3,1) ${i * 70}ms`,
+              }}>
+                <span style={{ width: 40, height: 40, borderRadius: 'var(--r-sm)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent-ink)', border: '1px solid var(--accent-line)' }}>
+                  <Icon name={s.icon} size={19} />
+                </span>
+                <div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>{s.title}</div>
+                  <p style={{ color: 'var(--text-2)', fontSize: '0.9rem', lineHeight: 1.6 }}>{s.body}</p>
+                </div>
               </div>
-              <div className="num" style={{ fontWeight: 700, fontSize: '0.92rem', color: w.color }}>{w.bal}</div>
-            </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── How it works ──────────────────────────────────────────── */}
+      <section ref={howReveal.ref} style={{ padding: `72px clamp(20px, 5vw, 80px)` }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>Getting started</div>
+          <h2 className="display" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.5rem)', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: 40 }}>
+            Up and running in three steps.
+          </h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--gap-lg)' }}>
+            {STEPS.map((s, i) => (
+              <div key={s.step} style={{
+                borderTop: '2px solid var(--accent-line)', paddingTop: 18,
+                opacity: howReveal.visible ? 1 : 0, transform: howReveal.visible ? 'none' : 'translateY(14px)',
+                transition: `opacity .5s ${i * 90}ms, transform .5s cubic-bezier(.22,.9,.3,1) ${i * 90}ms`,
+              }}>
+                <div className="num" style={{ color: 'var(--accent-ink)', fontWeight: 800, marginBottom: 8 }}>{s.step}</div>
+                <div className="display" style={{ fontWeight: 700, fontSize: '1.15rem', marginBottom: 6 }}>{s.title}</div>
+                <p style={{ color: 'var(--text-2)', lineHeight: 1.65, fontSize: '0.94rem' }}>{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Download ──────────────────────────────────────────────── */}
+      <section id="download" ref={dlReveal.ref} style={{ padding: `24px clamp(20px, 5vw, 80px) 72px`, scrollMarginTop: 64 }}>
+        <div className="card" style={{
+          maxWidth: 1120, margin: '0 auto', padding: 'clamp(28px, 5vw, 56px)', position: 'relative', overflow: 'hidden',
+          background: 'linear-gradient(145deg, var(--accent-soft), color-mix(in oklab, var(--surface) 80%, var(--accent-soft)))',
+          border: '1px solid var(--accent-line)',
+          opacity: dlReveal.visible ? 1 : 0, transform: dlReveal.visible ? 'none' : 'translateY(18px)',
+          transition: 'opacity .55s, transform .55s cubic-bezier(.22,.9,.3,1)',
+        }}>
+          <h2 className="display" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.4rem)', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: 12 }}>
+            Get FinVault on your phone.
+          </h2>
+          <p style={{ color: 'var(--text-2)', lineHeight: 1.7, maxWidth: 560, marginBottom: 28 }}>
+            FinVault is a mobile app. Pick your phone below. The beta is free, and you can leave it whenever you like.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: w >= 720 ? '1fr 1fr' : '1fr', gap: 'var(--gap)' }}>
+            <DownloadCard
+              icon="download" title="Android"
+              body="Download the app straight to your phone. Android asks once whether to allow installs from your browser: say yes."
+              href={ANDROID_URL} cta="Download for Android"
+              fallback="The Android download link is shared with beta testers. Ask the FinVault team for it."
+            />
+            <DownloadCard
+              icon="sparkle" title="iPhone"
+              body="Join the beta through Apple's free TestFlight app. You get an invite, install TestFlight, then FinVault."
+              href={IPHONE_URL} cta="Join the iPhone beta"
+              fallback="iPhone testers join by invite for now. Ask the FinVault team to add your Apple ID."
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ── FAQ ───────────────────────────────────────────────────── */}
+      <section id="faq" style={{ padding: `0 clamp(20px, 5vw, 80px) 80px`, scrollMarginTop: 64 }}>
+        <div style={{ maxWidth: 760, margin: '0 auto' }}>
+          <h2 className="display" style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2rem)', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: 20 }}>Questions</h2>
+          {FAQ.map(f => (
+            <details key={f.q} style={{ borderBottom: '1px solid var(--line)', padding: '16px 2px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, listStyle: 'revert' }}>{f.q}</summary>
+              <p style={{ color: 'var(--text-2)', lineHeight: 1.7, marginTop: 10 }}>{f.a}</p>
+            </details>
           ))}
         </div>
       </section>
 
-      {/* ── Stats bar ───────────────────────────────────────────────── */}
-      <div ref={statsReveal.ref} style={{
-        borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)',
-        background: 'var(--surface)',
-        padding: '28px clamp(20px, 5vw, 80px)',
-        display: 'flex', gap: 'clamp(20px, 5vw, 64px)', flexWrap: 'wrap',
-      }}>
-        {STATS.map((s, i) => (
-          <div key={s.label} className={statsReveal.visible ? `rise rise-d${i + 1}` : ''} style={{ flex: '1 1 100px', minWidth: 90 }}>
-            <div className="num display" style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.1rem)', fontWeight: 800, letterSpacing: '-0.03em' }}>{s.value}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-3)', marginTop: 3 }}>{s.label}</div>
-          </div>
-        ))}
+      <footer style={{ borderTop: '1px solid var(--line)', padding: `28px clamp(20px, 5vw, 80px)`, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', color: 'var(--text-3)', fontSize: '0.84rem' }}>
+        <FVLogo size={22} />
+        <span>FinVault is in beta and is not a licensed bank.</span>
+        <div style={{ flex: 1 }} />
+        <Link to="/demo" style={{ color: 'var(--text-2)' }}>Open the demo</Link>
+      </footer>
+    </div>
+  );
+}
+
+function DownloadCard({ icon, title, body, href, cta, fallback }: { icon: string; title: string; body: string; href: string; cta: string; fallback: string }) {
+  return (
+    <div className="card" style={{ padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--surface)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Icon name={icon} size={20} style={{ color: 'var(--accent-ink)' }} />
+        <span className="display" style={{ fontWeight: 700, fontSize: '1.15rem' }}>{title}</span>
       </div>
-
-      {/* ── Feature grid ────────────────────────────────────────────── */}
-      <section ref={featReveal.ref} style={{ padding: '88px clamp(20px, 5vw, 80px)' }}>
-        <div className={featReveal.visible ? 'rise' : ''} style={{ marginBottom: 56, maxWidth: 540 }}>
-          <p className="eyebrow" style={{ marginBottom: 14 }}>Everything in one vault</p>
-          <h2 className="display" style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.8rem)', fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.08 }}>
-            Not just a bank account.<br />A financial command centre.
-          </h2>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 18 }}>
-          {FEATURES.map((f, i) => (
-            <div
-              key={f.title}
-              className={`card card-lift${featReveal.visible ? ` rise rise-d${Math.min(i + 1, 6)}` : ''}`}
-              onMouseEnter={() => setHovered(i)}
-              onMouseLeave={() => setHovered(null)}
-              style={{
-                padding: '24px',
-                cursor: 'default',
-                borderColor: hovered === i ? `color-mix(in oklab, ${f.color} 40%, transparent)` : 'var(--line)',
-                transition: 'border-color .2s ease, transform .22s cubic-bezier(.22,.9,.3,1), box-shadow .22s ease',
-              }}
-            >
-              <div style={{ width: 44, height: 44, borderRadius: 12, background: `color-mix(in oklab, ${f.color} 14%, transparent)`, border: `1px solid color-mix(in oklab, ${f.color} 26%, transparent)`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-                <Icon name={f.icon} size={20} style={{ color: f.color }} />
-              </div>
-              <h3 style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 8, letterSpacing: '-0.01em' }}>{f.title}</h3>
-              <p style={{ color: 'var(--text-2)', fontSize: '0.88rem', lineHeight: 1.68 }}>{f.body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── How it works ────────────────────────────────────────────── */}
-      <section ref={howReveal.ref} style={{
-        padding: '80px clamp(20px, 5vw, 80px)',
-        borderTop: '1px solid var(--line)',
-        background: 'var(--surface)',
-      }}>
-        <div className={howReveal.visible ? 'rise' : ''} style={{ marginBottom: 52 }}>
-          <p className="eyebrow" style={{ marginBottom: 14 }}>Get started in minutes</p>
-          <h2 className="display" style={{ fontSize: 'clamp(1.8rem, 3.2vw, 2.6rem)', fontWeight: 800, letterSpacing: '-0.03em', maxWidth: 460 }}>
-            Up and running before your next coffee.
-          </h2>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 24 }}>
-          {HOW_IT_WORKS.map((h, i) => (
-            <div key={h.step} className={howReveal.visible ? `rise rise-d${i + 1}` : ''} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span className="num" style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--accent)', letterSpacing: '-0.01em' }}>{h.step}</span>
-              </div>
-              <div>
-                <h3 style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 8 }}>{h.title}</h3>
-                <p style={{ color: 'var(--text-2)', fontSize: '0.88rem', lineHeight: 1.68 }}>{h.body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Final CTA ───────────────────────────────────────────────── */}
-      <section ref={ctaReveal.ref} style={{
-        padding: '96px clamp(20px, 5vw, 80px)',
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        textAlign: 'center',
-        borderTop: '1px solid var(--line)',
-        background: 'linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%)',
-        position: 'relative', overflow: 'hidden',
-      }}>
-        <div aria-hidden style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', width: '60vw', height: '50vh', background: 'radial-gradient(ellipse, var(--accent-soft) 0%, transparent 65%)', pointerEvents: 'none' }} />
-
-        <div className={ctaReveal.visible ? 'rise' : ''} style={{ position: 'relative', marginBottom: 18 }}>
-          <span className="chip chip-accent" style={{ gap: 6 }}>
-            <Icon name="sparkle" size={12} /> Free forever · No credit card required
-          </span>
-        </div>
-        <h2 className={`display${ctaReveal.visible ? ' rise rise-d1' : ''}`} style={{ position: 'relative', fontSize: 'clamp(2rem, 4vw, 3.2rem)', fontWeight: 800, letterSpacing: '-0.04em', marginBottom: 18, lineHeight: 1.06 }}>
-          Ready to open your vault?
-        </h2>
-        <p className={ctaReveal.visible ? 'rise rise-d2' : ''} style={{ position: 'relative', color: 'var(--text-2)', fontSize: 'clamp(0.95rem, 1.4vw, 1.05rem)', marginBottom: 40, maxWidth: 400, lineHeight: 1.72 }}>
-          Open a demo account in a minute and try everything. No real money involved.
-        </p>
-        <div className={ctaReveal.visible ? 'rise rise-d3' : ''} style={{ position: 'relative', display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 40 }}>
-          <button className="btn btn-primary" onClick={onGetStarted} style={{ fontSize: '1.05rem', padding: '16px 36px', gap: 10 }}>
-            Open free account <Icon name="arrowRight" size={18} />
-          </button>
-          <button className="btn btn-ghost" onClick={onLogin} style={{ fontSize: '1.05rem', padding: '16px 24px' }}>
-            Already have an account?
-          </button>
-        </div>
-        <div className={ctaReveal.visible ? 'rise rise-d4' : ''} style={{ position: 'relative', display: 'flex', gap: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {['Two-factor sign-in', 'Session control', 'Payee name check'].map(b => (
-            <span key={b} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-3)' }}>
-              <Icon name="shield" size={12} style={{ color: 'var(--text-3)' }} /> {b}
-            </span>
-          ))}
-        </div>
-      </section>
+      <p style={{ color: 'var(--text-2)', fontSize: '0.92rem', lineHeight: 1.6, flex: 1 }}>{body}</p>
+      {href ? (
+        <a className="btn btn-primary" href={href} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', justifyContent: 'center' }}>
+          {cta} <Icon name="arrowUpRight" size={16} />
+        </a>
+      ) : (
+        <p style={{ fontSize: '0.86rem', color: 'var(--text-3)', borderTop: '1px solid var(--line)', paddingTop: 12 }}>{fallback}</p>
+      )}
     </div>
   );
 }

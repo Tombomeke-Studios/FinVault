@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar, Segmented, Toggle, PageHead } from '../components/UI';
 import { ACCENTS, FONTS, PRESETS, type ThemeConfig } from '../theme';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 function SettingRow({ icon, label, desc, right, onClick, last }: { icon?: string; label: string; desc?: string; right?: React.ReactNode; onClick?: () => void; last?: boolean }) {
   return (
@@ -43,10 +43,9 @@ interface SettingsProps {
   openUpgrade: () => void;
   onLogout: () => void;
   data: AppData;
-  navigate?: (route: string) => void;
 }
 
-export function ScreenSettings({ compact, theme, setTheme, fire, openUpgrade, onLogout, data, navigate }: SettingsProps) {
+export function ScreenSettings({ compact, theme, setTheme, fire, openUpgrade, onLogout, data }: SettingsProps) {
   const [sec, setSec] = useState({ twoFA: true, push: true, email: false, marketing: false });
   const tg = (k: keyof typeof sec) => setSec(s => ({ ...s, [k]: !s[k] }));
 
@@ -142,26 +141,21 @@ export function ScreenSettings({ compact, theme, setTheme, fire, openUpgrade, on
         })()}
       </SCard>
 
-      <SCard title="SERVICES">
+      <SCard title="Also in the app">
         {[
-          { route: 'security', icon: 'lock', label: 'Security Center', desc: 'Password, sessions' },
-          { route: 'scheduled-payments', icon: 'calendar', label: 'Scheduled Payments', desc: 'Standing orders' },
-          { route: 'budgets', icon: 'bar-chart-2', label: 'Budgets', desc: 'Monthly limits' },
-          { route: 'mandates', icon: 'repeat', label: 'Direct Debits', desc: 'SEPA mandates' },
-          { route: 'invoices', icon: 'file-text', label: 'Invoices & Receipts', desc: 'Payment history' },
-          { route: 'disputes', icon: 'alert-triangle', label: 'Disputes', desc: 'Report transactions' },
-          { route: 'fx-exchange', icon: 'globe', label: 'Currency Exchange', desc: 'FX rates' },
-          { route: 'notifications', icon: 'bell', label: 'Notifications', desc: 'Alerts & updates' },
+          { icon: 'calendar', label: 'Standing orders', desc: 'Rent and other payments on a set date' },
+          { icon: 'target', label: 'Budgets', desc: 'A monthly limit per category' },
+          { icon: 'globe', label: 'Currency exchange', desc: 'Pockets in other currencies' },
+          { icon: 'file-text', label: 'Invoices & receipts', desc: 'Payment requests and PDF receipts' },
+          { icon: 'alert-triangle', label: 'Disputes', desc: 'Report a payment you don\'t recognise' },
+          { icon: 'lock', label: 'Security center', desc: 'Password, sessions and linked phones' },
         ].map((item, i, arr) => (
-          <SettingRow key={item.route} icon={item.icon} label={item.label} desc={item.desc} last={i === arr.length - 1}
-            onClick={() => navigate?.(item.route)}
-            right={<Icon name="chevron-right" size={16} style={{ color: 'var(--text-3)' }} />}
-          />
+          <SettingRow key={item.label} icon={item.icon} label={item.label} desc={item.desc} last={i === arr.length - 1} />
         ))}
       </SCard>
 
-      <button onClick={onLogout} className="btn btn-ghost btn-block" style={{ color: 'var(--neg)', borderColor: 'var(--line)' }}><Icon name="logout" size={18} /> Sign out</button>
-      <div style={{ textAlign: 'center', color: 'var(--text-3)', fontSize: '0.78rem', paddingBottom: 8 }}>FinVault v2.0 · Demo bank, no real money</div>
+      <button onClick={onLogout} className="btn btn-ghost btn-block"><Icon name="repeat" size={18} /> Restart the demo</button>
+      <div style={{ textAlign: 'center', color: 'var(--text-3)', fontSize: '0.78rem', paddingBottom: 8 }}>FinVault demo · made-up data, nothing leaves your browser</div>
     </div>
   );
 }

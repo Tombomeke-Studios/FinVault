@@ -36,7 +36,7 @@ import { txAmount, txCategory, txTitle } from '../lib/transactions';
 import { Icon } from '../components/Icon';
 import { money, Sparkline, relTime, CategoryIcon, Ring, Donut, catColor } from '../components/UI';
 import { BankCard, SwipeableCards } from '../components/BankCard';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 interface OverviewProps {
   compact: boolean;

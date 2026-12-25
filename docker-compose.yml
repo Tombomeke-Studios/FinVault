@@ -87,8 +87,6 @@ services:
     container_name: finvault-web-dashboard
     ports:
       - "3000:3000"
-    depends_on:
-      - gateway
 
   dozzle:
     image: amir20/dozzle:latest

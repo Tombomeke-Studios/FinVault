@@ -1,24 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Icon } from '../components/Icon';
 import { money, Donut, Bars, catColor, CategoryIcon, PageHead } from '../components/UI';
 import { categorize } from '../lib/categories';
 import { monthKey, txFlow } from '../lib/flow';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 interface Budget { id: string; category: string; monthlyLimit: number; currentSpend: number; alertThreshold?: number }
 
-/** Everything here is this calendar month. `token` is null in the offline demo, which has no budgets. */
-export function ScreenAnalytics({ compact, data, token, navigate }: { compact: boolean; data: AppData; token: string | null; navigate: (r: string) => void }) {
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  useEffect(() => {
-    if (!token) return;
-    const now = new Date();
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    fetch(`/api/budgets?month=${month}`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(res => (res.ok ? res.json() : []))
-      .then(setBudgets)
-      .catch(() => undefined);
-  }, [token, data.transactions]);
+/** Everything here is this calendar month. Budgets come from the demo data (#165). */
+export function ScreenAnalytics({ compact, data, budgets, onEditBudgets }: { compact: boolean; data: AppData; budgets: Budget[]; onEditBudgets: () => void }) {
 
   const now = new Date();
   const month = now.toLocaleDateString('en-GB', { month: 'long' });
@@ -116,7 +106,7 @@ export function ScreenAnalytics({ compact, data, token, navigate }: { compact: b
           <div className="card" style={{ padding: 'var(--pad-lg)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
               <h2 className="display" style={{ fontSize: '1.1rem', fontWeight: 700 }}>Budgets</h2>
-              <button className="btn btn-quiet" style={{ fontSize: '0.84rem', color: 'var(--accent-ink)', padding: '4px 8px' }} onClick={() => navigate('budgets')}>
+              <button className="btn btn-quiet" style={{ fontSize: '0.84rem', color: 'var(--accent-ink)', padding: '4px 8px' }} onClick={onEditBudgets}>
                 {limit > 0 ? 'Edit' : 'Set a budget'} <Icon name="chevRight" size={13} />
               </button>
             </div>

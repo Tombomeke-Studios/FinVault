@@ -3,13 +3,14 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { PrismaClient } from '../generated/prisma/index.js';
-import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET } from 'shared';
+import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET, planKey, perksFor, newCardProblem, cardLimitProblem } from 'shared';
+import { runMonthlyInterest, type InterestDeps } from './interest.js';
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
 import { createWindowLimiter, payeeCheckResponse, savedPayeeName } from './payee.js';
-import { convert, fxProblem, POCKET_CURRENCIES, rateFor, rateTable } from './fx.js';
+import { convert, exchangedEur, fxProblem, fxQuote, POCKET_CURRENCIES, rateFor, rateTable } from './fx.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
@@ -314,7 +315,7 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           ...newCardDetails('Visa'),
           holder,
           frozen: false,
-          scheme: 'metal',
+          scheme: 'violet',
           walletId: checkingWallet.id,
           monthSpend: 0,
           limit: 2000
@@ -332,7 +333,7 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           scheme: 'cyan',
           walletId: travelWallet.id,
           monthSpend: 0,
-          limit: 3000
+          limit: 2000
         }
       });
 
@@ -504,6 +505,19 @@ app.get('/wallets', requireAuth, async (req, res) => {
         where: { id: travelCard.id },
         data: { walletId: healedTravelWallet.id }
       });
+    }
+
+    // Savings show the rate the customer's plan pays (#167); kept in the
+    // column too, so the time-travel demo pays the same rate.
+    const plan = await planOf(userId);
+    if (plan) {
+      const rate = perksFor(plan).savingsRate;
+      for (const w of wallets) {
+        if (w.type === 'savings' && w.interestRate !== rate) {
+          await prisma.wallet.update({ where: { id: w.id }, data: { interestRate: rate } });
+          w.interestRate = rate;
+        }
+      }
     }
 
     res.status(200).json(wallets);
@@ -1859,7 +1873,7 @@ app.get('/cards', requireAuth, async (req, res) => {
               ...newCardDetails('Visa'),
               holder,
               frozen: false,
-              scheme: 'metal',
+              scheme: 'violet',
               walletId: checkingWallet.id,
               monthSpend: 0,
               limit: 2000
@@ -1876,7 +1890,7 @@ app.get('/cards', requireAuth, async (req, res) => {
               scheme: 'cyan',
               walletId: travelWalletId,
               monthSpend: 0,
-              limit: 3000
+              limit: 2000
             }
           })
         ];
@@ -1888,6 +1902,26 @@ app.get('/cards', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to retrieve cards', message: error.message });
   }
 });
+
+// The customer's plan decides card allowance, designs, limits, interest and
+// exchange fees (shared/src/plans.ts, #166–#168). Asked from the account
+// service, cached briefly; null when it can't be asked, so callers refuse
+// (503) instead of guessing a plan.
+const planCache = new Map<string, { plan: string; at: number }>();
+async function planOf(userId: string): Promise<string | null> {
+  const hit = planCache.get(userId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.plan;
+  try {
+    const r = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-id?id=${encodeURIComponent(userId)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (!r.ok) return null;
+    const plan = planKey((await r.json()).plan);
+    planCache.set(userId, { plan, at: Date.now() });
+    return plan;
+  } catch {
+    return null;
+  }
+}
+const PLAN_UNAVAILABLE = { error: "Couldn't check your plan right now. Please try again." };
 
 app.post('/cards', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
@@ -1901,6 +1935,14 @@ app.post('/cards', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Wallet not found' });
     }
 
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const cardCount = await prisma.card.count({ where: { wallet: { userId } } });
+    const design = typeof scheme === 'string' && scheme ? scheme : 'violet';
+    const startLimit = limit === undefined || limit === null || limit === '' ? 2000 : Number(limit);
+    const problem = newCardProblem({ plan, cardCount, design, limit: startLimit });
+    if (problem) return res.status(problem.status).json({ error: problem.error });
+
     const network = kind === 'physical' ? 'Visa' : 'Mastercard';
     const details = newCardDetails(network);
     const cardHolder = typeof holder === 'string' && holder.trim() ? holder.trim() : await cardHolderFor((req as any).user.email);
@@ -1912,10 +1954,10 @@ app.post('/cards', requireAuth, async (req, res) => {
         ...details,
         holder: cardHolder,
         frozen: false,
-        scheme: scheme || 'violet',
+        scheme: design,
         walletId,
         monthSpend: 0.0,
-        limit: limit ? parseFloat(limit) : 2000.0
+        limit: startLimit
       }
     });
 
@@ -1971,9 +2013,15 @@ app.put('/cards/:id/limit', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Card not found' });
     }
 
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const wanted = typeof limit === 'string' ? Number(limit) : limit;
+    const problem = cardLimitProblem(plan, wanted);
+    if (problem) return res.status(problem.status).json({ error: problem.error });
+
     const updated = await prisma.card.update({
       where: { id },
-      data: { limit: parseFloat(limit) }
+      data: { limit: wanted }
     });
     res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
@@ -2674,6 +2722,41 @@ app.get('/fx/rates', requireAuth, async (_req, res) => {
   res.status(200).json(rateTable());
 });
 
+// This month's exchange volume (FX- and FXFEE- payments from the user's wallets), in EUR (#168).
+async function exchangedThisMonthEur(userId: string, now = new Date()): Promise<number> {
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const mine = (await prisma.wallet.findMany({ where: { userId }, select: { id: true } })).map(w => w.id);
+  const payments = await prisma.transaction.findMany({
+    where: { reference: { startsWith: 'FX' }, createdAt: { gte: monthStart }, senderWalletId: { in: mine } },
+    select: { amount: true, currency: true },
+  });
+  return exchangedEur(payments);
+}
+
+// What an exchange would cost and buy, before the customer confirms (#168).
+app.get('/fx/quote', requireAuth, async (req, res) => {
+  const userId = (req as any).user.userId;
+  const { fromWalletId, toWalletId, toCurrency } = req.query as Record<string, string>;
+  const amount = Number(req.query.amount);
+  try {
+    const [fromWallet, found] = await Promise.all([
+      fromWalletId ? prisma.wallet.findUnique({ where: { id: fromWalletId } }) : null,
+      toWalletId ? prisma.wallet.findUnique({ where: { id: toWalletId } }) : null,
+    ]);
+    // Without a wallet yet (the pocket opens with the first exchange), quote by currency.
+    const toWallet = found ?? (!toWalletId && toCurrency ? { id: 'new', userId, currency: String(toCurrency).toUpperCase(), balance: 0, status: 'active' } : null);
+    const problem = fxProblem({ userId, from: fromWallet, to: toWallet, amount });
+    if (problem && problem.error !== 'Insufficient balance') return res.status(problem.status).json({ error: problem.error });
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const quote = fxQuote({ plan, amount, from: fromWallet!.currency, to: toWallet!.currency, usedEur: await exchangedThisMonthEur(userId) });
+    if (!quote) return res.status(400).json({ error: 'Exchange rate not available' });
+    res.status(200).json({ ...quote, plan, fromCurrency: fromWallet!.currency, toCurrency: toWallet!.currency });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Quote failed', message: error.message });
+  }
+});
+
 app.post('/fx/exchange', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { fromWalletId, toWalletId, amount, fromCurrency, toCurrency } = req.body;
@@ -2692,8 +2775,13 @@ app.post('/fx/exchange', requireAuth, async (req, res) => {
     const problem = fxProblem({ userId, from: fromWallet, to: toWallet, amount, fromCurrency, toCurrency });
     if (problem || !fromWallet || !toWallet) return res.status(problem?.status ?? 404).json({ error: problem?.error ?? 'Wallet not found' });
 
-    const rate = rateFor(fromWallet.currency, toWallet.currency)!;
-    const convertedAmount = convert(amount, fromWallet.currency, toWallet.currency);
+    // The plan's fee-free allowance decides the fee (#168); it comes out of `amount`.
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const quote = fxQuote({ plan, amount, from: fromWallet.currency, to: toWallet.currency, usedEur: await exchangedThisMonthEur(userId) });
+    if (!quote || quote.toAmount <= 0) return res.status(400).json({ error: 'This amount is too small to exchange' });
+    const { rate, fee, netAmount } = quote;
+    const convertedAmount = quote.toAmount;
     const ref = `FX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
 
     await prisma.$transaction(async (tx) => {
@@ -2707,18 +2795,32 @@ app.post('/fx/exchange', requireAuth, async (req, res) => {
           reference: ref,
           senderWalletId: fromWallet.id,
           receiverWalletId: toWallet.id,
-          amount,
+          amount: netAmount,
           currency: fromWallet.currency,
           status: 'confirmed',
           type: 'transfer',
-          description: `FX exchange: ${amount} ${fromWallet.currency} → ${convertedAmount} ${toWallet.currency} @ ${rate}`
+          description: `FX exchange: ${netAmount} ${fromWallet.currency} → ${convertedAmount} ${toWallet.currency} @ ${rate}`
         }
       });
+      if (fee > 0) {
+        await tx.transaction.create({
+          data: {
+            reference: `FXFEE-${ref.slice(3)}`,
+            senderWalletId: fromWallet.id,
+            receiverWalletId: null,
+            amount: fee,
+            currency: fromWallet.currency,
+            status: 'confirmed',
+            type: 'payment',
+            description: `Exchange fee (${plan} plan, above the fee-free allowance)`
+          }
+        });
+      }
       await tx.balanceHistory.create({ data: { walletId: fromWallet.id, amount: -amount, balanceAfter: debited.balance, reason: `FX exchange to ${toWallet.currency}` } });
       await tx.balanceHistory.create({ data: { walletId: toWallet.id, amount: convertedAmount, balanceAfter: credited.balance, reason: `FX exchange from ${fromWallet.currency}` } });
     });
 
-    res.status(200).json({ reference: ref, rate, fromAmount: amount, toAmount: convertedAmount, fromCurrency: fromWallet.currency, toCurrency: toWallet.currency });
+    res.status(200).json({ reference: ref, rate, fromAmount: amount, fee, netAmount, toAmount: convertedAmount, freeLeftEur: quote.freeLeftEur, fromCurrency: fromWallet.currency, toCurrency: toWallet.currency });
   } catch (error: any) {
     res.status(500).json({ error: 'Exchange failed', message: error.message });
   }
@@ -2822,6 +2924,23 @@ async function healSeedAccountsWithRetry(retries = 10, delayMs = 3000) {
   }
 }
 
+const interestDeps: InterestDeps = {
+  savingsWallets: () => prisma.wallet.findMany({ where: { type: 'savings', status: 'active' } }),
+  planOf,
+  alreadyPaid: async reference => !!(await prisma.transaction.findUnique({ where: { reference } })),
+  pay: async (wallet, amount, reference, description) => {
+    const integrityHash = computeTransactionHash({ senderWalletId: 'FINVAULT-INTEREST', receiverWalletId: wallet.id, amount, reference, currency: wallet.currency });
+    const balance = await prisma.$transaction(async tx => {
+      const credited = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: amount } } });
+      await tx.transaction.create({ data: { reference, senderWalletId: null, receiverWalletId: wallet.id, amount, currency: wallet.currency, status: 'confirmed', type: 'deposit', description, integrityHash } });
+      await tx.balanceHistory.create({ data: { walletId: wallet.id, amount, balanceAfter: credited.balance, reason: description } });
+      await tx.notification.create({ data: { userId: wallet.userId, title: 'Interest paid', body: `${description}: €${amount.toFixed(2)} was added to your savings.` } });
+      return credited.balance;
+    });
+    await publishWalletEvent({ type: 'balance.updated', payload: { walletId: wallet.id, userId: wallet.userId, balance, currency: wallet.currency } });
+  },
+};
+
 let walletRetries = 8;
 const startWallet = () => {
   const srv = app.listen(PORT, () => {
@@ -2834,6 +2953,13 @@ const startWallet = () => {
       .catch((err: any) => console.error('[Wallet Service] Scheduled-payment run failed:', err.message));
     setTimeout(runScheduled, 30_000).unref();
     setInterval(runScheduled, 60 * 60 * 1000).unref();
+
+    // Savings interest (#167): hourly; each month is paid once, early on the 1st.
+    const runInterest = () => runMonthlyInterest(interestDeps)
+      .then(r => { if (r.paid || r.skipped) console.log(`[Wallet Service] Interest: ${r.paid} paid, ${r.skipped} left for the next run`); })
+      .catch((err: any) => console.error('[Wallet Service] Interest run failed:', err.message));
+    setTimeout(runInterest, 45_000).unref();
+    setInterval(runInterest, 60 * 60 * 1000).unref();
 
     // Wallets from before #98 hold account numbers the validator rejects.
     repairInvalidIbans(prisma as unknown as IbanRepairClient)

@@ -279,10 +279,31 @@ Both apps can generate SEPA Credit Transfer QR codes in the EPC069-12 format
   live QR that encodes the user's IBAN, name, and optionally the amount/description.
   The Send tab has a scan-to-pay sheet (`QrScanSheet.tsx`) that reads EPC QRs via
   the camera and prefills the transfer form.
-- **Web** (`src/lib/epc.ts` + `qrcode.react`): the Request tab renders the same live
-  QR. No camera scanning (desktop has no use case) — generate on web, scan on mobile.
+- **Web demo** (`src/lib/epc.ts` + `qrcode.react`): the demo's Request tab renders the same
+  live QR for the made-up customer.
 
 The EPC builder and parser are unit-tested on both apps (7 tests each).
+
+## Website (marketing site + demo, #165)
+
+`apps/web-dashboard` is FinVault's public face, not a second banking app.
+
+- **Sections** (`screens/ScreenLanding.tsx`, top to bottom): sticky nav → hero with the live
+  demo phone beside it (≥ 980 px wide; narrower screens get a *Try the demo* button to
+  `/demo`) → features → safety → three steps → download cards → FAQ → footer.
+- **Copy must be true of the shipped app.** No certifications, licences, user counts,
+  ratings or "insured" claims. The footer says FinVault is in beta and not a licensed bank.
+  A new feature card names something the mobile app really does.
+  Plan perks come from `perkLines()` (`shared/src/plans.ts`), the rules the wallet service
+  enforces; never write perk copy by hand on the plan sheets or the landing page FAQ (#169).
+- **Demo** (`src/demo/`): `DemoApp` runs the app's screens (Shell phone layout, always
+  `compact`) on `demoData.ts`: a fictional customer, valid IBANs and Luhn card numbers,
+  six months of transactions dated relative to today. State lives in React only; reloads
+  and *Restart the demo* in Settings start over. `DemoFrame` scales it into the
+  `IOSDevice` mockup, or fills the screen (`bare`) on a phone at `/demo`. Every demo
+  action fires a toast; anything the demo can't do says what the app does instead.
+- Download buttons show only when `VITE_ANDROID_APK_URL` / `VITE_IPHONE_BETA_URL` are set
+  at build time (README → Website download links).
 
 ## Accessibility checklist
 

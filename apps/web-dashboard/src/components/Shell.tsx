@@ -3,7 +3,8 @@ import { Icon } from './Icon';
 import { Avatar, Sheet, Toast } from './UI';
 import { CommandPalette } from './CommandPalette';
 import type { Searchable } from '../lib/search';
-import type { ToastData } from '../App';
+import type { ToastData } from '../types';
+import { perkLines } from '../lib/plans';
 
 // ---- Logo ----
 // Theme-aware lockup: gradient brand mark + wordmark in currentColor, so it
@@ -41,26 +42,18 @@ const NAV = [
   { id: 'analytics',    label: 'Insights', icon: 'chart'      },
   { id: 'savings',      label: 'Goals',    icon: 'targetRing' },
 ];
-const NAV_SERVICES = [
-  { id: 'scheduled-payments', label: 'Payments',  icon: 'calendar' },
-  { id: 'budgets',            label: 'Budgets',   icon: 'bar-chart-2' },
-  { id: 'fx-exchange',        label: 'Exchange',  icon: 'globe' },
-  { id: 'invoices',           label: 'Invoices',  icon: 'file-text' },
-  { id: 'disputes',           label: 'Disputes',  icon: 'alert-triangle' },
-];
 const BOTTOM = ['overview', 'transactions', 'transfer', 'cards', 'savings'];
 
 // ---- Notification item ----
 interface NotifItem { title: string; body: string; type: 'success' | 'info' | 'warning'; time: string; }
 
-function Notifs({ open, onClose, items, onAll }: { open: boolean; onClose: () => void; items: NotifItem[]; onAll: () => void }) {
+function Notifs({ open, onClose, items }: { open: boolean; onClose: () => void; items: NotifItem[] }) {
   if (!open) return null;
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 70 }}>
       <div onClick={e => e.stopPropagation()} className="card slide-down" style={{ position: 'absolute', top: 64, right: 18, width: 'min(340px, calc(100% - 36px))', padding: 'var(--pad)', boxShadow: 'var(--shadow)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontWeight: 700 }}>Notifications</span>
-          <button className="btn btn-quiet" onClick={onAll} style={{ padding: 4, fontSize: '0.78rem', color: 'var(--accent)' }}>See all</button>
         </div>
         {items.length === 0 && <p style={{ color: 'var(--text-3)', fontSize: '0.84rem', textAlign: 'center', padding: '12px 0' }}>No new notifications</p>}
         {items.slice(0, 5).map((n, i) => (
@@ -84,9 +77,10 @@ function UpgradeSheet({ open, onClose, compact, fire, currentPlan, onUpgrade }: 
   const [sel, setSel] = useState(currentPlanClean || 'Metal');
 
   const plans = [
-    { name: 'Standard', price: '€0',    tag: 'Free forever', feats: ['1 free card', '€200/mo fee-free ATM', 'Instant P2P transfers', 'Basic insights'], cur: currentPlanClean === 'Standard' },
-    { name: 'Metal',    price: '€9.99', tag: 'Popular plan', feats: ['3 metal & virtual cards', '€2,000/mo fee-free ATM', 'Priority support', 'Full analytics & budgets'], cur: currentPlanClean === 'Metal' },
-    { name: 'Metal+',   price: '€16.99',tag: 'Best value',   feats: ['Unlimited virtual cards', 'Unlimited fee-free ATM', 'Worldwide travel insurance', '3% savings interest', 'Airport lounge access'], cur: currentPlanClean === 'Metal+', hot: true },
+    // Perks come from the rules the app's server enforces (shared/src/plans.ts, #169).
+    { name: 'Standard', price: '€0',    tag: 'Free forever', feats: perkLines('Standard'), cur: currentPlanClean === 'Standard' },
+    { name: 'Metal',    price: '€9.99', tag: 'Popular plan', feats: perkLines('Metal'), cur: currentPlanClean === 'Metal' },
+    { name: 'Metal+',   price: '€16.99',tag: 'Best value',   feats: perkLines('Metal+'), cur: currentPlanClean === 'Metal+', hot: true },
   ];
 
   return (
@@ -213,7 +207,7 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
   const overlays = (
     <>
       {palette && <CommandPalette onClose={() => setPalette(false)} data={searchable} navigate={setRoute} />}
-      <Notifs open={notif} onClose={() => setNotif(false)} items={notifications} onAll={() => { setNotif(false); setRoute('notifications'); }} />
+      <Notifs open={notif} onClose={() => setNotif(false)} items={notifications} />
       <UpgradeSheet open={upgradeOpen} onClose={closeUpgrade} compact={compact} fire={fire} currentPlan={user?.plan} onUpgrade={onUpgrade} />
       <Toast toast={toast} embedded={embedded} compact={compact} />
     </>
@@ -267,12 +261,6 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
         <nav role="menu" aria-label="Main navigation" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {NAV.map(n => navBtn(n.id, n.label, n.icon))}
         </nav>
-        <div style={{ borderTop: '1px solid var(--line)', margin: '12px 10px 0', paddingTop: 12 }}>
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-3)', letterSpacing: '0.08em', textTransform: 'uppercase', padding: '0 10px 8px' }}>Services</div>
-          <nav role="menu" aria-label="Services" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {NAV_SERVICES.map(n => navBtn(n.id, n.label, n.icon))}
-          </nav>
-        </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {(!user?.plan || user.plan === 'FinVault Standard') && (
             <div style={{ padding: '14px 16px', borderRadius: 'var(--r-lg)', background: 'linear-gradient(145deg, var(--accent-soft), color-mix(in oklab, var(--surface-2) 70%, var(--accent-soft)))', border: '1px solid var(--accent-line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -285,13 +273,13 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>€16.99 / month</div>
                 </div>
               </div>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Unlimited cards · Lounge access · 3% savings rate</p>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Up to 12 cards · 3% on savings · Fee-free exchange</p>
               <button className="btn btn-primary" style={{ padding: '8px', fontSize: '0.82rem' }} onClick={openUpgrade}>Upgrade plan</button>
             </div>
           )}
           {navBtn('settings', 'Settings', 'settings')}
           <button onClick={onLogout} className="nav-item" style={{ color: 'var(--text-3)', justifyContent: 'flex-start', fontFamily: 'var(--font-body)', fontSize: '0.95rem', fontWeight: 600, width: '100%' }}>
-            <Icon name="logout" size={20} /> Sign out
+            <Icon name="repeat" size={20} /> Restart the demo
           </button>
         </div>
       </aside>

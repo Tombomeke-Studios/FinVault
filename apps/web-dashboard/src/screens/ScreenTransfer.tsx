@@ -4,11 +4,10 @@ const QRCodeSVG = _QRCodeSVG as React.ComponentType<{ size: number; value: strin
 import { walletLabel } from '../lib/wallets';
 import { Icon } from '../components/Icon';
 import { money, Avatar, Segmented, PageHead } from '../components/UI';
-import { useLocation } from 'react-router-dom';
 import { payeeVerdict, type PayeeCheck } from '../lib/payee';
 import { classifyRecipient, normalizeIban } from '../lib/validate';
 import { buildEpcQr } from '../lib/epc';
-import type { AppData, Beneficiary } from '../App';
+import type { AppData, Beneficiary } from '../types';
 
 interface TransferProps {
   compact: boolean;
@@ -19,6 +18,8 @@ interface TransferProps {
   onTransfer: (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string, name?: string) => Promise<void>;
   onRequest: (email: string, amount: number, desc: string) => Promise<boolean>;
   checkPayee: (target: { email?: string; iban?: string }, name: string) => Promise<PayeeCheck | null>;
+  /** The route's arguments: `request=1`, `from=<walletId>`, `to=<payeeId>`. */
+  query?: string;
 }
 
 interface Recipient {
@@ -31,10 +32,9 @@ interface Recipient {
   holder: string;
 }
 
-export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, onTransfer, onRequest, checkPayee }: TransferProps) {
+export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, onTransfer, onRequest, checkPayee, query: args = '' }: TransferProps) {
   // `?request=1`, `?from=<walletId>` and `?to=<payeeId>` open Send ready to go.
-  const { search } = useLocation();
-  const params = new URLSearchParams(search);
+  const params = new URLSearchParams(args);
   const [tab, setTab] = useState<'send' | 'request'>(params.get('request') ? 'request' : 'send');
   // Payments leave in euro; other currencies go through Exchange first.
   const sources = data.wallets.filter(w => w.currency === 'EUR');
@@ -73,7 +73,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
   useEffect(() => {
     if (params.get('request')) setTab('request');
     if (wantedIdx >= 0) { setTab('send'); setTo(saved[wantedIdx]); setStep(1); }
-  }, [search, wantedIdx]);
+  }, [args, wantedIdx]);
 
   // Verification of Payee, once the review opens or the name is corrected (#147).
   useEffect(() => {
@@ -144,7 +144,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
         <Segmented value={tab} full options={[{ value: 'send', label: 'Send' }, { value: 'request', label: 'Request' }]} onChange={v => { setTab(v as 'send' | 'request'); reset(); }} />
         <div className="card" style={{ padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
           <form onSubmit={submitRequest} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
-            <div><label className="label">Request from</label><input className="field" value={reqEmail} onChange={e => setReqEmail(e.target.value)} placeholder="name@finvault.com" required /></div>
+            <div><label className="label">Request from</label><input className="field" value={reqEmail} onChange={e => setReqEmail(e.target.value)} placeholder="name@example.com" required /></div>
             <div style={{ display: 'flex', gap: 'var(--gap)' }}>
               <div style={{ flex: 1 }}><label className="label">Amount</label><input className="field num" value={reqAmt} onChange={e => setReqAmt(e.target.value)} placeholder="0.00" required /></div>
               <div style={{ flex: 2 }}><label className="label">What for?</label><input className="field" value={reqDesc} onChange={e => setReqDesc(e.target.value)} placeholder="Dinner, rent, tickets…" /></div>

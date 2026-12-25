@@ -10,8 +10,8 @@ const routes = (q: string) => search(q, data).map(h => h.route);
 
 describe('search', () => {
   it('finds screens by name or keyword', () => {
-    expect(routes('disp')[0]).toBe('disputes');
-    expect(routes('password')).toContain('security');
+    expect(routes('freez')[0]).toBe('cards');
+    expect(routes('budget')).toContain('analytics');
   });
   it('finds people without accents, accounts by IBAN, payments by amount or reference', () => {
     expect(routes('zoe')).toEqual(['transfer?to=b1']);

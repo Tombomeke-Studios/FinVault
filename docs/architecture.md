@@ -12,7 +12,7 @@ FinVault is a fintech banking platform built as an npm workspaces monorepo with 
 graph TB
     subgraph Clients
         MOB["📱 Mobile App<br/><small>Expo SDK 54 · React Native</small>"]
-        WEB["🖥️ Web Dashboard<br/><small>Vite · React 18</small>"]
+        WEB["🖥️ Website + demo<br/><small>Vite · React 18 · no API calls</small>"]
     end
 
     subgraph Gateway["API Gateway :8000"]
@@ -36,7 +36,6 @@ graph TB
     end
 
     MOB -->|"HTTPS /api/*"| PROXY
-    WEB -->|"HTTPS /api/*"| PROXY
     MOB -.->|"WS ?token=JWT"| WS
     WEB -.->|"WS ?token=JWT"| WS
 
@@ -266,7 +265,8 @@ erDiagram
 | `/notifications/read-all` | PUT | Mark all as read |
 | `/disputes` | GET/POST | Transaction disputes |
 | `/fx/rates` | GET | Exchange rate table, all derived from one euro table so a round trip never gains (`fx.ts`, #150) |
-| `/fx/exchange` | POST | Exchange `amount` from one of the user's wallets to another. The wallets decide the currencies; a request that claims others is refused. Rounded down to the cent (#150) |
+| `/fx/quote` | GET | What an exchange would cost and buy on the user's plan: `rate`, `fee`, `netAmount`, `toAmount`, `freeLeftEur`, `plan` (#168) |
+| `/fx/exchange` | POST | Exchange `amount` from one of the user's wallets to another. The wallets decide the currencies; a request that claims others is refused. Rounded down to the cent (#150). Above the plan's fee-free allowance a fee comes out of `amount` and is booked as its own payment (#168) |
 | `/transactions/:id/payee` | GET | The saved payee a payment of yours went to, for Send again (#155); 404 when it is not a saved one. Never reveals a holder who isn't saved |
 | `/beneficiaries` | CRUD | Saved payees |
 | `/transactions/internal-fee` | POST | Internal (X-Service-Secret): debit a subscription fee, idempotent on `reference`; 402 on insufficient funds |
@@ -293,6 +293,49 @@ passed is billed; a declined charge (no funds, no account) moves them to Standar
 while an unreachable wallet service (503) leaves the subscription for the next run.
 New users start on Standard. Users who were on Metal before billing existed
 (`planRenewsAt` null) are never billed until they change plan.
+
+### What each plan gives (#166–#168)
+
+`shared/src/plans.ts` holds the rules (`PLAN_PERKS`); the wallet service enforces them, and the
+mobile app (`src/lib/plans.ts`) and the website demo (`src/lib/plans.ts`) import that same file by
+relative path to show them. The plan sheets' lines come from `perkLines()`, so they can't promise
+more than the code does.
+
+| | Standard | Metal | Metal+ |
+|---|---|---|---|
+| Cards (physical + virtual) | 3 | 6 | 12 |
+| Card designs | violet, cyan, accent | + metal | + metal, gold |
+| Highest monthly card limit | €2,000 | €5,000 | €10,000 |
+| Savings interest a year, paid monthly | 1.5% | 2.5% | 3% |
+| Fee-free currency exchange a month | €1,000, then 0.5% | €5,000, then 0.5% | no fee |
+
+The wallet service asks the account service for the plan (`GET /users/profile-by-id`, which returns
+`plan`, X-Service-Secret) through `planOf()`, cached for 30 s; when it can't ask, the request is
+refused with 503 rather than guessing a plan. `POST /cards` checks the allowance, the design and the
+starting limit (`newCardProblem`), `PUT /cards/:id/limit` the limit (`cardLimitProblem`); refusals are
+403 and name the plan that allows it. A downgrade takes nothing away: cards and limits already set stay
+as they are, the rules only apply to the next card or the next limit change. New customers' starter
+cards (violet and cyan, €2,000) fit Standard.
+
+**Savings interest (#167).** `runMonthlyInterest()` (`src/interest.ts`, I/O injected, tested) runs
+hourly from `index.ts` and pays last month's interest into every active savings wallet once: the
+ledger reference `INT-<YYYYMM>-<wallet>` (`interestReference`) is unique, so a second run finds it
+and pays nothing. The amount is `monthlyInterest()`: a twelfth of the plan's yearly rate on the
+balance at payout time, pro rata for a wallet opened during that month, rounded down to the cent.
+It's booked as a `deposit` with no sender wallet, plus a balance-history line and a notification.
+A wallet whose plan can't be looked up is left for the next hour. `GET /wallets` writes the plan's
+rate into the savings wallet's `interestRate`, so the apps show the rate that is paid (and the
+time-travel demo, `POST /wallets/simulate-time`, pays it too).
+
+**Exchange fee (#168).** `fxQuote()` (`src/fx.ts`, tested) works out an exchange on the plan: this
+month's volume so far is the EUR value of the user's `FX-…` and `FXFEE-…` payments since the 1st
+(UTC, `exchangedEur`), and only the part above the plan's free allowance pays the fee
+(`fxFee` in shared). The fee is taken out of the amount, rounded down to the cent in the source
+currency; what's left is exchanged. `POST /fx/exchange` books the exchange (`FX-…`, the net amount)
+and the fee as its own `payment` (`FXFEE-…`, no receiver), so the customer sees it in their activity.
+`GET /fx/quote?fromWalletId&amount&(toWalletId|toCurrency)` returns the same numbers before the
+customer confirms (`toCurrency` for a pocket that the first exchange opens); the mobile Exchange
+screen shows the fee line from it and keeps the button off until the quote is in.
 
 ### Invoice Service `:8003`
 
@@ -421,7 +464,7 @@ sequenceDiagram
 | Layer | Technology | Purpose |
 |---|---|---|
 | **Mobile** | Expo SDK 54, React Native 0.81 | Cross-platform mobile app |
-| **Web** | Vite, React 18, React Router | Single-page dashboard |
+| **Web** | Vite, React 18, React Router | Marketing site with an in-browser demo of the app on built-in data (#165). Not an API client: no sign-in, no `/api` requests |
 | **Backend** | Express.js, TypeScript, ESM | REST API services |
 | **ORM** | Prisma 5 | Type-safe database access |
 | **Database** | SQLite (dev), PostgreSQL-ready | Per-service data store |

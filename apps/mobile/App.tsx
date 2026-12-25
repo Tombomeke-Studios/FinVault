@@ -53,6 +53,7 @@ import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
 import { walletLabel } from './src/lib/wallets';
 import type { PayeeCheck } from './src/lib/payee';
+import { perkLines } from './src/lib/plans';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -256,11 +257,12 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
 
 // ---- Plan upgrade bottom sheet ----
 // Display copy only: the server owns the prices and decides what is charged
-// (services/account-service/src/billing.ts, #119).
+// (services/account-service/src/billing.ts, #119). The perks are generated from
+// the rules the wallet service enforces (shared/src/plans.ts, #169).
 const PLANS = [
-  { name: 'Standard', price: '€0',     tag: 'Free',       feats: ['1 card', '€200/mo free ATM', 'P2P transfers'] },
-  { name: 'Metal',    price: '€9.99',  tag: 'Popular',    feats: ['3 cards', '€2,000/mo free ATM', 'Priority support'] },
-  { name: 'Metal+',   price: '€16.99', tag: 'Best value', feats: ['Unlimited cards', 'Unlimited ATM', 'Travel insurance', '3% savings APY'] },
+  { name: 'Standard', price: '€0',     tag: 'Free',       feats: perkLines('Standard') },
+  { name: 'Metal',    price: '€9.99',  tag: 'Popular',    feats: perkLines('Metal') },
+  { name: 'Metal+',   price: '€16.99', tag: 'Best value', feats: perkLines('Metal+') },
 ];
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -469,13 +471,13 @@ function AppContent() {
         id: 'card-1', name: 'Everyday Checking', kind: 'physical', network: 'Visa',
         last4: '4182', number: '4182 7771 0377 4182', cvv: '428',
         holder: `${first} ${last}`, exp: '05/31', frozen: false,
-        scheme: 'metal', walletId: wId, monthSpend: 712.80, limit: 2000,
+        scheme: 'violet', walletId: wId, monthSpend: 712.80, limit: 2000,
       },
       {
         id: 'card-2', name: 'Travel Multi-Currency', kind: 'virtual', network: 'Mastercard',
         last4: '9912', number: '5412 9900 0011 9912', cvv: '831',
         holder: `${first} ${last}`, exp: '11/27', frozen: false,
-        scheme: 'cyan', walletId: wId, monthSpend: 214.00, limit: 3000,
+        scheme: 'cyan', walletId: wId, monthSpend: 214.00, limit: 2000,
       }
     ]);
   }, []);
@@ -564,7 +566,7 @@ function AppContent() {
     setRawUser({ id: 'mock-u', email: 'tom@finvault.com', profile: { firstName: 'Tom', lastName: 'Bomeke' } });
     setWallets([
       { id: 'mock-wallet-eur', iban: 'BE89 3770 0771 9941', currency: 'EUR', type: 'checking', balance: 4182.55, interestRate: 0, name: 'Everyday' },
-      { id: 'mock-wallet-sav', iban: 'BE12 3456 7890 1234', currency: 'EUR', type: 'savings',  balance: 8200.00, interestRate: 0.025, name: 'Savings Vault' },
+      { id: 'mock-wallet-sav', iban: 'BE12 3456 7890 1234', currency: 'EUR', type: 'savings',  balance: 8200.00, interestRate: 0.015, name: 'Savings Vault' },
     ]);
     setTransactions([
       { id: 'tx-1', senderWalletId: null, receiverWalletId: 'mock-wallet-eur', amount: 3200, currency: 'EUR', status: 'confirmed', type: 'deposit', description: 'Monthly salary — Acme Corp', createdAt: new Date(Date.now() - 86400000 * 3).toISOString() },
