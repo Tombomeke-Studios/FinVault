@@ -10,7 +10,7 @@ FinVault vs. a real retail banking app (Revolut / N26 / KBC-class).
 
 ```mermaid
 pie title Feature Completion (v2.0.0)
-    "Shipped" : 16
+    "Shipped" : 17
     "Planned" : 4
     "Out of Scope" : 5
 ```
@@ -38,6 +38,7 @@ pie title Feature Completion (v2.0.0)
 | 16 | Dispute flow (report transactions) | ✅ Shipped | #68 |
 | 21 | Paid plans billed monthly from the checking account | ✅ Shipped | #119 |
 | 23 | Review before sending, with a Verification of Payee name check and hold-to-send (F1) | ✅ Shipped | #141 |
+| 24 | Home-screen widgets: balance, latest payments and quick actions | ✅ Shipped | #160, #161 |
 
 ### Planned
 

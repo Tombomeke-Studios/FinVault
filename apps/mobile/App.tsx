@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef, Component } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, StatusBar, TextInput, Alert, Platform, BackHandler, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, StatusBar, TextInput, Alert, Platform, BackHandler, AppState, Linking } from 'react-native';
 import { ScreenAuth } from './src/screens/ScreenAuth';
 import { ScreenOverview } from './src/screens/ScreenOverview';
 import { ScreenTransactions } from './src/screens/ScreenTransactions';
@@ -22,6 +22,9 @@ import { ScreenTransactionDetail } from './src/screens/ScreenTransactionDetail';
 import { Shell } from './src/components/Shell';
 import { SearchOverlay } from './src/components/SearchOverlay';
 import { money, Avatar } from './src/components/UI';
+import { txTitle } from './src/components/TxRow';
+import { buildSnapshot, linkRoute } from './src/lib/widget';
+import { clearWidgets, updateWidgets, widgetColors } from './src/widgets';
 import { MobileSheet } from './src/components/MobileExtras';
 import { SheetDepthView } from './src/components/Motion';
 import { ToastHost, useToasts } from './src/components/Toast';
@@ -419,7 +422,8 @@ function AppContent() {
   // Privacy mode (#129): money() reads the module flag; this state re-renders
   // (and remounts, via the root key) the tree when it flips.
   const [hideAmounts, setHideAmounts] = useState(false);
-  useEffect(() => { loadAmountsHidden().then(setHideAmounts); }, []);
+  const [privacyLoaded, setPrivacyLoaded] = useState(false);
+  useEffect(() => { loadAmountsHidden().then(v => { setHideAmounts(v); setPrivacyLoaded(true); }); }, []);
   const toggleHideAmounts = useCallback(() => {
     setHideAmounts(prev => {
       const next = !prev;
@@ -507,6 +511,38 @@ function AppContent() {
       }
     });
   }, []);
+
+  // Home-screen widgets (#160, #161): redrawn when their figures, privacy mode
+  // or the theme change, and emptied whenever nobody is signed in. Waits for the
+  // saved privacy choice, so hidden amounts are never drawn in the clear.
+  useEffect(() => {
+    if (restoring || !privacyLoaded) return;
+    if (!token) { clearWidgets(); return; }
+    if (!wallets.length) return;
+    const t = setTimeout(() => updateWidgets(buildSnapshot({
+      wallets, transactions, colors: widgetColors(), now: new Date(), title: txTitle,
+      money: (value, currency, signed) => money(value, currency, { signed }),
+    })), 500);
+    return () => clearTimeout(t);
+  }, [restoring, privacyLoaded, token, wallets, transactions, hideAmounts, theme]);
+
+  // A widget button opens its screen, after signing in when needed.
+  const [link, setLink] = useState<string | null>(null);
+  const [linkCount, setLinkCount] = useState(0); // remounts Send, so Scan opens the camera again
+  useEffect(() => {
+    const receive = (url: string | null) => { const to = linkRoute(url); if (to) setLink(to); };
+    Linking.getInitialURL().then(receive).catch(() => {});
+    const sub = Linking.addEventListener('url', e => receive(e.url));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!link || !token) return;
+    setLink(null);
+    setLinkCount(n => n + 1);
+    setSearchOpen(false);
+    setDepositOpen(link === 'topup');
+    setRoute(link === 'topup' ? 'overview' : link);
+  }, [link, token, setRoute]);
 
   // Non-blocking toast feedback (Alert is reserved for destructive confirms).
   const { toasts, fire, dismiss } = useToasts();
@@ -1341,7 +1377,7 @@ function AppContent() {
         const arg = parseSendArg(routeArg);
         const payee = arg.to ? beneficiaries.find(b => b.id === arg.to) : undefined;
         const again = arg.again ? transactions.find(t => t.id === arg.again) : undefined;
-        return <ScreenTransfer key={route} initialMode={arg.mode} openScanner={arg.scan} onBack={routeArg ? goBack : undefined}
+        return <ScreenTransfer key={`${route}#${linkCount}`} initialMode={arg.mode} openScanner={arg.scan} onBack={routeArg ? goBack : undefined}
           prefill={{
             walletId: arg.from || again?.senderWalletId || undefined,
             recipient: payee?.email || payee?.iban || undefined,

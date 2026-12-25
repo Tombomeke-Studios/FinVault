@@ -92,7 +92,7 @@ npx eas-cli build --platform ios --profile production --auto-submit
 
 - The first time, EAS asks you to **log in to your Apple account** and offers to create the
   distribution certificate, provisioning profile and push key. Say yes to each; EAS stores
-  them, so later builds don't ask again.
+  them, so later builds don't ask again. It asks for the app and for its home-screen widget.
 - `--auto-submit` uploads the finished build to App Store Connect (the same as running
   `npx eas-cli submit -p ios --latest` afterwards). If it asks for an App Store Connect API
   key, let EAS create one.

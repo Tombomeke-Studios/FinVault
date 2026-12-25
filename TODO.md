@@ -62,6 +62,8 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Insights: recurring payments and an honest budget (#156)
 - [x] Web: command palette, correct icons, no invented claims (#157)
 - [x] Web: money actions report success when the server refuses them (#158) 🐛
+- [x] Home-screen widget on Android: balance, latest payments and quick actions (#160)
+- [x] Home-screen and lock-screen widget on iPhone (#161)
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
 import { Avatar, relTime, EmptyState, ScreenHeader } from '../components/UI';
 import { DEMO_MODE_ENABLED } from '../config';
+import { pinBalanceWidget, widgetsAvailable } from '../widgets';
 import { loadPushEnabled, setPushEnabled } from '../push';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
@@ -77,6 +78,11 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
   const [pushNotifs, setPushNotifs] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => { loadPushEnabled().then(setPushNotifs); }, []);
+
+  const addWidget = async () => {
+    if (await pinBalanceWidget()) return; // Android shows its own dialog
+    fire('Add a widget', 'Press and hold an empty spot on your home screen, choose Widgets, then FinVault.', 'info');
+  };
 
   // Saved for real (#140): off removes this account's push token on the server.
   const togglePush = async (v: boolean) => {
@@ -260,6 +266,19 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
             accessibilityLabel="Push transaction notifications"
           />
         </View>
+
+        {widgetsAvailable() && (
+          <Tappable style={styles.optionRow} onPress={addWidget} accessibilityRole="button">
+            <View style={styles.optionInfo}>
+              <Icon name="grid" size={16} color={THEME.colors.text2} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionText}>Add a home-screen widget</Text>
+                <Text style={styles.optionSub}>Your balance and quick actions. Follows hidden amounts.</Text>
+              </View>
+            </View>
+            <Icon name="chevRight" size={16} color={THEME.colors.text3} />
+          </Tappable>
+        )}
 
         <Tappable style={styles.optionRow} onPress={() => navigate?.('security')} accessibilityRole="button">
           <View style={styles.optionInfo}>

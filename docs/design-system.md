@@ -230,6 +230,23 @@ Five tabs: Home, Cards, Send, Activity, Hub. The Hub lists every other screen, g
 is then one tap from the Hub and findable by name. Settings lives behind the avatar,
 notifications behind the bell.
 
+### Home-screen widgets (#160, #161)
+
+| Widget | Android | iPhone |
+|---|---|---|
+| Balance | Resizable. Small: total only. From 230 × 160 dp: shortcuts too. Taller: up to 4 payments | Small (total), medium (+ shortcuts), large (+ 4 payments) |
+| Quick actions | One row: Send, Request, Scan, Top up; labels from 78 dp high | – |
+| Scan to pay | – | Round lock-screen button |
+
+- One snapshot feeds them all: `buildSnapshot` in `src/lib/widget.ts`. The app writes it when a
+  balance, payment, privacy mode or the theme changes; the widgets follow the app's mode and accent.
+  They do not fetch, so they show the time of the last update.
+- Android widgets are drawn from JS with the primitives of `react-native-android-widget`: no hooks, no
+  React Native views, plain hex colours. The picker images are `assets/widget-*.png`.
+- The iPhone widget is SwiftUI: `targets/widget/FinVaultWidget.swift`. A snapshot field changes in both places.
+- Settings → *Add a home-screen widget* opens Android's own dialog; on iPhone it says how to add one.
+- Expo Go and the web have no widgets.
+
 ### Finding a screen (web, #157)
 
 ⌘K / Ctrl K, `/` or the search field opens the command palette (`CommandPalette.tsx`): screens, saved
