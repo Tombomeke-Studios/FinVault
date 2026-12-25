@@ -38,7 +38,7 @@ import {
 } from './src/accounts';
 import { findAccount, initialsOf, type SavedAccount } from './src/lib/accounts';
 import { sanitizeAmountInput } from './src/lib/validate';
-import { THEME, themedSheet, setAppTheme, persistThemeConfig, loadPersistedThemeConfig } from './src/theme';
+import { THEME, themedSheet, setAppTheme, persistThemeConfig, loadPersistedThemeConfig, hueHex } from './src/theme';
 import { loadPushEnabled, registerForPushNotifications, sendTokenToServer } from './src/push';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from './src/haptics';
@@ -514,20 +514,6 @@ function AppContent() {
       }
     });
   }, []);
-
-  // Home-screen widgets (#160, #161): redrawn when their figures, privacy mode
-  // or the theme change, and emptied whenever nobody is signed in. Waits for the
-  // saved privacy choice, so hidden amounts are never drawn in the clear.
-  useEffect(() => {
-    if (restoring || !privacyLoaded) return;
-    if (!token) { clearWidgets(); return; }
-    if (!wallets.length) return;
-    const t = setTimeout(() => updateWidgets(buildSnapshot({
-      wallets, transactions, colors: widgetColors(), now: new Date(), title: txTitle,
-      money: (value, currency, signed) => money(value, currency, { signed }),
-    })), 500);
-    return () => clearTimeout(t);
-  }, [restoring, privacyLoaded, token, wallets, transactions, hideAmounts, theme]);
 
   // A widget button opens its screen, after signing in when needed.
   const [link, setLink] = useState<string | null>(null);
@@ -1327,6 +1313,21 @@ function AppContent() {
   const lastName  = rawUser?.profile?.lastName  || rawUser?.lastName  || '';
   const memberSince = rawUser?.createdAt ? String(new Date(rawUser.createdAt).getFullYear()) : '';
   const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard', memberSince);
+
+  // Home-screen widgets (#160, #161, #172): redrawn when their figures, privacy
+  // mode or the theme change, and emptied whenever nobody is signed in. Waits for
+  // the saved privacy choice, so hidden amounts are never drawn in the clear.
+  useEffect(() => {
+    if (restoring || !privacyLoaded) return;
+    if (!token) { clearWidgets(); return; }
+    if (!wallets.length) return;
+    const t = setTimeout(() => updateWidgets(buildSnapshot({
+      wallets, transactions, goals, ...agenda, spendByCat: appData.spendByCat, monthly: appData.monthly,
+      holder: rawUser ? `${firstName} ${lastName}` : '', colors: widgetColors(), now: new Date(), title: txTitle, goalColor: hueHex,
+      money: (value, currency, signed, whole) => money(value, currency, { signed, whole }),
+    })), 500);
+    return () => clearTimeout(t);
+  }, [restoring, privacyLoaded, token, wallets, transactions, goals, agenda, rawUser, hideAmounts, theme]);
 
   const refreshHome = async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount(), fetchAgenda()]); };
   const openTopup = (walletId?: string) => { if (walletId) setDepositWalletId(walletId); setDepositOpen(true); };

@@ -207,6 +207,17 @@ export function hueColor(hue: number): string {
   return currentConfig.mode === 'light' ? `hsl(${hue}, 70%, 36%)` : `hsl(${hue}, 70%, 65%)`;
 }
 
+/** hueColor() as hex, for the home-screen widgets, which know no hsl(). */
+export function hueHex(hue: number): string {
+  const l = currentConfig.mode === 'light' ? 0.36 : 0.65;
+  const a = 0.7 * Math.min(l, 1 - l);
+  const channel = (n: number) => {
+    const k = (n + (((hue % 360) + 360) % 360) / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
 export function subscribeTheme(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };

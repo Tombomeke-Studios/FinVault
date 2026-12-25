@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   THEME, ACCENTS, hexToRgba, buildColors, setAppTheme, getThemeConfig,
-  getThemeVersion, subscribeTheme, themedSheet, contrastRatio, tint, hueColor,
+  getThemeVersion, subscribeTheme, themedSheet, contrastRatio, tint, hueColor, hueHex,
 } from './theme';
 
 // The engine mutates the shared THEME singleton — restore dark/emerald
@@ -127,5 +127,8 @@ describe('tint / hueColor', () => {
     expect(hueColor(200)).toBe('hsl(200, 70%, 65%)');
     setAppTheme({ mode: 'light', accent: 'emerald' });
     expect(hueColor(200)).toBe('hsl(200, 70%, 36%)');
+  });
+  it('gives the same colour as hex', () => {
+    expect([hueHex(0), hueHex(120), hueHex(240)]).toEqual(['#e46767', '#67e467', '#6767e4']);
   });
 });

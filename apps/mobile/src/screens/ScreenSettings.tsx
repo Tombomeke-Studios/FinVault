@@ -4,7 +4,8 @@ import { Icon } from '../components/Icon';
 import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
 import { Avatar, relTime, EmptyState, ScreenHeader } from '../components/UI';
 import { DEMO_MODE_ENABLED } from '../config';
-import { pinBalanceWidget, widgetsAvailable } from '../widgets';
+import { widgetsAvailable } from '../widgets';
+import { WidgetGallery } from '../components/WidgetGallery';
 import { loadPushEnabled, setPushEnabled } from '../push';
 import { MobileSheet } from '../components/MobileExtras';
 import { haptic } from '../haptics';
@@ -79,10 +80,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => { loadPushEnabled().then(setPushNotifs); }, []);
 
-  const addWidget = async () => {
-    if (await pinBalanceWidget()) return; // Android shows its own dialog
-    fire('Add a widget', 'Press and hold an empty spot on your home screen, choose Widgets, then FinVault.', 'info');
-  };
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
 
   // Saved for real (#140): off removes this account's push token on the server.
   const togglePush = async (v: boolean) => {
@@ -268,12 +266,12 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         </View>
 
         {widgetsAvailable() && (
-          <Tappable style={styles.optionRow} onPress={addWidget} accessibilityRole="button">
+          <Tappable style={styles.optionRow} onPress={() => setWidgetsOpen(true)} accessibilityRole="button">
             <View style={styles.optionInfo}>
               <Icon name="grid" size={16} color={THEME.colors.text2} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.optionText}>Add a home-screen widget</Text>
-                <Text style={styles.optionSub}>Your balance and quick actions. Follows hidden amounts.</Text>
+                <Text style={styles.optionText}>Home-screen widgets</Text>
+                <Text style={styles.optionSub}>Balance, spending, goals, your QR code and more</Text>
               </View>
             </View>
             <Icon name="chevRight" size={16} color={THEME.colors.text3} />
@@ -306,6 +304,8 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
       </StaggerChildren>
 
       {/* Security activity sheet */}
+      <WidgetGallery open={widgetsOpen} onClose={() => setWidgetsOpen(false)} fire={fire} />
+
       <MobileSheet open={securityOpen} onClose={() => setSecurityOpen(false)} title="Security activity">
         <View style={{ gap: 4, paddingBottom: 8 }}>
           <Text style={styles.securityDesc}>

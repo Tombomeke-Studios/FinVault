@@ -96,6 +96,78 @@
               "resizeMode": "horizontal",
               "previewImage": "./assets/widget-actions.png",
               "updatePeriodMillis": 0
+            },
+            {
+              "name": "Trend",
+              "label": "Balance trend",
+              "description": "Your total balance over the last 30 days",
+              "minWidth": "130dp",
+              "minHeight": "100dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-trend.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Spending",
+              "label": "Spending",
+              "description": "What you spent this month, next to earlier months",
+              "minWidth": "130dp",
+              "minHeight": "60dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-spending.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Goals",
+              "label": "Goals",
+              "description": "Progress on your savings goals",
+              "minWidth": "130dp",
+              "minHeight": "100dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-goals.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Budgets",
+              "label": "Budgets",
+              "description": "What's left in each budget",
+              "minWidth": "180dp",
+              "minHeight": "80dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-budgets.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Upcoming",
+              "label": "Coming up",
+              "description": "Payments about to go out and requests to pay",
+              "minWidth": "180dp",
+              "minHeight": "80dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-upcoming.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Receive",
+              "label": "Get paid",
+              "description": "Your own payment QR code, with your name and IBAN",
+              "minWidth": "130dp",
+              "minHeight": "130dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-receive.png",
+              "updatePeriodMillis": 0
             }
           ]
         }

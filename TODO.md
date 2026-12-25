@@ -65,6 +65,12 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Home-screen and lock-screen widget on iPhone (#161)
 - [x] Animate the moments that still stand still (#162)
 
+## Active — `claude/keen-keller-ucnlzl` more widgets
+
+- [x] Widgets for trend, spending, goals, budgets and coming payments (#172)
+- [x] Widget with your own payment QR code (#173)
+- [x] Widget gallery in Settings (#174)
+
 ## Active — `claude/keen-gates-q6ydh0` marketing site
 
 - [x] Turn the web dashboard into a marketing site with an in-browser demo on built-in data; remove web sign-in and the server-only web screens (#165)

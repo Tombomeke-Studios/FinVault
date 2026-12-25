@@ -116,16 +116,20 @@ with it). A refresh the server refuses signs the customer out with a message; of
 the session. Before this, only the launch-time profile fetch refreshed, so after an hour every
 request returned 401 and the app froze with stale balances.
 
-### Home-screen widgets (#160, #161)
+### Home-screen widgets (#160, #161, #172, #173)
 
-- A widget holds a snapshot of display text: the total, up to four payments and a time. No token, no
-  account number, and it makes no requests.
+- A widget holds a snapshot of display text: totals, up to four payments, goals, budgets, coming payments and a
+  time. No token, and it makes no requests.
+- The snapshot also holds the customer's name and IBAN, for the *Get paid* QR code. They are only drawn by that
+  widget, which the customer adds themselves; the gallery says that anyone who sees the screen can read them.
+  Privacy mode hides amounts, not this code.
+- With amounts hidden, the lines, bars and percentages stay visible, as they do in the app.
 - Android keeps it in SecureStore; iOS in the App Group `group.com.tombomekestudio.finvault`, which only
   FinVault and its widget can read (not encrypted by the app itself).
 - Privacy mode masks the amounts before they are saved. On a locked iPhone the figures are redacted.
 - Every sign-out, account switch and refused session replaces it with an empty one. A session that is
   revoked elsewhere is only noticed the next time the app opens; until then the old figures stay.
-- `finvault://open/<name>` links open one of six fixed screens (`linkRoute`), only once signed in. They
+- `finvault://open/<name>` links open one of a fixed list of screens (`linkRoute`), only once signed in. They
   cannot carry an amount or a recipient, because any app can open such a link.
 
 ### Mobile biometrics and saved accounts (#121)

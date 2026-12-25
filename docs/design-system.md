@@ -238,23 +238,33 @@ Five tabs: Home, Cards, Send, Activity, Hub. The Hub lists every other screen, g
 is then one tap from the Hub and findable by name. Settings lives behind the avatar,
 notifications behind the bell.
 
-### Home-screen widgets (#160, #161)
+### Home-screen widgets (#160, #161, #172–#174)
 
 | Widget | Android | iPhone |
 |---|---|---|
 | Balance | Resizable. Small: total only. From 230 × 160 dp: shortcuts too. Taller: up to 4 payments | Small (total), medium (+ shortcuts), large (+ 4 payments) |
 | Quick actions | One row: Send, Request, Scan, Top up; labels from 78 dp high | – |
 | Scan to pay | – | Round lock-screen button |
+| Balance trend | Total, 30-day line and the change | Small, medium |
+| Spending | This month next to the last six; wide and tall: top categories | Small, medium, lock screen |
+| Goals | One ring when small, up to three when wide; unfinished goals closest to done first | Small, medium, round lock-screen gauge (first goal) |
+| Budgets | Bar and what is left, tightest first; `warn` from the alert threshold, `neg` when over | Small, medium, large |
+| Coming up | Requests to pay, then planned and recurring payments of the next month ("Around …" = expected from the history) | Medium, large, lock screen (first item) |
+| Get paid | The customer's SEPA QR (first euro account), black on white in every theme | Small, medium |
 
 - One snapshot feeds them all: `buildSnapshot` in `src/lib/widget.ts`. The app writes it when a
   balance, payment, privacy mode or the theme changes; the widgets follow the app's mode and accent.
-  They do not fetch, so they show the time of the last update.
+  They do not fetch, so they show the time of the last update, and dates are written out (never "tomorrow").
+- Each opens its own screen; without data they say what to do ("No goals yet. Tap to start one").
 - Android widgets are drawn from JS with the primitives of `react-native-android-widget`: no hooks, no
   React Native views, plain hex colours. The picker images are `assets/widget-*.png`.
 - The iPhone widget is SwiftUI: `targets/widget/FinVaultWidget.swift`. A snapshot field changes in both places.
 - Android widgets cannot animate: the system shows them as still pictures. On iPhone the balance rolls to its
   new value (`contentTransition(.numericText())`).
-- Settings → *Add a home-screen widget* opens Android's own dialog; on iPhone it says how to add one.
+- Settings → *Home-screen widgets* opens the gallery (`WidgetGallery.tsx`): on Android every tap opens the system's
+  own dialog and the gallery stays open for the next one; on iPhone it shows the kinds and how to add them.
+- A new kind goes in five places: `app.json`, `ANDROID_WIDGETS` in `src/widgets/index.ts`, `AndroidWidgets.tsx`,
+  the Swift file and the gallery.
 - Expo Go and the web have no widgets.
 
 ### Finding a screen (web, #157)
