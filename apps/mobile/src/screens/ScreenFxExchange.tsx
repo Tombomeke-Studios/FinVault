@@ -10,8 +10,10 @@ import { errorText } from '../lib/apiError';
 import { walletLabel } from '../lib/wallets';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
+import { perksFor } from '../lib/plans';
 
 interface Wallet { id: string; type: string; currency: string; balance: number }
+interface Quote { rate: number; fee: number; netAmount: number; toAmount: number; freeLeftEur: number | null; plan: string }
 interface Props {
   token: string | null;
   apiUrl: string;
@@ -60,10 +62,31 @@ export function ScreenFxExchange({ token, apiUrl, wallets, initialWalletId, fire
   const perEuro = (c: string) => (c === 'EUR' ? 1 : rates?.EUR?.[c] ?? 0);
   const rate = perEuro(from) > 0 ? perEuro(to) / perEuro(from) : 0;
   const val = parseFloat(amt) || 0;
-  // Rounded down, as the server does.
-  const gets = Math.floor(rate > 0 ? (val * perEuro(to)) / perEuro(from) * 100 + 1e-6 : 0) / 100;
+  // Rounded down, as the server does; the quote below replaces it.
+  const estimate = Math.floor(rate > 0 ? (val * perEuro(to)) / perEuro(from) * 100 + 1e-6 : 0) / 100;
   const short = !!source && val > source.balance;
-  const ready = !!source && val > 0 && gets > 0 && !short && !busy;
+
+  // The server's quote (#168): the plan's fee-free allowance decides the fee,
+  // which comes out of the amount. Nothing is exchanged before it's shown.
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  useEffect(() => {
+    setQuote(null);
+    if (!source || !(val > 0) || short || from === to) return;
+    setQuoting(true);
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({ fromWalletId: source.id, amount: String(val), ...(target ? { toWalletId: target.id } : { toCurrency: to }) });
+        const res = await authFetch(`${apiUrl}/api/fx/quote?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (live && res.ok) setQuote(await res.json());
+      } catch { /* the button stays off without a quote */ }
+      finally { if (live) setQuoting(false); }
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [source?.id, target?.id, from, to, val, short, token, apiUrl]);
+  const gets = quote ? quote.toAmount : estimate;
+  const ready = !!source && val > 0 && !!quote && quote.toAmount > 0 && !short && !busy;
 
   // Buying a currency you hold sells the other; the two are never equal.
   const pick = (c: string) => { haptic.select(); if (c === from) setFrom(to); setTo(c); };
@@ -152,6 +175,15 @@ export function ScreenFxExchange({ token, apiUrl, wallets, initialWalletId, fire
             )}
           </View>
 
+          {val > 0 && !short && (
+            <Text style={[styles.fee, quote && quote.fee > 0 && { color: THEME.colors.warn }]} accessibilityLiveRegion="polite">
+              {!quote ? (quoting ? 'Working out the fee…' : 'No quote right now. Check your connection.')
+                : quote.fee > 0 ? `Fee ${money(quote.fee, from)}: above your ${quote.plan} plan's fee-free ${money(perksFor(quote.plan).fxFreeMonthlyEur ?? 0, 'EUR', { whole: true })} a month`
+                : quote.freeLeftEur === null ? `No exchange fee on ${quote.plan}`
+                : `No fee · ${money(quote.freeLeftEur, 'EUR', { whole: true })} fee-free left this month`}
+            </Text>
+          )}
+
           <Tappable style={[styles.cta, !ready && { opacity: 0.45 }]} onPress={exchange} disabled={!ready} accessibilityRole="button" accessibilityState={{ disabled: !ready, busy }}>
             <Text style={styles.ctaText}>{busy ? 'Exchanging…' : short ? 'Not enough balance' : gets ? `Get ${money(gets, to)}` : 'Enter an amount'}</Text>
           </Tappable>
@@ -193,6 +225,7 @@ const styles = themedSheet(() => StyleSheet.create({
   flipWrap: { position: 'absolute', left: 0, right: 0, top: 99, alignItems: 'center' },
   flip: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.surfaceHi, borderWidth: 4, borderColor: THEME.colors.bg },
   rateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
+  fee: { fontSize: 13, color: THEME.colors.text2, paddingHorizontal: 4, marginTop: -6 },
   rate: { fontSize: 13.5, fontWeight: '600', color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
   all: { fontSize: 13.5, fontWeight: '700', color: THEME.colors.accent },
   cta: { minHeight: 54, borderRadius: THEME.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.accent },

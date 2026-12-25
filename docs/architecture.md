@@ -265,7 +265,8 @@ erDiagram
 | `/notifications/read-all` | PUT | Mark all as read |
 | `/disputes` | GET/POST | Transaction disputes |
 | `/fx/rates` | GET | Exchange rate table, all derived from one euro table so a round trip never gains (`fx.ts`, #150) |
-| `/fx/exchange` | POST | Exchange `amount` from one of the user's wallets to another. The wallets decide the currencies; a request that claims others is refused. Rounded down to the cent (#150) |
+| `/fx/quote` | GET | What an exchange would cost and buy on the user's plan: `rate`, `fee`, `netAmount`, `toAmount`, `freeLeftEur`, `plan` (#168) |
+| `/fx/exchange` | POST | Exchange `amount` from one of the user's wallets to another. The wallets decide the currencies; a request that claims others is refused. Rounded down to the cent (#150). Above the plan's fee-free allowance a fee comes out of `amount` and is booked as its own payment (#168) |
 | `/transactions/:id/payee` | GET | The saved payee a payment of yours went to, for Send again (#155); 404 when it is not a saved one. Never reveals a holder who isn't saved |
 | `/beneficiaries` | CRUD | Saved payees |
 | `/transactions/internal-fee` | POST | Internal (X-Service-Secret): debit a subscription fee, idempotent on `reference`; 402 on insufficient funds |
@@ -306,6 +307,7 @@ more than the code does.
 | Card designs | violet, cyan, accent | + metal | + metal, gold |
 | Highest monthly card limit | €2,000 | €5,000 | €10,000 |
 | Savings interest a year, paid monthly | 1.5% | 2.5% | 3% |
+| Fee-free currency exchange a month | €1,000, then 0.5% | €5,000, then 0.5% | no fee |
 
 The wallet service asks the account service for the plan (`GET /users/profile-by-id`, which returns
 `plan`, X-Service-Secret) through `planOf()`, cached for 30 s; when it can't ask, the request is
@@ -324,6 +326,16 @@ It's booked as a `deposit` with no sender wallet, plus a balance-history line an
 A wallet whose plan can't be looked up is left for the next hour. `GET /wallets` writes the plan's
 rate into the savings wallet's `interestRate`, so the apps show the rate that is paid (and the
 time-travel demo, `POST /wallets/simulate-time`, pays it too).
+
+**Exchange fee (#168).** `fxQuote()` (`src/fx.ts`, tested) works out an exchange on the plan: this
+month's volume so far is the EUR value of the user's `FX-…` and `FXFEE-…` payments since the 1st
+(UTC, `exchangedEur`), and only the part above the plan's free allowance pays the fee
+(`fxFee` in shared). The fee is taken out of the amount, rounded down to the cent in the source
+currency; what's left is exchanged. `POST /fx/exchange` books the exchange (`FX-…`, the net amount)
+and the fee as its own `payment` (`FXFEE-…`, no receiver), so the customer sees it in their activity.
+`GET /fx/quote?fromWalletId&amount&(toWalletId|toCurrency)` returns the same numbers before the
+customer confirms (`toCurrency` for a pocket that the first exchange opens); the mobile Exchange
+screen shows the fee line from it and keeps the button off until the quote is in.
 
 ### Invoice Service `:8003`
 

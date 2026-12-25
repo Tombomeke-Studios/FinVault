@@ -10,7 +10,7 @@ import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
 import { createWindowLimiter, payeeCheckResponse, savedPayeeName } from './payee.js';
-import { convert, fxProblem, POCKET_CURRENCIES, rateFor, rateTable } from './fx.js';
+import { convert, exchangedEur, fxProblem, fxQuote, POCKET_CURRENCIES, rateFor, rateTable } from './fx.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
@@ -2722,6 +2722,41 @@ app.get('/fx/rates', requireAuth, async (_req, res) => {
   res.status(200).json(rateTable());
 });
 
+// This month's exchange volume (FX- and FXFEE- payments from the user's wallets), in EUR (#168).
+async function exchangedThisMonthEur(userId: string, now = new Date()): Promise<number> {
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const mine = (await prisma.wallet.findMany({ where: { userId }, select: { id: true } })).map(w => w.id);
+  const payments = await prisma.transaction.findMany({
+    where: { reference: { startsWith: 'FX' }, createdAt: { gte: monthStart }, senderWalletId: { in: mine } },
+    select: { amount: true, currency: true },
+  });
+  return exchangedEur(payments);
+}
+
+// What an exchange would cost and buy, before the customer confirms (#168).
+app.get('/fx/quote', requireAuth, async (req, res) => {
+  const userId = (req as any).user.userId;
+  const { fromWalletId, toWalletId, toCurrency } = req.query as Record<string, string>;
+  const amount = Number(req.query.amount);
+  try {
+    const [fromWallet, found] = await Promise.all([
+      fromWalletId ? prisma.wallet.findUnique({ where: { id: fromWalletId } }) : null,
+      toWalletId ? prisma.wallet.findUnique({ where: { id: toWalletId } }) : null,
+    ]);
+    // Without a wallet yet (the pocket opens with the first exchange), quote by currency.
+    const toWallet = found ?? (!toWalletId && toCurrency ? { id: 'new', userId, currency: String(toCurrency).toUpperCase(), balance: 0, status: 'active' } : null);
+    const problem = fxProblem({ userId, from: fromWallet, to: toWallet, amount });
+    if (problem && problem.error !== 'Insufficient balance') return res.status(problem.status).json({ error: problem.error });
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const quote = fxQuote({ plan, amount, from: fromWallet!.currency, to: toWallet!.currency, usedEur: await exchangedThisMonthEur(userId) });
+    if (!quote) return res.status(400).json({ error: 'Exchange rate not available' });
+    res.status(200).json({ ...quote, plan, fromCurrency: fromWallet!.currency, toCurrency: toWallet!.currency });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Quote failed', message: error.message });
+  }
+});
+
 app.post('/fx/exchange', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { fromWalletId, toWalletId, amount, fromCurrency, toCurrency } = req.body;
@@ -2740,8 +2775,13 @@ app.post('/fx/exchange', requireAuth, async (req, res) => {
     const problem = fxProblem({ userId, from: fromWallet, to: toWallet, amount, fromCurrency, toCurrency });
     if (problem || !fromWallet || !toWallet) return res.status(problem?.status ?? 404).json({ error: problem?.error ?? 'Wallet not found' });
 
-    const rate = rateFor(fromWallet.currency, toWallet.currency)!;
-    const convertedAmount = convert(amount, fromWallet.currency, toWallet.currency);
+    // The plan's fee-free allowance decides the fee (#168); it comes out of `amount`.
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const quote = fxQuote({ plan, amount, from: fromWallet.currency, to: toWallet.currency, usedEur: await exchangedThisMonthEur(userId) });
+    if (!quote || quote.toAmount <= 0) return res.status(400).json({ error: 'This amount is too small to exchange' });
+    const { rate, fee, netAmount } = quote;
+    const convertedAmount = quote.toAmount;
     const ref = `FX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
 
     await prisma.$transaction(async (tx) => {
@@ -2755,18 +2795,32 @@ app.post('/fx/exchange', requireAuth, async (req, res) => {
           reference: ref,
           senderWalletId: fromWallet.id,
           receiverWalletId: toWallet.id,
-          amount,
+          amount: netAmount,
           currency: fromWallet.currency,
           status: 'confirmed',
           type: 'transfer',
-          description: `FX exchange: ${amount} ${fromWallet.currency} → ${convertedAmount} ${toWallet.currency} @ ${rate}`
+          description: `FX exchange: ${netAmount} ${fromWallet.currency} → ${convertedAmount} ${toWallet.currency} @ ${rate}`
         }
       });
+      if (fee > 0) {
+        await tx.transaction.create({
+          data: {
+            reference: `FXFEE-${ref.slice(3)}`,
+            senderWalletId: fromWallet.id,
+            receiverWalletId: null,
+            amount: fee,
+            currency: fromWallet.currency,
+            status: 'confirmed',
+            type: 'payment',
+            description: `Exchange fee (${plan} plan, above the fee-free allowance)`
+          }
+        });
+      }
       await tx.balanceHistory.create({ data: { walletId: fromWallet.id, amount: -amount, balanceAfter: debited.balance, reason: `FX exchange to ${toWallet.currency}` } });
       await tx.balanceHistory.create({ data: { walletId: toWallet.id, amount: convertedAmount, balanceAfter: credited.balance, reason: `FX exchange from ${fromWallet.currency}` } });
     });
 
-    res.status(200).json({ reference: ref, rate, fromAmount: amount, toAmount: convertedAmount, fromCurrency: fromWallet.currency, toCurrency: toWallet.currency });
+    res.status(200).json({ reference: ref, rate, fromAmount: amount, fee, netAmount, toAmount: convertedAmount, freeLeftEur: quote.freeLeftEur, fromCurrency: fromWallet.currency, toCurrency: toWallet.currency });
   } catch (error: any) {
     res.status(500).json({ error: 'Exchange failed', message: error.message });
   }

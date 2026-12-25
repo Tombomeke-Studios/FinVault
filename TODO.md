@@ -71,7 +71,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
 - [x] Plan perks: card allowance, card designs and card spending caps per plan (#166)
 - [x] Plan perks: savings interest paid monthly at the plan's rate (#167)
-- [ ] Plan perks: fee-free currency exchange allowance per plan (#168)
+- [x] Plan perks: fee-free currency exchange allowance per plan (#168)
 - [ ] Plan sheets list only perks FinVault delivers (#169)
 
 ## Done — `claude/keen-gates-q6ydh0` usability round (merged into `dev` via PR #132, issues #129/#130/#133–#146/#148/#149 auto-closed, 2026-12-25)

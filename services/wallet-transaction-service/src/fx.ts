@@ -1,3 +1,5 @@
+import { fxFee } from 'shared';
+
 // Currency exchange rules (pure, so they are unit-tested).
 //
 // Rates derive from one EUR base table. The old hand-written table was
@@ -58,4 +60,37 @@ export function fxProblem(input: {
   if (from.balance < amount) return { status: 400, error: 'Insufficient balance' };
   if (convert(amount, from.currency, to.currency) <= 0) return { status: 400, error: 'This amount is too small to exchange' };
   return null;
+}
+
+export interface FxQuote {
+  rate: number;
+  /** The fee, in the source currency: taken from `amount`, booked as its own payment. */
+  fee: number;
+  feeEur: number;
+  /** What is exchanged after the fee, in the source currency. */
+  netAmount: number;
+  toAmount: number;
+  /** Fee-free volume left this month after this exchange, in EUR; null = no limit. */
+  freeLeftEur: number | null;
+}
+
+/**
+ * What exchanging `amount` costs and buys on this plan (#168), when `usedEur`
+ * was already exchanged this calendar month. The free allowance and the fee
+ * rate are the plan's (shared/src/plans.ts); the fee is rounded down to the
+ * cent in the source currency, so the customer never pays more than shown.
+ */
+export function fxQuote(input: { plan: string; amount: number; from: string; to: string; usedEur: number }): FxQuote | null {
+  const rate = rateFor(input.from, input.to);
+  if (!rate) return null;
+  const amountEur = input.from === 'EUR' ? input.amount : convert(input.amount, input.from, 'EUR');
+  const { feeEur, freeLeftEur } = fxFee(input.plan, amountEur, input.usedEur);
+  const fee = input.from === 'EUR' ? feeEur : convert(feeEur, 'EUR', input.from);
+  const netAmount = Math.round((input.amount - fee) * 100) / 100;
+  return { rate, fee, feeEur, netAmount, toAmount: convert(netAmount, input.from, input.to), freeLeftEur };
+}
+
+/** EUR value of what was already exchanged this month, from the ledger (`FX-…` and `FXFEE-…` payments). */
+export function exchangedEur(payments: { amount: number; currency: string }[]): number {
+  return payments.reduce((s, p) => s + (p.currency === 'EUR' ? p.amount : convert(p.amount, p.currency, 'EUR')), 0);
 }
