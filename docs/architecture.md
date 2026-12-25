@@ -293,6 +293,27 @@ while an unreachable wallet service (503) leaves the subscription for the next r
 New users start on Standard. Users who were on Metal before billing existed
 (`planRenewsAt` null) are never billed until they change plan.
 
+### What each plan gives (#166–#168)
+
+`shared/src/plans.ts` holds the rules (`PLAN_PERKS`); the wallet service enforces them, and the
+mobile app (`src/lib/plans.ts`) and the website demo (`src/lib/plans.ts`) import that same file by
+relative path to show them. The plan sheets' lines come from `perkLines()`, so they can't promise
+more than the code does.
+
+| | Standard | Metal | Metal+ |
+|---|---|---|---|
+| Cards (physical + virtual) | 3 | 6 | 12 |
+| Card designs | violet, cyan, accent | + metal | + metal, gold |
+| Highest monthly card limit | €2,000 | €5,000 | €10,000 |
+
+The wallet service asks the account service for the plan (`GET /users/profile-by-id`, which returns
+`plan`, X-Service-Secret) through `planOf()`, cached for 30 s; when it can't ask, the request is
+refused with 503 rather than guessing a plan. `POST /cards` checks the allowance, the design and the
+starting limit (`newCardProblem`), `PUT /cards/:id/limit` the limit (`cardLimitProblem`); refusals are
+403 and name the plan that allows it. A downgrade takes nothing away: cards and limits already set stay
+as they are, the rules only apply to the next card or the next limit change. New customers' starter
+cards (violet and cyan, €2,000) fit Standard.
+
 ### Invoice Service `:8003`
 
 | Endpoint | Method | Purpose |

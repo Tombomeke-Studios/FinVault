@@ -469,13 +469,13 @@ function AppContent() {
         id: 'card-1', name: 'Everyday Checking', kind: 'physical', network: 'Visa',
         last4: '4182', number: '4182 7771 0377 4182', cvv: '428',
         holder: `${first} ${last}`, exp: '05/31', frozen: false,
-        scheme: 'metal', walletId: wId, monthSpend: 712.80, limit: 2000,
+        scheme: 'violet', walletId: wId, monthSpend: 712.80, limit: 2000,
       },
       {
         id: 'card-2', name: 'Travel Multi-Currency', kind: 'virtual', network: 'Mastercard',
         last4: '9912', number: '5412 9900 0011 9912', cvv: '831',
         holder: `${first} ${last}`, exp: '11/27', frozen: false,
-        scheme: 'cyan', walletId: wId, monthSpend: 214.00, limit: 3000,
+        scheme: 'cyan', walletId: wId, monthSpend: 214.00, limit: 2000,
       }
     ]);
   }, []);

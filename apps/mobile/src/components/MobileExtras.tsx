@@ -207,9 +207,12 @@ export function MobileCardDetail({ card, open, onClose, wallets, fire }: {
 // Only the monthly limit lives here. The contactless/foreign switches that
 // used to sit in this sheet were local state that saved nothing and could
 // contradict the real switches on the Cards screen (#140).
-export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
+export function LimitsSheet({ card, open, onClose, onSaveLimits, maxLimit, plan }: {
   card: any;
   open: boolean;
+  /** The plan's highest monthly limit (shared/src/plans.ts, #166). */
+  maxLimit: number;
+  plan: string;
   onClose: () => void;
   /** Resolves true when the server saved it; the caller shows the toast. */
   onSaveLimits: (limit: number) => Promise<boolean>;
@@ -221,7 +224,7 @@ export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
     if (card) setLimitVal(card.limit);
   }, [card, open]);
 
-  const valid = limitVal > 0;
+  const valid = limitVal > 0 && limitVal <= maxLimit;
   const save = async () => {
     if (!valid || saving) return;
     setSaving(true);
@@ -245,7 +248,7 @@ export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
             accessibilityLabel="Monthly spending limit in euros"
           />
           <View style={styles.quickChips}>
-            {[500, 1000, 2000, 5000].map(v => {
+            {[500, 1000, 2000, 5000, 10000].filter(v => v <= maxLimit).map(v => {
               const active = limitVal === v;
               return (
                 <Tappable
@@ -261,7 +264,8 @@ export function LimitsSheet({ card, open, onClose, onSaveLimits }: {
               );
             })}
           </View>
-          {!valid && <Text style={[styles.label, { color: THEME.colors.neg }]}>Enter a limit above €0.</Text>}
+          {limitVal <= 0 && <Text style={[styles.label, { color: THEME.colors.neg }]}>Enter a limit above €0.</Text>}
+          {limitVal > maxLimit && <Text style={[styles.label, { color: THEME.colors.neg }]}>Your {plan} plan allows up to €{maxLimit.toLocaleString('en-US')} a month.</Text>}
         </View>
 
         <Tappable

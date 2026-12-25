@@ -115,7 +115,7 @@ export function createDemoState(now = new Date()): DemoState {
     ],
     transactions: demoTransactions(now),
     cards: [
-      { id: 'demo-card-1', name: 'Everyday card', kind: 'physical', network: 'Visa', last4: '9272', number: '4518 7300 6214 9272', cvv: '317', holder, exp: exp(4), frozen: false, scheme: 'metal', walletId: CHECKING_ID, monthSpend: 0, limit: 2000 },
+      { id: 'demo-card-1', name: 'Everyday card', kind: 'physical', network: 'Visa', last4: '9272', number: '4518 7300 6214 9272', cvv: '317', holder, exp: exp(4), frozen: false, scheme: 'violet', walletId: CHECKING_ID, monthSpend: 0, limit: 2000 },
       { id: 'demo-card-2', name: 'Online shopping', kind: 'virtual', network: 'Mastercard', last4: '7602', number: '5355 2240 1183 7602', cvv: '584', holder, exp: exp(3), frozen: false, scheme: 'cyan', walletId: CHECKING_ID, monthSpend: 0, limit: 500 },
     ],
     // Goals are earmarks inside the savings account (#137): they add up to less than its balance.

@@ -11,6 +11,7 @@ import { Ring } from '../components/Charts';
 import type { AppData } from '../../App';
 import { authFetch } from '../api';
 import { errorText } from '../lib/apiError';
+import { newCardProblem, perksFor, planKey } from '../lib/plans';
 
 /* Animated selection state for the stacked card list. The selected card
    eases up and comes to full size; the others recede (smaller, dimmer). On
@@ -70,6 +71,7 @@ interface CardsProps {
 }
 
 export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, navigate }: CardsProps) {
+  const perks = perksFor(data.user.plan);
   const [selCardIdx, setSelCardIdx] = useState(0);
   // Tapping the selected card flips it to its details (#127); they turn back
   // after 20 s, on switching card, or when the screen goes away.
@@ -154,6 +156,9 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
   };
 
   const handleOrderCard = async () => {
+    // Same rule the server applies (#166), so the offline demo can't do more than the real app.
+    const problem = newCardProblem({ plan: data.user.plan, cardCount: cards.length, design: newCardScheme });
+    if (problem) { fire("Couldn't order the card", problem.error, 'warn'); return; }
     if (!token || token === 'mock-token') {
       const last4 = Math.floor(1000 + Math.random() * 9000).toString();
       const newCard = {
@@ -394,6 +399,8 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
 
       {/* Card limits sliding sheet */}
       <LimitsSheet
+        maxLimit={perks.maxCardLimit}
+        plan={planKey(data.user.plan)}
         card={activeCard}
         open={limitsOpen}
         onClose={() => setLimitsOpen(false)}
@@ -441,17 +448,20 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
             {Object.keys(CARD_SCHEMES).map(sc => {
               const scheme = CARD_SCHEMES[sc];
               const selected = newCardScheme === sc;
+              // Metal and gold come with the paid plans (#166); the server checks it too.
+              const lockedTo = perks.cardDesigns.includes(sc) ? null : sc === 'gold' ? 'Metal+' : 'Metal';
               return (
                 <Tappable
                   key={sc}
-                  style={[styles.colorChip, selected && styles.colorChipActive]}
-                  onPress={() => setNewCardScheme(sc)}
+                  style={[styles.colorChip, selected && styles.colorChipActive, lockedTo && { opacity: 0.5 }]}
+                  onPress={() => (lockedTo ? fire(`Comes with ${lockedTo}`, `The ${sc} design is part of the ${lockedTo} plan.`, 'info') : setNewCardScheme(sc))}
                   accessibilityRole="button"
-                  accessibilityLabel={`${sc} card design`}
-                  accessibilityState={{ selected }}
+                  accessibilityLabel={lockedTo ? `${sc} card design, comes with ${lockedTo}` : `${sc} card design`}
+                  accessibilityState={{ selected, disabled: !!lockedTo }}
                 >
                   <View style={[styles.colorPreview, { backgroundColor: scheme.bg, borderColor: scheme.accent }]}>
                     {selected && <Icon name="check" size={12} color={scheme.accent} />}
+                    {lockedTo && <Icon name="lock" size={11} color={scheme.accent} />}
                   </View>
                   <Text style={[styles.colorChipText, selected && styles.colorChipTextActive]}>
                     {sc}

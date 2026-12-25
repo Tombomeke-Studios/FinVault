@@ -4,6 +4,7 @@ import { money, Ring, PageHead, Sheet } from '../components/UI';
 import { BankCard } from '../components/BankCard';
 import type { AppData, CardItem } from '../types';
 import { demoCardNumber } from '../demo/demoData';
+import { cardLimitProblem, newCardProblem, perksFor, planKey } from '../lib/plans';
 
 function SettingRow({ icon, label, desc, toggle, def, action, on, last }: { icon: string; label: string; desc: string; toggle?: boolean; def?: boolean; action?: () => void; on?: boolean; last?: boolean }) {
   const [v, setV] = useState(def || false);
@@ -58,6 +59,7 @@ function CardCarousel({ cards, sel, setSel, compact }: { cards: any[]; sel: numb
 }
 
 export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: { compact: boolean; fire: (t: string, b: string, type?: string) => void; data: AppData; cards: CardItem[]; setCards: React.Dispatch<React.SetStateAction<CardItem[]>>; navigate?: (r: string) => void }) {
+  const perks = perksFor(data.user.plan);
   const [sel, setSel] = useState(0);
   const [details, setDetails] = useState(false);
   const [reveal, setReveal] = useState(false);
@@ -85,6 +87,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
   };
 
   const handleOrderCard = () => {
+    const problem = newCardProblem({ plan: data.user.plan, cardCount: cards.length, design: newCardScheme });
+    if (problem) { fire("Couldn't order the card", problem.error, 'warn'); return; }
     // Demo only (#165): a new card exists in this browser tab only.
     const number = demoCardNumber(newCardKind === 'physical' ? '4' : '5');
     const now = new Date();
@@ -112,6 +116,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
   };
 
   const handleSaveLimits = () => {
+    const problem = cardLimitProblem(data.user.plan, limitVal);
+    if (problem) { fire("Couldn't change the limit", problem.error, 'warn'); return; }
     setCards(cs => cs.map((c, i) => i === sel ? { ...c, limit: limitVal } : c));
     setLimitsOpen(false);
     fire('Limit updated', `Monthly spending cap set to ${money(limitVal)}.`, 'success');
@@ -226,11 +232,15 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
 
           <label className="label">Card Design & Color</label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['metal', 'violet', 'cyan', 'gold', 'accent'].map(sc => (
-              <button key={sc} onClick={() => setNewCardScheme(sc)} className="chip" style={{ flex: 1, justifyContent: 'center', border: newCardScheme === sc ? '1.5px solid var(--accent)' : '1px solid var(--line)', background: newCardScheme === sc ? 'var(--accent-soft)' : 'var(--surface-2)', color: newCardScheme === sc ? 'var(--accent)' : 'var(--text-2)', padding: '10px 4px', textTransform: 'capitalize', cursor: 'pointer' }}>
-                {sc}
-              </button>
-            ))}
+            {['violet', 'cyan', 'accent', 'metal', 'gold'].map(sc => {
+              // Metal and gold come with the paid plans (#166).
+              const lockedTo = perks.cardDesigns.includes(sc) ? null : sc === 'gold' ? 'Metal+' : 'Metal';
+              return (
+                <button key={sc} onClick={() => (lockedTo ? fire(`Comes with ${lockedTo}`, `The ${sc} design is part of the ${lockedTo} plan.`, 'info') : setNewCardScheme(sc))} aria-disabled={!!lockedTo} title={lockedTo ? `Comes with ${lockedTo}` : undefined} className="chip" style={{ flex: 1, justifyContent: 'center', gap: 4, opacity: lockedTo ? 0.5 : 1, border: newCardScheme === sc ? '1.5px solid var(--accent)' : '1px solid var(--line)', background: newCardScheme === sc ? 'var(--accent-soft)' : 'var(--surface-2)', color: newCardScheme === sc ? 'var(--accent)' : 'var(--text-2)', padding: '10px 4px', textTransform: 'capitalize', cursor: 'pointer' }}>
+                  {lockedTo && <Icon name="lock" size={12} />}{sc}
+                </button>
+              );
+            })}
           </div>
 
           <button className="btn btn-primary btn-block" onClick={handleOrderCard} disabled={!newCardName} style={{ marginTop: 14, padding: 14 }}>
@@ -242,13 +252,13 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
       {/* Card Limits Sheet */}
       <Sheet open={limitsOpen} onClose={() => setLimitsOpen(false)} mobile={compact} title="Card Limits & Controls">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
-          <p style={{ color: 'var(--text-2)', fontSize: '0.92rem' }}>Adjust spending controls for **{card?.name}** card.</p>
+          <p style={{ color: 'var(--text-2)', fontSize: '0.92rem' }}>Adjust spending controls for the {card?.name} card.</p>
           
-          <label className="label">Monthly Spending Limit (€)</label>
+          <label className="label">Monthly Spending Limit (€) · up to {money(perks.maxCardLimit).replace('.00', '')} on {planKey(data.user.plan)}</label>
           <input className="field num" type="number" value={limitVal} onChange={e => setLimitVal(parseInt(e.target.value) || 0)} style={{ fontSize: '1.4rem', fontWeight: 700, textAlign: 'center', padding: 12 }} />
           
           <div style={{ display: 'flex', gap: 8 }}>
-            {[500, 1000, 2000, 5000].map(v => (
+            {[500, 1000, 2000, 5000, 10000].filter(v => v <= perks.maxCardLimit).map(v => (
               <button key={v} onClick={() => setLimitVal(v)} className="chip" style={{ flex: 1, justifyContent: 'center', cursor: 'pointer', padding: '10px 0' }}>€{v}</button>
             ))}
           </div>

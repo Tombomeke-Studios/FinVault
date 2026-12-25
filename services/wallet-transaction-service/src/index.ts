@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { PrismaClient } from '../generated/prisma/index.js';
-import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET } from 'shared';
+import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET, planKey, newCardProblem, cardLimitProblem } from 'shared';
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
@@ -314,7 +314,7 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           ...newCardDetails('Visa'),
           holder,
           frozen: false,
-          scheme: 'metal',
+          scheme: 'violet',
           walletId: checkingWallet.id,
           monthSpend: 0,
           limit: 2000
@@ -332,7 +332,7 @@ async function createDefaultWalletsAndCardsForUser(userId: string, email: string
           scheme: 'cyan',
           walletId: travelWallet.id,
           monthSpend: 0,
-          limit: 3000
+          limit: 2000
         }
       });
 
@@ -1859,7 +1859,7 @@ app.get('/cards', requireAuth, async (req, res) => {
               ...newCardDetails('Visa'),
               holder,
               frozen: false,
-              scheme: 'metal',
+              scheme: 'violet',
               walletId: checkingWallet.id,
               monthSpend: 0,
               limit: 2000
@@ -1876,7 +1876,7 @@ app.get('/cards', requireAuth, async (req, res) => {
               scheme: 'cyan',
               walletId: travelWalletId,
               monthSpend: 0,
-              limit: 3000
+              limit: 2000
             }
           })
         ];
@@ -1888,6 +1888,26 @@ app.get('/cards', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to retrieve cards', message: error.message });
   }
 });
+
+// The customer's plan decides card allowance, designs, limits, interest and
+// exchange fees (shared/src/plans.ts, #166–#168). Asked from the account
+// service, cached briefly; null when it can't be asked, so callers refuse
+// (503) instead of guessing a plan.
+const planCache = new Map<string, { plan: string; at: number }>();
+async function planOf(userId: string): Promise<string | null> {
+  const hit = planCache.get(userId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.plan;
+  try {
+    const r = await fetch(`${ACCOUNT_SERVICE_URL}/users/profile-by-id?id=${encodeURIComponent(userId)}`, { headers: { 'X-Service-Secret': SERVICE_SECRET } });
+    if (!r.ok) return null;
+    const plan = planKey((await r.json()).plan);
+    planCache.set(userId, { plan, at: Date.now() });
+    return plan;
+  } catch {
+    return null;
+  }
+}
+const PLAN_UNAVAILABLE = { error: "Couldn't check your plan right now. Please try again." };
 
 app.post('/cards', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
@@ -1901,6 +1921,14 @@ app.post('/cards', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Wallet not found' });
     }
 
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const cardCount = await prisma.card.count({ where: { wallet: { userId } } });
+    const design = typeof scheme === 'string' && scheme ? scheme : 'violet';
+    const startLimit = limit === undefined || limit === null || limit === '' ? 2000 : Number(limit);
+    const problem = newCardProblem({ plan, cardCount, design, limit: startLimit });
+    if (problem) return res.status(problem.status).json({ error: problem.error });
+
     const network = kind === 'physical' ? 'Visa' : 'Mastercard';
     const details = newCardDetails(network);
     const cardHolder = typeof holder === 'string' && holder.trim() ? holder.trim() : await cardHolderFor((req as any).user.email);
@@ -1912,10 +1940,10 @@ app.post('/cards', requireAuth, async (req, res) => {
         ...details,
         holder: cardHolder,
         frozen: false,
-        scheme: scheme || 'violet',
+        scheme: design,
         walletId,
         monthSpend: 0.0,
-        limit: limit ? parseFloat(limit) : 2000.0
+        limit: startLimit
       }
     });
 
@@ -1971,9 +1999,15 @@ app.put('/cards/:id/limit', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Card not found' });
     }
 
+    const plan = await planOf(userId);
+    if (!plan) return res.status(503).json(PLAN_UNAVAILABLE);
+    const wanted = typeof limit === 'string' ? Number(limit) : limit;
+    const problem = cardLimitProblem(plan, wanted);
+    if (problem) return res.status(problem.status).json({ error: problem.error });
+
     const updated = await prisma.card.update({
       where: { id },
-      data: { limit: parseFloat(limit) }
+      data: { limit: wanted }
     });
     res.status(200).json((await withMonthSpend(userId, [updated]))[0]);
   } catch (error: any) {
