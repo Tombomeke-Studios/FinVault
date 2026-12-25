@@ -1,27 +1,29 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Animated, TextInput, Alert, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView,
+  Animated, TextInput, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, relTime, CategoryIcon } from '../components/UI';
+import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { PressableScale } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { PressableScale, Tappable } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { walletLabel } from '../lib/wallets';
 
 interface AccountDashboardProps {
   walletId: string;
   data: AppData;
   navigate: (r: string) => void;
   onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<void>;
+  fire: (title: string, body?: string, type?: 'success' | 'info' | 'warn' | 'error') => void;
 }
 
 /* ── per-type accent colours ── */
 function walletAccent(type: string): { main: string; soft: string; line: string } {
-  if (type === 'savings') return { main: '#a78bfa', soft: '#a78bfa1a', line: '#a78bfa33' };
-  if (type === 'travel')  return { main: '#38bdf8', soft: '#38bdf81a', line: '#38bdf833' };
-  return { main: THEME.colors.accent, soft: THEME.colors.accentSoft, line: `${THEME.colors.accent}44` };
+  const main = walletColor(type);
+  return { main, soft: tint(main, 0.1), line: tint(main, 0.27) };
 }
 
 function walletIcon(type: string): string {
@@ -30,7 +32,7 @@ function walletIcon(type: string): string {
   return 'card';
 }
 
-export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer }: AccountDashboardProps) {
+export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer, fire }: AccountDashboardProps) {
   const { wallets, transactions } = data;
   const wallet = wallets.find(w => w.id === walletId);
 
@@ -50,11 +52,13 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   if (!wallet) {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow}>
-          <Icon name="arrowLeft" size={18} color={THEME.colors.text} />
+        <Tappable onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
+          <View style={styles.backIcon}>
+            <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
+          </View>
           <Text style={styles.backLabel}>Accounts</Text>
-        </TouchableOpacity>
-        <Text style={styles.emptyText}>Account not found.</Text>
+        </Tappable>
+        <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={() => navigate('overview')} />
       </View>
     );
   }
@@ -71,15 +75,15 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
 
   const doTransfer = async () => {
     const val = parseFloat(transferAmt);
-    if (!val || val <= 0) { Alert.alert('Invalid amount', 'Please enter a valid amount.'); return; }
-    if (!fromWallet) { Alert.alert('No source', 'No other account to transfer from.'); return; }
+    if (!val || val <= 0) { fire('Invalid amount', 'Enter an amount above zero.', 'warn'); return; }
+    if (!fromWallet) { fire('No source account', 'You have no other account to move money from.', 'warn'); return; }
     if (fromWallet.balance < val) {
-      Alert.alert('Insufficient funds', `${fromWallet.name || fromWallet.type} only has ${money(fromWallet.balance, fromWallet.currency)}.`);
+      fire('Not enough money', `${walletLabel(fromWallet)} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
       return;
     }
     setTransferring(true);
     try {
-      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${wallet.name || wallet.type}`);
+      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${walletLabel(wallet)}`);
       setTransferAmt('');
       setTransferDesc('');
       setTransferOpen(false);
@@ -92,12 +96,12 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     <View style={styles.container}>
 
       {/* ── Back nav ── */}
-      <TouchableOpacity onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7}>
+      <Tappable onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
         <View style={styles.backIcon}>
-          <Icon name="arrowLeft" size={16} color={THEME.colors.text2} />
+          <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
         </View>
         <Text style={styles.backLabel}>Accounts</Text>
-      </TouchableOpacity>
+      </Tappable>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -131,11 +135,11 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
 
           {/* Account name */}
           <Text style={styles.heroName} numberOfLines={1}>
-            {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+            {walletLabel(wallet)}
           </Text>
 
           {/* Big balance */}
-          <Text style={[styles.heroBalance, { color: ac.main }]}>
+          <Text style={[styles.heroBalance, { color: ac.main }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {money(wallet.balance, wallet.currency)}
           </Text>
 
@@ -198,17 +202,14 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Account Activity</Text>
             {walletTxs.length > 6 && (
-              <TouchableOpacity onPress={() => navigate('transactions')} activeOpacity={0.7}>
+              <Tappable onPress={() => navigate('transactions')} activeOpacity={0.7}>
                 <Text style={[styles.seeAll, { color: ac.main }]}>See all →</Text>
-              </TouchableOpacity>
+              </Tappable>
             )}
           </View>
 
           {walletTxs.length === 0 && (
-            <View style={styles.emptyBox}>
-              <Icon name="list" size={28} color={THEME.colors.text3} />
-              <Text style={styles.emptyText}>No transactions yet.</Text>
-            </View>
+            <EmptyState icon="list" title="No transactions yet" body="Money in and out of this account will appear here." framed={false} />
           )}
 
           {walletTxs.slice(0, 10).map((t, idx) => {
@@ -244,7 +245,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
             {otherWallets.map((w, i) => {
               const a = walletAccent(w.type);
               return (
-                <TouchableOpacity
+                <Tappable
                   key={w.id}
                   style={[styles.otherRow, i === 0 && { borderTopWidth: 0, paddingTop: 0 }]}
                   onPress={() => navigate(`account:${w.id}`)}
@@ -255,7 +256,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.otherName}>
-                      {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                      {walletLabel(w)}
                     </Text>
                     <Text style={styles.otherIban} numberOfLines={1}>{w.iban || w.currency}</Text>
                   </View>
@@ -263,7 +264,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   <View style={styles.chevWrap}>
                     <Icon name="chevRight" size={13} color={THEME.colors.text3} />
                   </View>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -272,7 +273,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
       </ScrollView>
 
       {/* ── Add Money sheet ── */}
-      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money · ${wallet.name || wallet.type}`}>
+      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money · ${walletLabel(wallet)}`}>
         <View style={styles.sheetBody}>
           <Text style={styles.sheetDesc}>
             Move funds from another account — instant, zero fees.
@@ -285,7 +286,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
               const a = walletAccent(w.type);
               const sel = (fromWalletId || otherWallets[0]?.id) === w.id;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={w.id}
                   onPress={() => setFromWalletId(w.id)}
                   style={[styles.sourceCard, sel && { borderColor: a.main, backgroundColor: a.soft }]}
@@ -296,12 +297,12 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.sourceName, sel && { color: a.main }]}>
-                      {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                      {walletLabel(w)}
                     </Text>
                     <Text style={styles.sourceBal}>{money(w.balance, w.currency)} available</Text>
                   </View>
                   {sel && <Icon name="check" size={14} color={a.main} />}
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -314,7 +315,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
             <View style={{ flex: 1 }}>
               <Text style={[styles.fieldLabel, { marginBottom: 0, color: ac.main }]}>To</Text>
               <Text style={[styles.sourceName, { color: ac.main }]}>
-                {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                {walletLabel(wallet)}
               </Text>
               <Text style={styles.sourceBal}>Balance: {money(wallet.balance, wallet.currency)}</Text>
             </View>
@@ -325,21 +326,21 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           <TextInput
             style={styles.amtInput}
             value={transferAmt}
-            onChangeText={v => setTransferAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setTransferAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"
           />
           <View style={styles.chips}>
             {[50, 100, 250, 500].map(v => (
-              <TouchableOpacity
+              <Tappable
                 key={v}
                 style={[styles.chip, transferAmt === String(v) && { borderColor: ac.main, backgroundColor: ac.soft }]}
                 onPress={() => setTransferAmt(String(v))}
                 activeOpacity={0.75}
               >
                 <Text style={[styles.chipText, transferAmt === String(v) && { color: ac.main }]}>+€{v}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
@@ -354,7 +355,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
           />
 
           {/* Submit */}
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, { backgroundColor: ac.main, shadowColor: ac.main }, (!transferAmt || transferring) && { opacity: 0.5 }]}
             onPress={doTransfer}
             disabled={transferring || !transferAmt}
@@ -369,7 +370,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
                   </Text>
                 </>
             }
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>
@@ -381,8 +382,8 @@ const styles = themedSheet(() => StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100, gap: 14 },
 
   /* back nav */
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  backIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, alignSelf: 'flex-start' },
+  backIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
   backLabel: { fontSize: 14, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.1 },
 
   /* ── hero card ── */
@@ -422,8 +423,6 @@ const styles = themedSheet(() => StyleSheet.create({
   seeAll: { fontSize: 13, fontWeight: '700' },
 
   /* empty */
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 28 },
-  emptyText: { fontSize: 13, color: THEME.colors.text3, textAlign: 'center' },
 
   /* tx rows */
   txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: THEME.colors.line },

@@ -48,9 +48,10 @@ export async function clearSession(): Promise<void> {
 
 /**
  * Exchange the stored refresh token for a new token pair via the API.
- * Returns the new access token (already persisted) or null.
+ * Returns the new access token (already persisted), `null` when the server
+ * refused it (the session is over and cleared), or `undefined` when offline.
  */
-export async function tryRefreshSession(apiUrl: string): Promise<string | null> {
+export async function tryRefreshSession(apiUrl: string): Promise<string | null | undefined> {
   const { refreshToken } = await loadSession();
   if (!refreshToken) return null;
   try {
@@ -67,7 +68,7 @@ export async function tryRefreshSession(apiUrl: string): Promise<string | null> 
     await saveSession(pair.accessToken, pair.refreshToken);
     return pair.accessToken as string;
   } catch {
-    return null; // offline — keep the stored session for later
+    return undefined; // offline — keep the stored session for later
   }
 }
 

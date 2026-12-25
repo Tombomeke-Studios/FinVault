@@ -237,6 +237,7 @@ erDiagram
 | `/users/sessions/:id` | DELETE | Revoke a specific session |
 | `/users/audit-logs` | GET | Security activity log |
 | `/users/profile-by-email` | GET | Internal (X-Service-Secret) |
+| `/users/profile-by-id` | GET | Internal (X-Service-Secret): the holder behind a wallet's `userId`, for the payee check (#141) |
 | `/auth/biometric/enroll` | POST | Bind this phone for biometric sign-in; returns a device secret once (#120) |
 | `/auth/biometric/login` | POST | `{deviceId, secret}` → token pair; rate-limited |
 | `/users/biometric-devices` | GET | Enrolled phones |
@@ -248,17 +249,18 @@ erDiagram
 |---|---|---|
 | `/wallets` | GET/POST | Multi-wallet management |
 | `/transactions` | GET | Filterable (date, amount, wallet) |
+| `/transactions/payee-check` | GET | Verification of Payee (#141): `?name=` plus `email=` or `iban=` → `match` / `close` (+ the holder's `name`) / `none` / `unavailable` (no FinVault account or no name on file). 30 checks / 10 min / user |
 | `/transactions/transfer` | POST | P2P by email or IBAN |
 | `/transactions/own-transfer` | POST | Between own wallets |
 | `/transactions/sepa-transfer` | POST | SEPA XML transfer |
-| `/cards` | GET/POST | Card management |
+| `/cards` | GET/POST | Card management. Each new card gets its own Luhn-valid number, CVV and a four-year expiry, printed with the customer's profile name (`cards.ts`, #143). Cards created before #143 keep their old shared number |
 | `/cards/:id/freeze` | PUT | Freeze/unfreeze |
 | `/cards/:id/controls` | PUT | Contactless/foreign/ATM toggles |
-| `/goals` | CRUD | Savings goals |
+| `/goals` | CRUD | Savings goals: earmarks inside the savings wallet. The savings balance is never recomputed from goal totals, no demo goals are seeded, and deleting a goal refunds at most what savings holds (`goals.ts`, #137) |
 | `/goals/:id/fund` | POST | Fund a goal |
 | `/goals/:id/round-up` | POST | Round-up savings |
-| `/scheduled-payments` | CRUD | Standing orders |
-| `/budgets` | GET/POST/DELETE | Monthly category budgets |
+| `/scheduled-payments` | CRUD | Standing orders. `PUT /:id` sets `status`: `active`, `paused`, `completed` (it ran) or `cancelled` (the customer stopped it, #146). Due payments run hourly (and 30 s after boot) through `runScheduledPayments()` → `executeTransfer()`, the same money path as a manual send; each is claimed with a conditional update first so overlapping runs never pay twice. Success and failure both leave a notification (failure also pushes); a recurring payment that fails tries again next period, a one-time one becomes `failed` (#140) |
+| `/budgets` | GET/POST/DELETE | Monthly category budgets. `currentSpend` (and every card's `monthSpend`) is computed on read from the month's outgoing transactions — own-account moves and failed payments excluded, category by whole-word rules (`spend.ts`, #140); the stored columns are not used |
 | `/notifications` | GET | User notifications |
 | `/notifications/:id/read` | PUT | Mark as read |
 | `/notifications/read-all` | PUT | Mark all as read |

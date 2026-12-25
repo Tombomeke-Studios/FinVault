@@ -1,11 +1,13 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Animated } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta } from '../components/UI';
+import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor, EmptyState } from '../components/UI';
 import { BankCard } from '../components/BankCard';
-import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer, Tappable } from '../components/Motion';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { signedAmount, txFlow } from '../lib/flow';
+import { walletLabel } from '../lib/wallets';
 
 interface OverviewProps {
   navigate: (r: string) => void;
@@ -14,6 +16,9 @@ interface OverviewProps {
   onRefresh?: () => Promise<void>;
   /** First load still running: show skeletons instead of zero balances (#125). */
   loading?: boolean;
+  /** Privacy mode (#129). */
+  amountsHidden?: boolean;
+  onToggleAmounts?: () => void;
 }
 
 // Placeholder shapes in the layout of the real screen, so content settles in
@@ -57,9 +62,9 @@ function OverviewSkeleton() {
 
 const QUICK_ACTIONS = [
   { icon: 'send',  label: 'Send',    primary: true,  route: 'transfer' },
-  { icon: 'qr',   label: 'Request', primary: false, route: 'transfer' },
+  { icon: 'qr',   label: 'Request', primary: false, route: 'transfer:request' },
   { icon: 'plus', label: 'Top up',  primary: false, route: '' },
-  { icon: 'bolt', label: 'Bills',   primary: false, route: 'transfer' },
+  { icon: 'calendar', label: 'Bills', primary: false, route: 'scheduled-payments' },
 ];
 
 // Account-card width + gap; keeps the horizontal carousel snapping exactly
@@ -67,7 +72,7 @@ const QUICK_ACTIONS = [
 const ACCOUNT_CARD_W = 222;
 const ACCOUNT_CARD_GAP = 12;
 
-export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: OverviewProps) {
+export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, amountsHidden, onToggleAmounts }: OverviewProps) {
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -78,6 +83,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
   const { onScroll, heroStyle } = useParallax(0.35);
 
   const { wallets, transactions, cards, goals, spendByCat, balanceTrend, monthly } = data;
+  const mine = new Set<string>(wallets.map((w: any) => w.id));
 
   const totalEUR = wallets.filter((w: any) => w.currency === 'EUR').reduce((s: number, w: any) => s + w.balance, 0);
   const recent = transactions.slice(0, 5);
@@ -124,7 +130,20 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
 
         <View style={styles.heroTop}>
           <View>
-            <Text style={styles.heroLabel}>Total balance</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.heroLabel}>Total balance</Text>
+              {onToggleAmounts && (
+                <PressableScale
+                  onPress={onToggleAmounts}
+                  haptics={false}
+                  hitSlop={14}
+                  accessibilityLabel={amountsHidden ? 'Show amounts' : 'Hide amounts'}
+                  accessibilityState={{ selected: !!amountsHidden }}
+                >
+                  <Icon name={amountsHidden ? 'eyeOff' : 'eye'} size={15} color={THEME.colors.text2} />
+                </PressableScale>
+              )}
+            </View>
             <BalanceDisplay value={totalEUR} formatter={(v) => money(v)} size={40} />
             <View style={{ marginTop: 8 }}>
               <Delta value={deltaBalance} />
@@ -132,7 +151,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
           </View>
           <View style={styles.heroFlowCol}>
             <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: 'rgba(52,211,153,0.18)' }]}>
+              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.pos, 0.18) }]}>
                 <Icon name="arrowDownLeft" size={14} color={THEME.colors.pos} />
               </View>
               <View>
@@ -143,7 +162,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
               </View>
             </View>
             <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: 'rgba(248,113,113,0.18)' }]}>
+              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.neg, 0.18) }]}>
                 <Icon name="arrowUpRight" size={14} color={THEME.colors.neg} />
               </View>
               <View>
@@ -186,13 +205,13 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
       <FadeSlideIn delay={100}>
         <View style={styles.servicesGrid}>
           {[
-            { icon: 'calendar', label: 'Payments', route: 'scheduled-payments', color: '#60a5fa' },
-            { icon: 'chart',    label: 'Budgets',  route: 'budgets',            color: '#a78bfa' },
-            { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: '#38bdf8' },
-            { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: '#fbbf24' },
+            { icon: 'calendar', label: 'Payments', route: 'scheduled-payments', color: THEME.colors.info },
+            { icon: 'chart',    label: 'Budgets',  route: 'budgets',            color: THEME.colors.violet },
+            { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: THEME.colors.sky },
+            { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: THEME.colors.warn },
           ].map(s => (
-            <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93}>
-              <View style={[styles.serviceIcon, { backgroundColor: s.color + '1A' }]}>
+            <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93} accessibilityRole="button" accessibilityLabel={s.label}>
+              <View style={[styles.serviceIcon, { backgroundColor: tint(s.color, 0.12) }]}>
                 <Icon name={s.icon} size={18} color={s.color} />
               </View>
               <Text style={styles.serviceLabel}>{s.label}</Text>
@@ -206,21 +225,21 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
         <Text style={styles.sectionTitle}>Accounts</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hScroll} snapToInterval={ACCOUNT_CARD_W + ACCOUNT_CARD_GAP} decelerationRate="fast">
           {wallets.map((wl: any) => {
-            const accentCol = wl.type === 'savings' ? '#a78bfa' : wl.type === 'travel' ? '#38bdf8' : THEME.colors.accent;
+            const accentCol = walletColor(wl.type);
             return (
-              <TouchableOpacity key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
+              <Tappable key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
                 style={[styles.accountCard, { borderTopColor: accentCol }]}
                 accessibilityRole="button"
-                accessibilityLabel={`${wl.name || 'Account'}, balance ${money(wl.balance, wl.currency)}`}
+                accessibilityLabel={`${walletLabel(wl)}, balance ${money(wl.balance, wl.currency)}`}
               >
                 <View style={styles.accTop}>
                   <View style={styles.accNameRow}>
                     <Icon name={wl.type === 'savings' ? 'targetRing' : wl.type === 'travel' ? 'plane' : 'card'} size={14} color={accentCol} />
-                    <Text style={styles.accName}>{wl.name || 'Account'}</Text>
+                    <Text style={styles.accName} numberOfLines={1}>{walletLabel(wl)}</Text>
                   </View>
                   <Text style={styles.accCurrency}>{wl.currency}</Text>
                 </View>
-                <Text style={[styles.accBalance, { color: accentCol }]}>{money(wl.balance, wl.currency)}</Text>
+                <Text style={[styles.accBalance, { color: accentCol }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{money(wl.balance, wl.currency)}</Text>
                 <View style={styles.accBottom}>
                   <Text style={styles.accIban} numberOfLines={1}>{wl.iban}</Text>
                   {(wl.interestRate || 0) > 0 ? (
@@ -231,7 +250,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
                     <Text style={styles.viewLabel}>View →</Text>
                   )}
                 </View>
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </ScrollView>
@@ -241,31 +260,40 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
       <FadeSlideIn delay={160} style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={styles.sectionTitle}>Recent activity</Text>
-          <TouchableOpacity onPress={() => navigate('transactions')} accessibilityRole="button" accessibilityLabel="See all transactions" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Tappable onPress={() => navigate('transactions')} accessibilityRole="button" accessibilityLabel="See all transactions" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.seeAll}>See all</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
         <View>
           {recent.map((t: any, idx: number) => {
-            const cat = t.type === 'deposit' ? 'deposit' : 'transfer';
-            const displayAmt = t.receiverWalletId && wallets.some((w: any) => w.id === t.receiverWalletId) ? t.amount : -t.amount;
+            const internal = txFlow(t, mine) === 'internal';
+            const cat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
+            const displayAmt = signedAmount(t, mine);
             return (
-              <View key={t.id} style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}>
+              <Tappable
+                key={t.id}
+                style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}
+                onPress={() => navigate(`tx:${t.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t.description}, ${internal ? 'between your accounts, ' + money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}`}
+              >
                 <CategoryIcon cat={cat} size={42} />
                 <View style={styles.txMeta}>
                   <Text style={styles.txDesc} numberOfLines={1}>{t.description}</Text>
                   <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : THEME.colors.text }]}>
-                    {money(displayAmt, t.currency || 'EUR', { signed: true })}
+                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : internal ? THEME.colors.text2 : THEME.colors.text }]}>
+                    {internal ? money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}
                   </Text>
                   <Text style={styles.txCur}>{t.currency || 'EUR'}</Text>
                 </View>
-              </View>
+              </Tappable>
             );
           })}
-          {recent.length === 0 && <Text style={styles.emptyText}>No recent activity yet.</Text>}
+          {recent.length === 0 && (
+            <EmptyState icon="list" title="No activity yet" body="Add money to your account and your payments will show up here." actionLabel="Top up" onAction={onTopup} framed={false} />
+          )}
         </View>
       </FadeSlideIn>
 
@@ -274,9 +302,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
         <FadeSlideIn delay={200} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>Spending</Text>
-            <TouchableOpacity onPress={() => navigate('analytics')} accessibilityRole="button" accessibilityLabel="Open analytics" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('analytics')} accessibilityRole="button" accessibilityLabel="Open analytics" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>Analytics</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <View style={{ gap: 10 }}>
             {topCats.map(c => {
@@ -307,9 +335,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
         <FadeSlideIn delay={240} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>My card</Text>
-            <TouchableOpacity onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel="Manage cards" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel="Manage cards" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>Manage</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <BankCard card={card} />
         </FadeSlideIn>
@@ -320,9 +348,9 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
         <FadeSlideIn delay={280} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>Goals</Text>
-            <TouchableOpacity onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel="See all goals" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Tappable onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel="See all goals" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.seeAll}>See all</Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
           <View style={{ gap: 14 }}>
             {goalsPreview.map((g: any) => {
@@ -334,7 +362,7 @@ export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading }: 
                   </Ring>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={styles.goalName}>{g.name}</Text>
+                      <Text style={[styles.goalName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>{g.name}</Text>
                       <Text style={[styles.goalPct, { color: catColor(g.hue) }]}>{pct}%</Text>
                     </View>
                     <AnimatedProgressBar pct={pct} color={catColor(g.hue)} style={{ marginTop: 6 }} />
@@ -397,10 +425,10 @@ const styles = themedSheet(() => StyleSheet.create({
   section: { gap: S.md },
   sectionTitle: { fontSize: 18, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.4 },
   hScroll: { gap: S.md, paddingRight: S.gap },
-  accountCard: { width: 228, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, borderRadius: R.xl, padding: S.gap, gap: S.md, borderTopWidth: 3, ...THEME.shadow.card },
+  accountCard: { width: ACCOUNT_CARD_W, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, borderRadius: R.xl, padding: S.gap, gap: S.md, borderTopWidth: 3, ...THEME.shadow.card },
   accTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  accNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  accName: { fontSize: 13, fontWeight: '600', color: THEME.colors.text },
+  accNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, marginRight: 8 },
+  accName: { fontSize: 13, fontWeight: '600', color: THEME.colors.text, flexShrink: 1 },
   accCurrency: { fontSize: 11, fontWeight: '700', color: THEME.colors.text3, letterSpacing: 0.5 },
   accBalance: { fontSize: 24, fontWeight: '800', color: THEME.colors.text, letterSpacing: -0.8 },
   accBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -421,7 +449,6 @@ const styles = themedSheet(() => StyleSheet.create({
   txTime: { fontSize: 11, color: THEME.colors.text3, marginTop: 3 },
   txAmt: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] as any },
   txCur: { fontSize: 10, color: THEME.colors.text3, marginTop: 1 },
-  emptyText: { color: THEME.colors.text3, fontSize: 13, textAlign: 'center', paddingVertical: S.gap },
 
   /* ── spending ── */
   catRow: { flexDirection: 'row', alignItems: 'center', gap: S.md },

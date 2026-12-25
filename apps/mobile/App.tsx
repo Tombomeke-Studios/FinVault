@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, Component } from 'react';
+import React, { useState, useCallback, useEffect, useRef, Component } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, StatusBar, TextInput, Alert, Platform, BackHandler, AppState } from 'react-native';
 import { ScreenAuth } from './src/screens/ScreenAuth';
 import { ScreenOverview } from './src/screens/ScreenOverview';
@@ -21,6 +21,7 @@ import { ScreenTransactionDetail } from './src/screens/ScreenTransactionDetail';
 import { Shell } from './src/components/Shell';
 import { money, Avatar } from './src/components/UI';
 import { MobileSheet } from './src/components/MobileExtras';
+import { SheetDepthView } from './src/components/Motion';
 import { ToastHost, useToasts } from './src/components/Toast';
 import { Icon } from './src/components/Icon';
 import { saveSession, loadSession, clearSession, tryRefreshSession, revokeSession } from './src/session';
@@ -30,13 +31,22 @@ import {
   storeBiometricCredential, readBiometricCredential, biometricDeviceId, clearBiometricCredential, thisDeviceName,
 } from './src/accounts';
 import { findAccount, initialsOf, type SavedAccount } from './src/lib/accounts';
+import { sanitizeAmountInput } from './src/lib/validate';
 import { THEME, themedSheet, setAppTheme, persistThemeConfig, loadPersistedThemeConfig } from './src/theme';
-import { registerForPushNotifications, sendTokenToServer } from './src/push';
+import { loadPushEnabled, registerForPushNotifications, sendTokenToServer } from './src/push';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from './src/haptics';
 import { SuccessOverlay } from './src/components/SuccessOverlay';
+import { loadAmountsHidden, setAmountsHidden } from './src/privacy';
 import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
+import { monthKey, monthlyCashflow, txFlow } from './src/lib/flow';
+import { categorize } from './src/lib/categories';
+import { popRoute, pushRoute, routeBase } from './src/lib/routes';
+import { authFetch, setAuthHandlers } from './src/api';
+import { errorText } from './src/lib/apiError';
+import { walletLabel } from './src/lib/wallets';
+import type { PayeeCheck } from './src/lib/payee';
 
 // ── Global error boundary — catches render-time crashes in production ──────────
 interface EBState { error: Error | null; }
@@ -46,13 +56,30 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
   componentDidCatch(e: Error, info: React.ErrorInfo) {
     console.error('[ErrorBoundary] Caught:', e.message, info.componentStack);
   }
+  // Customers get a calm message and a way back (#145, B30); the message and
+  // stack are for developers only. Restart remounts the app, which restores
+  // the saved session, so nobody has to sign in again.
   render() {
     if (!this.state.error) return this.props.children;
+    const c = THEME.colors;
     return (
-      <View style={{ flex: 1, backgroundColor: '#16161c', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-        <Text style={{ color: '#fb7185', fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>FinVault — Crash</Text>
-        <Text style={{ color: '#f7f7f9', fontSize: 13, textAlign: 'center', marginBottom: 8 }}>{this.state.error.message}</Text>
-        <Text style={{ color: '#8c8c9e', fontSize: 11, textAlign: 'center' }}>{this.state.error.stack?.slice(0, 400)}</Text>
+      <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+        <Text accessibilityRole="header" style={{ color: c.text, fontSize: 20, fontWeight: '700', marginBottom: 8 }}>Something went wrong</Text>
+        <Text style={{ color: c.text2, fontSize: 14, textAlign: 'center', marginBottom: 24, lineHeight: 20 }}>
+          FinVault hit an unexpected problem. Your money is safe — restart the app to carry on.
+        </Text>
+        <TouchableOpacity
+          onPress={() => this.setState({ error: null })}
+          accessibilityRole="button"
+          style={{ backgroundColor: c.accent, paddingHorizontal: 28, minHeight: 48, borderRadius: 24, justifyContent: 'center' }}
+        >
+          <Text style={{ color: c.onAccent, fontSize: 15, fontWeight: '700' }}>Restart</Text>
+        </TouchableOpacity>
+        {__DEV__ ? (
+          <Text style={{ color: c.text3, fontSize: 11, textAlign: 'center', marginTop: 24 }}>
+            {this.state.error.message}{'\n'}{this.state.error.stack?.slice(0, 400)}
+          </Text>
+        ) : null}
       </View>
     );
   }
@@ -155,8 +182,8 @@ interface MonthlyBar {
   out: number;
 }
 
-function buildMockData(firstName: string, lastName: string, email: string, wallets: Wallet[], transactions: Transaction[], cards: CardItem[], goals: Goal[], plan = 'Metal'): AppData {
-  const initials = `${firstName[0]}${lastName[0]}`.toUpperCase();
+function buildMockData(firstName: string, lastName: string, email: string, wallets: Wallet[], transactions: Transaction[], cards: CardItem[], goals: Goal[], plan = 'Metal', memberSince = ''): AppData {
+  const initials = (`${firstName[0] ?? ''}${lastName[0] ?? ''}` || '?').toUpperCase();
 
   // 1. Calculate active wallets IDs
   const myWalletIds = new Set(wallets.map(w => w.id));
@@ -169,31 +196,20 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
     shopping:  { label: 'Shopping',  amount: 0, hue: 320 },
     subs:      { label: 'Subs',      amount: 0, hue: 300 },
     bills:     { label: 'Bills',     amount: 0, hue: 200 },
+    travel:    { label: 'Travel',    amount: 0, hue: 190 },
     other:     { label: 'Other',     amount: 0, hue: 265 },
   };
 
   let totalOutgoing = 0;
+  // Spending by category is this calendar month's, like the totals beside it (#140).
+  const thisMonth = monthKey(new Date());
   transactions.forEach(t => {
     const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-    
-    if (isOutgoing) {
+    // A move between my own wallets is not spending (#142).
+    if (monthKey(new Date(t.createdAt)) === thisMonth && txFlow(t, myWalletIds) === 'out') {
       totalOutgoing += amt;
-      const desc = (t.description || '').toLowerCase();
-      let cat = 'other';
-      if (desc.includes('albert') || desc.includes('groceries') || desc.includes('supermarket') || desc.includes('ah') || desc.includes('heijn') || desc.includes('cart')) {
-        cat = 'groceries';
-      } else if (desc.includes('uber') || desc.includes('transport') || desc.includes('taxi') || desc.includes('train') || desc.includes('plane') || desc.includes('air') || desc.includes('travel')) {
-        cat = 'transport';
-      } else if (desc.includes('restaurant') || desc.includes('coffee') || desc.includes('starbucks') || desc.includes('dining') || desc.includes('cafe') || desc.includes('food')) {
-        cat = 'dining';
-      } else if (desc.includes('spotify') || desc.includes('netflix') || desc.includes('premium') || desc.includes('subs') || desc.includes('youtube')) {
-        cat = 'subs';
-      } else if (desc.includes('bill') || desc.includes('rent') || desc.includes('utilities') || desc.includes('invoice') || desc.includes('tax') || desc.includes('bolt')) {
-        cat = 'bills';
-      } else if (desc.includes('shopping') || desc.includes('amazon') || desc.includes('bol') || desc.includes('clothes') || desc.includes('buy') || desc.includes('bag')) {
-        cat = 'shopping';
-      }
+      // Whole-word matching, shared with Analytics (#140).
+      const { cat } = categorize(t.description);
       catSums[cat].amount += amt;
     }
   });
@@ -206,33 +222,8 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
     spendByCat.push({ cat: 'other', label: 'Other', amount: 0, hue: 265 });
   }
 
-  // 3. Compute dynamic monthly cashflow (In vs Out)
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthlyMap: Record<string, { in: number; out: number; sortKey: number }> = {};
-
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const label = monthNames[d.getMonth()];
-    monthlyMap[label] = { in: 0, out: 0, sortKey: d.getTime() };
-  }
-
-  transactions.forEach(t => {
-    const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const date = new Date(t.createdAt);
-    const label = monthNames[date.getMonth()];
-    const isIncoming = t.receiverWalletId && myWalletIds.has(t.receiverWalletId);
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-
-    if (monthlyMap[label]) {
-      if (isIncoming) monthlyMap[label].in += amt;
-      if (isOutgoing) monthlyMap[label].out += amt;
-    }
-  });
-
-  const monthly: MonthlyBar[] = Object.entries(monthlyMap)
-    .sort((a, b) => a[1].sortKey - b[1].sortKey)
-    .map(([m, val]) => ({ m, in: Math.round(val.in), out: Math.round(val.out) }));
+  // 3. Monthly cash flow (in vs out), keyed by year-month; own-account moves left out (#142).
+  const monthly: MonthlyBar[] = monthlyCashflow(transactions, myWalletIds, new Date());
 
   // 4. Balance Trend — deterministic, reconstructed from monthly cashflow
   const currentBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
@@ -246,7 +237,7 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
   // Elevated goals state passed down
 
   return {
-    user: { firstName, lastName, email, initials, plan: `FinVault ${plan}`, memberSince: '2024' },
+    user: { firstName, lastName, email, initials, plan: `FinVault ${plan}`, memberSince },
     wallets, transactions, cards, goals, spendByCat, monthly, balanceTrend,
   };
 }
@@ -417,6 +408,18 @@ function AppContent() {
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioLabel, setBioLabel] = useState('Biometrics');
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Privacy mode (#129): money() reads the module flag; this state re-renders
+  // (and remounts, via the root key) the tree when it flips.
+  const [hideAmounts, setHideAmounts] = useState(false);
+  useEffect(() => { loadAmountsHidden().then(setHideAmounts); }, []);
+  const toggleHideAmounts = useCallback(() => {
+    setHideAmounts(prev => {
+      const next = !prev;
+      setAmountsHidden(next);
+      haptic.select();
+      return next;
+    });
+  }, []);
   // Full-screen success moment for money moved from App-level flows (#127).
   const [success, setSuccess] = useState<{ title: string; amount: number; currency: string; detail?: string } | null>(null);
   // Remounts the sign-in screen in a given starting state (switch / add account).
@@ -465,7 +468,11 @@ function AppContent() {
   }, []);
 
   // --- Navigation & Overlays ---
-  const [route, setRoute] = useState('overview');
+  // Route history (#144): back follows where you came from (lib/routes.ts).
+  const [history, setHistory] = useState<string[]>(['overview']);
+  const route = history[history.length - 1];
+  const setRoute = useCallback((next: string) => setHistory(h => pushRoute(h, next)), []);
+  const goBack = useCallback(() => setHistory(h => popRoute(h) ?? h), []);
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositWalletId, setDepositWalletId] = useState('');
   const [depositAmt, setDepositAmt] = useState('');
@@ -495,17 +502,17 @@ function AppContent() {
   // Non-blocking toast feedback (Alert is reserved for destructive confirms).
   const { toasts, fire, dismiss } = useToasts();
 
-  // Android hardware back: step back to overview before letting the OS exit.
+  // Android hardware back: one step back through the history; on Home with
+  // nothing behind it, let the OS leave the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route !== 'overview') {
-        setRoute('overview');
-        return true;
-      }
-      return false; // on overview → default behavior (exit)
+      const prev = popRoute(history);
+      if (!prev) return false;
+      setHistory(prev);
+      return true;
     });
     return () => sub.remove();
-  }, [route]);
+  }, [history]);
 
   const setupMockSession = useCallback(() => {
     setRawUser({ id: 'mock-u', email: 'tom@finvault.com', profile: { firstName: 'Tom', lastName: 'Bomeke' } });
@@ -554,7 +561,7 @@ function AppContent() {
   const fetchWallets = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/wallets`, {
+      const res = await authFetch(`${API_URL}/api/wallets`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setWallets(await res.json());
@@ -566,7 +573,7 @@ function AppContent() {
   const fetchTransactions = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/transactions`, {
+      const res = await authFetch(`${API_URL}/api/transactions`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setTransactions(await res.json());
@@ -628,7 +635,7 @@ function AppContent() {
   const fetchCards = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/cards`, {
+      const res = await authFetch(`${API_URL}/api/cards`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setCards(await res.json());
@@ -638,7 +645,7 @@ function AppContent() {
   const fetchGoals = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/goals`, {
+      const res = await authFetch(`${API_URL}/api/goals`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setGoals(await res.json());
@@ -648,7 +655,7 @@ function AppContent() {
   const fetchBeneficiaries = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/beneficiaries`, {
+      const res = await authFetch(`${API_URL}/api/beneficiaries`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setBeneficiaries(await res.json());
@@ -658,7 +665,7 @@ function AppContent() {
   const fetchNotificationCount = useCallback(async () => {
     if (!token || token === 'mock-token') return;
     try {
-      const res = await fetch(`${API_URL}/api/notifications`, {
+      const res = await authFetch(`${API_URL}/api/notifications`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -680,7 +687,7 @@ function AppContent() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/api/users/profile`, {
+      const res = await authFetch(`${API_URL}/api/users/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -692,15 +699,17 @@ function AppContent() {
         fetchGoals();
         fetchBeneficiaries();
         fetchNotificationCount();
-        registerForPushNotifications().then(pt => { if (pt && token) sendTokenToServer(API_URL, token, pt); });
+        loadPushEnabled().then(on => (on ? registerForPushNotifications() : null)).then(pt => { if (pt && token) sendTokenToServer(API_URL, token, pt); });
       } else {
         // Access token expired/invalid — try one silent refresh before signing out.
         const refreshed = await tryRefreshSession(API_URL);
         if (refreshed) {
           setToken(refreshed);
-        } else {
+        } else if (refreshed === null) {
           await clearSession();
           setToken(null);
+        } else if (!DEMO_MODE_ENABLED) {
+          fire('Offline', UNREACHABLE_MESSAGE, 'error');
         }
       }
     } catch {
@@ -809,7 +818,7 @@ function AppContent() {
   const linkBiometric = async (): Promise<boolean> => {
     if (!token || token === 'mock-token' || !activeEmail) return false;
     try {
-      const res = await fetch(`${API_URL}/api/auth/biometric/enroll`, {
+      const res = await authFetch(`${API_URL}/api/auth/biometric/enroll`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: thisDeviceName() }),
@@ -819,7 +828,7 @@ function AppContent() {
       const stored = await storeBiometricCredential(activeEmail, body, `Scan to link ${bioLabel.toLowerCase()} to ${activeEmail}`);
       if (!stored) {
         // Cancelled the scan: withdraw the credential the server just issued.
-        fetch(`${API_URL}/api/users/biometric-devices/${body.deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        authFetch(`${API_URL}/api/users/biometric-devices/${body.deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
         fire(`${bioLabel} not linked`, 'The scan was cancelled.', 'info');
         return false;
       }
@@ -836,7 +845,7 @@ function AppContent() {
     if (!activeEmail) return;
     const deviceId = await biometricDeviceId(activeEmail);
     if (deviceId && token && token !== 'mock-token') {
-      await fetch(`${API_URL}/api/users/biometric-devices/${deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      await authFetch(`${API_URL}/api/users/biometric-devices/${deviceId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
     await clearBiometricCredential(activeEmail);
     setAccounts(await patchAccount(activeEmail, { biometric: false }));
@@ -909,6 +918,35 @@ function AppContent() {
     setAuthEntry(e => ({ n: e.n + 1, ...entry }));
   };
 
+  // A refreshed token replaces the old one everywhere; a refused refresh signs
+  // out with a message instead of leaving a frozen app (#138).
+  const logoutRef = useRef(handleLogout);
+  logoutRef.current = handleLogout;
+  useEffect(() => {
+    setAuthHandlers({
+      onToken: t => setToken(t),
+      onExpired: () => {
+        logoutRef.current();
+        fire('Signed out', 'Your session ended. Sign in again to continue.', 'info');
+      },
+    });
+  }, [fire]);
+
+  // Insights compares spending with the Budgets screen's limits, not a local
+  // number that reset to €2,000 on every visit (#140). null = no budgets set.
+  const [budgetTotal, setBudgetTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (route !== 'analytics' || !token || token === 'mock-token') return;
+    authFetch(`${API_URL}/api/budgets?month=${monthKey(new Date())}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then((list: { monthlyLimit: number }[] | null) => {
+        if (!list) return;
+        const sum = list.reduce((s, b) => s + (Number(b.monthlyLimit) || 0), 0);
+        setBudgetTotal(sum > 0 ? sum : null);
+      })
+      .catch(() => {});
+  }, [route, token]);
+
   // Account switcher (#121): one active session at a time, so switching signs
   // out of the current account and into the other — with its own biometrics
   // when linked, otherwise its password.
@@ -938,7 +976,7 @@ function AppContent() {
       return true;
     }
     try {
-      const res = await fetch(`${API_URL}/api/users/plan`, {
+      const res = await authFetch(`${API_URL}/api/users/plan`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ plan: newPlan })
@@ -975,7 +1013,7 @@ function AppContent() {
 
     if (token && token !== 'mock-token') {
       try {
-        const res = await fetch(`${API_URL}/api/transactions/transfer`, {
+        const res = await authFetch(`${API_URL}/api/transactions/transfer`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1016,7 +1054,7 @@ function AppContent() {
 
   const handleRequest = async (email: string, amount: number, desc: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ recipientEmail: email, amount, description: desc || 'Payment request', currency: 'EUR' }),
@@ -1039,7 +1077,7 @@ function AppContent() {
   const lookupReference = async (reference: string): Promise<ReferenceRequest | null> => {
     if (!token || token === 'mock-token') return null;
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       return res.ok ? await res.json() : null;
@@ -1048,9 +1086,21 @@ function AppContent() {
     }
   };
 
+  // Verification of Payee before a send (#141); null = the check could not be made.
+  const checkPayee = async (target: { email?: string; iban?: string }, name: string): Promise<PayeeCheck | null> => {
+    if (!token || token === 'mock-token') return null;
+    const q = new URLSearchParams({ name, ...(target.iban ? { iban: target.iban } : { email: target.email || '' }) });
+    try {
+      const res = await authFetch(`${API_URL}/api/transactions/payee-check?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  };
+
   const payReference = async (reference: string, amount: number): Promise<boolean> => {
     try {
-      const res = await fetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}/pay`, {
+      const res = await authFetch(`${API_URL}/api/invoices/payment-requests/by-reference/${encodeURIComponent(reference)}/pay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ amount }),
@@ -1079,7 +1129,7 @@ function AppContent() {
     const wallet = wallets.find(w => w.id === selectedId) || wallets[0];
 
     if (token && token !== 'mock-token') {
-      fetch(`${API_URL}/api/wallets/deposit`, {
+      authFetch(`${API_URL}/api/wallets/deposit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1095,7 +1145,7 @@ function AppContent() {
           return;
         }
         if (res.ok) {
-          const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+          const wName = walletLabel(wallet);
           fire('Deposit added', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
           // After the sheet has closed: iOS drops a modal opened while another is dismissing.
           setTimeout(() => setSuccess({ title: 'Money added', amount: val, currency: wallet.currency || 'EUR', detail: `to ${wName}` }), 320);
@@ -1121,7 +1171,7 @@ function AppContent() {
         setDepositLoading(false);
         setDepositAmt('');
         setDepositOpen(false);
-        const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+        const wName = walletLabel(wallet);
         fire('Deposit added (Demo)', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
       });
       return;
@@ -1137,7 +1187,7 @@ function AppContent() {
       setDepositLoading(false);
       setDepositAmt('');
       setDepositOpen(false);
-      const wName = wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking');
+      const wName = walletLabel(wallet);
       fire('Deposit added (Demo)', `${money(val, wallet.currency)} deposited into your ${wName} account.`, 'success');
     }, 800);
   };
@@ -1145,11 +1195,11 @@ function AppContent() {
   const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<void> => {
     const fromWallet = wallets.find(w => w.id === fromWalletId);
     const toWallet   = wallets.find(w => w.id === toWalletId);
-    if (!fromWallet || !toWallet) { Alert.alert('Error', 'Account not found.'); return; }
+    if (!fromWallet || !toWallet) { fire('Account not found', 'Refresh and try again.', 'error'); return; }
 
     if (token && token !== 'mock-token') {
       try {
-        const res = await fetch(`${API_URL}/api/transactions/own-transfer`, {
+        const res = await authFetch(`${API_URL}/api/transactions/own-transfer`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ fromWalletId, toWalletId, amount, description })
@@ -1162,12 +1212,11 @@ function AppContent() {
             return w;
           }));
           setTransactions(prev => [result.transaction, ...prev]);
-          fire('Transfer complete', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
-          setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${toWallet.name || (toWallet.type === 'savings' ? 'Savings Vault' : toWallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}` }), 320);
+          fire('Transfer complete', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
+          setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${walletLabel(toWallet)}` }), 320);
           return;
         } else {
-          const err = await res.json();
-          Alert.alert('Transfer failed', err.error || err.message || 'Could not complete transfer.');
+          fire('Transfer failed', await errorText(res, 'Could not complete the transfer.'), 'error');
           return;
         }
       } catch {
@@ -1191,16 +1240,19 @@ function AppContent() {
       receiverWalletId: toWalletId,
       amount, currency: fromWallet.currency,
       status: 'confirmed', type: 'transfer',
-      description: description || `Transfer: ${fromWallet.name} → ${toWallet.name}`,
+      description: description || `Transfer: ${walletLabel(fromWallet)} → ${walletLabel(toWallet)}`,
       createdAt: new Date().toISOString()
     } as Transaction, ...prev]);
-    fire('Transfer complete (Demo)', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
+    fire('Transfer complete (Demo)', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
   };
 
-  const firstName = rawUser?.profile?.firstName || rawUser?.firstName || 'Tom';
-  const lastName  = rawUser?.profile?.lastName  || rawUser?.lastName  || 'Bomeke';
-  const email     = rawUser?.email || 'tom@finvault.com';
-  const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard');
+  // Never someone else's name: without a profile name, use the email's local part (#140).
+  const email     = rawUser?.email || activeEmail || '';
+  const emailName = email.split('@')[0] ? email.split('@')[0].charAt(0).toUpperCase() + email.split('@')[0].slice(1) : 'You';
+  const firstName = rawUser?.profile?.firstName || rawUser?.firstName || emailName;
+  const lastName  = rawUser?.profile?.lastName  || rawUser?.lastName  || '';
+  const memberSince = rawUser?.createdAt ? String(new Date(rawUser.createdAt).getFullYear()) : '';
+  const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard', memberSince);
 
   const renderScreen = () => {
     // Transaction detail routing: 'tx:transactionId'
@@ -1213,8 +1265,8 @@ function AppContent() {
           <ScreenTransactionDetail
             transaction={tx}
             isIncoming={isIncoming}
-            onBack={() => setRoute('transactions')}
-            onDispute={() => setRoute('disputes')}
+            onBack={goBack}
+            onDispute={() => setRoute(`disputes:${tx.id}`)}
           />
         );
       }
@@ -1228,20 +1280,24 @@ function AppContent() {
           data={appData}
           navigate={setRoute}
           onOwnTransfer={handleOwnTransfer}
+          fire={fire}
         />
       );
     }
-    switch (route) {
+    // `page:argument` routes (#144): `disputes:<txId>` opens the report for that
+    // transaction, `transfer:request` opens Send on its Request tab.
+    const routeArg = route.includes(':') ? route.slice(route.indexOf(':') + 1) : undefined;
+    switch (routeBase(route)) {
       case 'overview':
-        return <ScreenOverview loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
       case 'transactions':
-        return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} />;
+        return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'transfer':
-        return <ScreenTransfer data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} />;
+        return <ScreenTransfer key={route} initialMode={routeArg === 'request' ? 'request' : 'send'} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} checkPayee={checkPayee} />;
       case 'cards':
         return <ScreenCards data={appData} fire={fire} cards={cards} setCards={setCards} token={token} apiUrl={API_URL} navigate={setRoute} />;
       case 'analytics':
-        return <ScreenAnalytics data={appData} />;
+        return <ScreenAnalytics data={appData} monthlyBudget={budgetTotal} onOpenBudgets={() => setRoute('budgets')} />;
       case 'savings':
         return <ScreenSavings data={appData} fire={fire} goals={goals} setGoals={setGoals} wallets={wallets} setWallets={setWallets} setTransactions={setTransactions} token={token} apiUrl={API_URL} />;
       case 'settings':
@@ -1251,34 +1307,36 @@ function AppContent() {
           onSwitchAccount={() => setSwitcherOpen(true)}
           savedAccountCount={accounts.length} />;
       case 'scheduled-payments':
-        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} />;
+        return <ScreenScheduledPayments token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={goBack} />;
       case 'budgets':
-        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} />;
+        return <ScreenBudgets token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'notifications':
-        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('overview')} />;
+        return <ScreenNotifications token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onUnreadChange={setUnreadNotifications} />;
       case 'security':
-        return <ScreenSecurityCenter token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} onPasswordChanged={(at, rt) => { setToken(at); saveSession(at, rt); forgetLocalBiometricLink(); }}
+        return <ScreenSecurityCenter token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPasswordChanged={(at, rt) => { setToken(at); saveSession(at, rt); forgetLocalBiometricLink(); }}
           thisDeviceId={thisDeviceId} onThisDeviceRevoked={forgetLocalBiometricLink} bioLabel={bioLabel} />;
       case 'mandates':
-        return <ScreenMandates token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} />;
+        return <ScreenMandates token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'fx-exchange':
-        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={() => setRoute('overview')} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={goBack} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
       case 'invoices':
-        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={() => setRoute('settings')} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
       case 'disputes':
-        return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={() => setRoute('settings')} />;
+        return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={goBack} reportTxId={routeArg} />;
       default:
-        return <ScreenOverview loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
     }
   };
 
   return (
     // Key forces a clean remount on theme switch so every component re-reads
     // the mutated THEME object (inline styles + themedSheet proxies).
-    <View key={`${theme.mode}-${theme.accent}`} style={[styles.container, { paddingTop: insets.top }]}>
+    <View key={`${theme.mode}-${theme.accent}-${hideAmounts ? 'h' : 'v'}`} style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle={THEME.statusBarStyle} backgroundColor={THEME.colors.bg} />
 
-      {/* Session restore splash, Auth screen, or Main application shell */}
+      {/* Session restore splash, Auth screen, or Main application shell.
+          SheetDepthView lets it recede while a bottom sheet is open. */}
+      <SheetDepthView>
       {restoring ? (
         <View style={styles.splash}>
           <View style={styles.splashLogo}>
@@ -1308,6 +1366,7 @@ function AppContent() {
           {renderScreen()}
         </Shell>
       )}
+      </SheetDepthView>
 
       {/* Plan upgrade sheet */}
       <UpgradePlanSheet
@@ -1420,7 +1479,7 @@ function AppContent() {
                   activeOpacity={0.7}
                 >
                   <Text style={{ color: THEME.colors.text, fontWeight: '700', fontSize: 13 }}>
-                    {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                    {walletLabel(w)}
                   </Text>
                   <Text style={{ color: THEME.colors.text3, fontSize: 11 }}>
                     {w.iban ? `${w.iban.substring(w.iban.length - 4)}` : ''}
@@ -1434,7 +1493,7 @@ function AppContent() {
           <TextInput
             style={styles.amountInput}
             value={depositAmt}
-            onChangeText={v => setDepositAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setDepositAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"

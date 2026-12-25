@@ -2,14 +2,15 @@ name: Build Mobile (EAS)
 
 on:
   push:
-    # Production AAB only on main — dev preview builds are manual-only
-    # to conserve EAS credits.
+    # main builds the installable preview APK (the app is not on the Play
+    # Store yet, #133); other branches build only on manual dispatch, to
+    # conserve EAS credits.
     branches: [ main ]
     paths:
       - 'apps/mobile/**'
       - 'package-lock.json'
       - '.github/workflows/build-mobile.yml'
-  # Manual dispatch: preview (dev APK for testing) or production (AAB).
+  # Manual dispatch: preview (installable APK) or production (Play Store AAB).
   workflow_dispatch:
     inputs:
       profile:
@@ -68,7 +69,9 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "profile=${{ inputs.profile }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.ref_name }}" = "main" ]; then
-            echo "profile=production" >> "$GITHUB_OUTPUT"
+            # Installable APK, not the store AAB (#133). Switch back to
+            # production once the app is published on the Play Store.
+            echo "profile=preview" >> "$GITHUB_OUTPUT"
           else
             echo "profile=preview" >> "$GITHUB_OUTPUT"
           fi

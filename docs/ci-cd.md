@@ -10,7 +10,7 @@ workflow, update this file in the same commit (CLAUDE.md §5).
 | File | Trigger | What it does |
 |---|---|---|
 | `validate.yml` | push to `dev`/`staging`/`main`; **every PR** (any base branch) | Install → Prisma generate → build `shared/` → build all workspaces (type-check) → `vitest run` |
-| `build-mobile.yml` | push to `main` touching `apps/mobile/**`; manual dispatch | Triggers an EAS Build server-side: `preview` APK (manual), `production` AAB from `main`. No-op until the `EXPO_TOKEN` secret exists (#49) |
+| `build-mobile.yml` | push to `main` touching `apps/mobile/**`; manual dispatch | Triggers an EAS Build server-side: `preview` APK from `main` (#133) and on manual runs; `production` AAB only when picked on a manual run. No-op until the `EXPO_TOKEN` secret exists (#49) |
 | `build-account.yml` | push to `main`/`staging` touching `services/account-service/**` | Docker build → push to GHCR |
 | `build-wallet.yml` | push to `main`/`staging` touching `services/wallet-transaction-service/**` | Docker build → push to GHCR |
 | `build-gateway.yml` | push to `main`/`staging` touching `services/gateway/**` | Docker build → push to GHCR |
@@ -54,13 +54,15 @@ on:
 The mobile app is not part of `validate.yml`'s build (no build script; see CLAUDE.md §6),
 so it has its own lane that hands the actual compilation to EAS Build:
 
-- **Triggers:** push to `dev` or `main` filtered to `apps/mobile/**`,
+- **Triggers:** push to `main` filtered to `apps/mobile/**`,
   `package-lock.json` (hoisted native deps live in the root lockfile), and the
   workflow file itself — backend-only pushes must not burn EAS build quota.
   `workflow_dispatch` allows manual runs with an explicit profile choice.
-- **Profile mapping:** `dev` → `preview` (sideloadable APK, internal distribution);
-  `main` → `production` (signed AAB for the Play Store). Profiles are defined in
-  `apps/mobile/eas.json`.
+- **Profile mapping:** `main` → `preview` (installable APK, internal distribution; #133:
+  the app is not on the Play Store, and an AAB cannot be installed directly). A manual
+  *Run workflow* chooses `preview` (default) or `production` (signed AAB for the Play
+  Store). Switch the `main` mapping back to `production` once the app is published.
+  Profiles are defined in `apps/mobile/eas.json`.
 - **Token guard:** the first step checks the `EXPO_TOKEN` repository secret
   (an Expo access token — expo.dev → Account settings → Access tokens, #49). If it's
   missing, every later step is skipped and the run stays green with a `::warning::` —

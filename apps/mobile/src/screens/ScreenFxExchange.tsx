@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money } from '../components/UI';
-import { FadeSlideIn } from '../components/Motion';
+import { money, ScreenHeader } from '../components/UI';
+import { FadeSlideIn, Tappable } from '../components/Motion';
+import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet } from '../theme';
+import { authFetch } from '../api';
 
 interface Props {
   token: string | null;
@@ -26,7 +28,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
   const fetchRates = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch(`${apiUrl}/api/fx/rates`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await authFetch(`${apiUrl}/api/fx/rates`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setRates(await res.json());
     } catch { /* offline */ }
   }, [token, apiUrl]);
@@ -43,7 +45,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
     if (!fromWallet || !toWallet || val <= 0 || !rate) return;
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/fx/exchange`, {
+      const res = await authFetch(`${apiUrl}/api/fx/exchange`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ fromWalletId: fromWallet.id, toWalletId: toWallet.id, amount: val, fromCurrency, toCurrency }),
@@ -61,14 +63,14 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 88 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 88 }}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
+    >
       <FadeSlideIn delay={0}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }} accessibilityRole="button" accessibilityLabel="Go back">
-            <Icon name="arrowLeft" size={22} color={THEME.colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Currency Exchange</Text>
-        </View>
+        <ScreenHeader title="Currency Exchange" onBack={onBack} />
       </FadeSlideIn>
 
       <FadeSlideIn delay={60}>
@@ -76,9 +78,9 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>From</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => wallets.some(w => w.currency === c)).map(c => (
-              <TouchableOpacity key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: fromCurrency === c }} accessibilityLabel={`From ${c}`}>
                 <Text style={[styles.chipText, fromCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           {fromWallet && <Text style={styles.balance}>Balance: {money(fromWallet.balance, fromWallet.currency)}</Text>}
@@ -88,7 +90,7 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
             placeholder="Amount"
             placeholderTextColor={THEME.colors.text3}
             value={amt}
-            onChangeText={setAmt}
+            onChangeText={v => setAmt(sanitizeAmountInput(v))}
             keyboardType="decimal-pad"
           />
 
@@ -100,9 +102,9 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
           <Text style={styles.label}>To</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             {CURRENCIES.filter(c => c !== fromCurrency).map(c => (
-              <TouchableOpacity key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)}>
+              <Tappable key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: toCurrency === c }} accessibilityLabel={`To ${c}`}>
                 <Text style={[styles.chipText, toCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           {toWallet && <Text style={styles.balance}>Balance: {money(toWallet.balance, toWallet.currency)}</Text>}
@@ -113,13 +115,13 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
             </View>
           )}
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.ctaBtn, { marginTop: 16 }, (!fromWallet || !toWallet || val <= 0 || !rate) && { opacity: 0.5 }]}
             onPress={exchange}
             disabled={loading || !fromWallet || !toWallet || val <= 0 || !rate}
           >
             <Text style={styles.ctaBtnText}>{loading ? 'Exchanging...' : 'Exchange'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </FadeSlideIn>
     </ScrollView>
@@ -128,8 +130,6 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingHorizontal: 16, paddingTop: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: THEME.colors.text, flex: 1, letterSpacing: -0.5 },
   card: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line, padding: 24, marginHorizontal: 16, elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.14, shadowRadius: 8 },
   label: { color: THEME.colors.text3, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 10 },
   balance: { color: THEME.colors.text3, fontSize: 12, marginBottom: 12 },

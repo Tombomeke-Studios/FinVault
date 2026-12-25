@@ -125,13 +125,14 @@ model ScheduledPayment {
   targetEmail     String?
   targetIban      String?
   targetName      String   @default("")
+  ownerEmail      String   @default("") // the payer's email, for the receipt and ledger reason when it runs (#140)
   amount          Float
   currency        String   @default("EUR")
   description     String   @default("")
   frequency       String   // once, daily, weekly, monthly
   nextRunAt       DateTime
   lastRunAt       DateTime?
-  status          String   @default("active") // active, paused, completed, failed
+  status          String   @default("active") // active, paused, completed, cancelled, failed
   createdAt       DateTime @default(now())
 }
 

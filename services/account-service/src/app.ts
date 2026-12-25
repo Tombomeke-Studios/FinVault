@@ -627,6 +627,19 @@ app.get('/users/profile-by-email', requireServiceSecret, async (req, res) => {
   }
 });
 
+// Internal: the holder behind a wallet's userId, for the payee name check (#141).
+app.get('/users/profile-by-id', requireServiceSecret, async (req, res) => {
+  const id = req.query.id as string;
+  if (!id) return res.status(400).json({ error: 'id parameter required' });
+  try {
+    const user = await prisma.user.findUnique({ where: { id }, include: { profile: true } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.status(200).json({ id: user.id, profile: user.profile });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Failed lookup', message: error.message });
+  }
+});
+
 app.get('/users/audit-logs', authenticateToken, async (req, res) => {
   const tokenUser = (req as any).user;
 

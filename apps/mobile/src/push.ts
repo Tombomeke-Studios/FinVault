@@ -1,5 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { authFetch } from './api';
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -86,10 +88,44 @@ export async function registerForPushNotifications(): Promise<string | null> {
 
 export async function sendTokenToServer(apiUrl: string, authToken: string, pushToken: string) {
   try {
-    await fetch(`${apiUrl}/api/users/push-token`, {
+    await authFetch(`${apiUrl}/api/users/push-token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({ pushToken }),
     });
   } catch { /* best effort */ }
+}
+
+// ── The "Push transaction notifications" switch (#140) ─────────────────────
+// It used to be local state that saved nothing and reset on every visit.
+// Off removes this account's push token on the server, so nothing is sent;
+// on registers it again. The choice is kept on this phone, and sign-in only
+// registers a token while it is on.
+const PUSH_OFF_KEY = 'finvault.pushOff';
+
+export async function loadPushEnabled(): Promise<boolean> {
+  try { return (await SecureStore.getItemAsync(PUSH_OFF_KEY)) !== '1'; } catch { return true; }
+}
+
+/** Applies the choice on the server; false when it could not (no permission, offline). */
+export async function setPushEnabled(apiUrl: string, authToken: string, enabled: boolean): Promise<boolean> {
+  try {
+    if (enabled) {
+      const pushToken = await registerForPushNotifications();
+      if (!pushToken) return false;
+      const res = await authFetch(`${apiUrl}/api/users/push-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ pushToken }),
+      });
+      if (!res.ok) return false;
+    } else {
+      const res = await authFetch(`${apiUrl}/api/users/push-token`, { method: 'DELETE', headers: { Authorization: `Bearer ${authToken}` } });
+      if (!res.ok) return false;
+    }
+    await SecureStore.setItemAsync(PUSH_OFF_KEY, enabled ? '0' : '1');
+    return true;
+  } catch {
+    return false;
+  }
 }

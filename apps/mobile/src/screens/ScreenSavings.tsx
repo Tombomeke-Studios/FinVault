@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Ring, catColor } from '../components/UI';
+import { money, Ring, catColor, EmptyState } from '../components/UI';
 import { MobileSheet } from '../components/MobileExtras';
-import { FadeSlideIn, AnimatedProgressBar } from '../components/Motion';
-import { THEME, themedSheet } from '../theme';
+import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance, CelebratePop, ScaleIn } from '../components/Motion';
+import { goalPct, reachesGoal } from '../lib/goals';
+import { sanitizeAmountInput } from '../lib/validate';
+import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
+import { authFetch } from '../api';
+import { errorText } from '../lib/apiError';
 
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
 
@@ -66,7 +70,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals/${editGoalId}`, {
+      const res = await authFetch(`${apiUrl}/api/goals/${editGoalId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -86,11 +90,10 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         fire('Goal updated', `"${editName}" has been saved.`, 'success');
         setEditGoalId(null);
       } else {
-        const err = await res.json();
-        Alert.alert('Error', err.error || 'Failed to update goal');
+        fire("Couldn't save the goal", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
-      Alert.alert('Error', 'Failed to update goal: ' + e.message);
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
   };
 
@@ -105,7 +108,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         }
 
         try {
-          const res = await fetch(`${apiUrl}/api/goals/${g.id}`, {
+          const res = await authFetch(`${apiUrl}/api/goals/${g.id}`, {
             method: 'DELETE',
             headers: {
               Authorization: `Bearer ${token}`
@@ -113,7 +116,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           });
           if (res.ok) {
             setGoals((prev: any[]) => prev.filter((x: any) => x.id !== g.id));
-            const walletsRes = await fetch(`${apiUrl}/api/wallets`, {
+            const walletsRes = await authFetch(`${apiUrl}/api/wallets`, {
               headers: { Authorization: `Bearer ${token}` }
             });
             if (walletsRes.ok) {
@@ -121,21 +124,28 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             }
             fire('Goal removed', `"${g.name}" has been deleted.`, 'info');
           } else {
-            const err = await res.json();
-            Alert.alert('Error', err.error || 'Failed to delete goal');
+            fire("Couldn't delete the goal", await errorText(res, 'Please try again.'), 'error');
           }
         } catch (e: any) {
-          Alert.alert('Error', 'Failed to delete goal: ' + e.message);
+          fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
         }
       }},
     ]);
   };
 
   const activeGoal = goals.find((g: any) => g.id === activeGoalId);
+  const openedAt = useListEntrance(goals.length > 0);
+
+  // Completing a goal gets its own moment: the card pops (CelebratePop) and
+  // the toast says so, which also gives the success haptic.
+  const announceFunding = (g: any, savedAfter: number, val: number) => {
+    if (reachesGoal(g.saved, savedAfter, g.target)) fire('Goal reached', `${g.name} is fully funded.`, 'success');
+    else fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+  };
 
   const handleAddSavings = async () => {
     const val = parseFloat(addAmt);
-    if (!val || val <= 0) { Alert.alert('Error', 'Please enter a valid amount.'); return; }
+    if (!val || val <= 0) { fire('Invalid amount', 'Enter an amount above zero.', 'warn'); return; }
 
     setLoading(true);
 
@@ -148,7 +158,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setGoals((prev: any[]) => prev.map((g: any) => {
           if (g.id === activeGoalId) {
             const saved = Math.min(g.target, g.saved + val);
-            fire('Savings updated', `${money(val)} added to ${g.name}!`, 'success');
+            announceFunding(g, saved, val);
             return { ...g, saved };
           }
           return g;
@@ -178,7 +188,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals/${activeGoalId}/fund`, {
+      const res = await authFetch(`${apiUrl}/api/goals/${activeGoalId}/fund`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -191,17 +201,17 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setWallets(prev => prev.map(w => w.id === wallet.id ? wallet : w));
         setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
         setTransactions(prev => [transaction, ...prev]);
-        fire('Savings updated', `${money(val)} added to ${goal.name}!`, 'success');
+        announceFunding({ ...goal, saved: activeGoal?.saved ?? goal.saved }, goal.saved, val);
+        setAddAmt('');
+        setActiveGoalId(null);
       } else {
-        const err = await res.json();
-        Alert.alert('Funding failed', err.message || 'Could not stash funds.');
+        // Keep the sheet and the amount so the customer can fix it (#146, B21).
+        fire('Funding failed', await errorText(res, 'Could not add money to this goal.'), 'error');
       }
-    } catch (e: any) {
-      Alert.alert('Error', 'Failed to fund savings goal: ' + e.message);
+    } catch {
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     } finally {
       setLoading(false);
-      setAddAmt('');
-      setActiveGoalId(null);
     }
   };
 
@@ -228,7 +238,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     }
 
     try {
-      const res = await fetch(`${apiUrl}/api/goals`, {
+      const res = await authFetch(`${apiUrl}/api/goals`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -249,9 +259,11 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
         setNewName('');
         setNewTarget('');
         fire('Success', `Savings vault "${goal.name}" created successfully!`, 'success');
+      } else {
+        fire("Couldn't create the goal", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
-      Alert.alert('Error', 'Failed to create goal: ' + e.message);
+      fire('Could not reach FinVault', 'Check your connection and try again.', 'error');
     }
   };
 
@@ -264,28 +276,29 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             <Text style={styles.title}>Goals</Text>
             <Text style={styles.subtitle}>Savings vaults and milestones.</Text>
           </View>
-          <TouchableOpacity style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)}>
+          <Tappable style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)} accessibilityRole="button" accessibilityLabel="Create a new goal">
             <Icon name="plus" size={15} color={THEME.colors.onAccent} />
             <Text style={styles.newGoalBtnText}>New Goal</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         {/* Goals Grid */}
         <View style={styles.goalsContainer}>
           {goals.map((g: any, idx: number) => {
-            const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+            const pct = goalPct(g.saved, g.target);
             const done = pct >= 100;
             return (
-              <FadeSlideIn key={g.id} delay={idx * 50} style={[styles.card, styles.goalCard]}>
+              <StaggerIn key={g.id} index={idx} openedAt={openedAt}>
+              <CelebratePop active={done} delay={260} style={[styles.card, styles.goalCard]}>
                 <View style={styles.goalRow}>
                   <Ring pct={pct} size={54} thickness={6} color={catColor(g.hue)}>
                     <Icon name={g.icon} size={18} color={catColor(g.hue)} />
                   </Ring>
                   <View style={styles.goalMeta}>
                     <View style={styles.goalTitleRow}>
-                      <Text style={styles.goalName}>{g.name}</Text>
+                      <Text style={styles.goalName} numberOfLines={1}>{g.name}</Text>
                       {done ? (
-                        <Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text>
+                        <ScaleIn><Text style={[styles.goalPct, { color: THEME.colors.pos }]}>Done</Text></ScaleIn>
                       ) : (
                         <Text style={[styles.goalPct, { color: catColor(g.hue) }]}>{pct}%</Text>
                       )}
@@ -300,7 +313,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                 <AnimatedProgressBar pct={pct} color={catColor(g.hue)} />
                 {/* Action buttons */}
                 <View style={styles.goalActions}>
-                  <TouchableOpacity
+                  <Tappable
                     style={[styles.goalActionBtn, styles.goalActionPrimary, done && { opacity: 0.5 }]}
                     onPress={() => !done && setActiveGoalId(g.id)}
                     disabled={done}
@@ -311,8 +324,8 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                   >
                     <Icon name="plus" size={14} color={THEME.colors.onAccent} />
                     <Text style={styles.goalActionPrimaryText}>Add funds</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </Tappable>
+                  <Tappable
                     style={styles.goalActionIcon}
                     onPress={() => openEdit(g)}
                     activeOpacity={0.7}
@@ -320,30 +333,30 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     accessibilityLabel={`Edit ${g.name}`}
                   >
                     <Icon name="edit" size={15} color={THEME.colors.text2} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.goalActionIcon, { borderColor: 'rgba(248,113,113,0.3)' }]}
+                  </Tappable>
+                  <Tappable
+                    style={[styles.goalActionIcon, { borderColor: tint(THEME.colors.neg, 0.3) }]}
                     onPress={() => handleDeleteGoal(g)}
                     activeOpacity={0.7}
                     accessibilityRole="button"
                     accessibilityLabel={`Delete ${g.name}`}
                   >
                     <Icon name="trash" size={15} color={THEME.colors.neg} />
-                  </TouchableOpacity>
+                  </Tappable>
                 </View>
-              </FadeSlideIn>
+              </CelebratePop>
+              </StaggerIn>
             );
           })}
           {goals.length === 0 && (
-            <View style={styles.emptyState}>
-              <Icon name="targetRing" size={32} color={THEME.colors.text3} />
-              <Text style={styles.emptyTitle}>No savings goals yet</Text>
-              <Text style={styles.emptyText}>Create your first vault to start saving towards something.</Text>
-              <TouchableOpacity style={styles.emptyCta} onPress={() => setNewGoalOpen(true)} accessibilityRole="button">
-                <Icon name="plus" size={14} color={THEME.colors.onAccent} />
-                <Text style={styles.emptyCtaText}>Create a goal</Text>
-              </TouchableOpacity>
-            </View>
+            <EmptyState
+              icon="targetRing"
+              title="No savings goals yet"
+              body="Create your first vault to start saving towards something."
+              actionLabel="Create a goal"
+              onAction={() => setNewGoalOpen(true)}
+              framed={false}
+            />
           )}
         </View>
       </ScrollView>
@@ -356,7 +369,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <TextInput
             style={styles.amountInput}
             value={addAmt}
-            onChangeText={v => setAddAmt(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setAddAmt(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"
@@ -365,13 +378,13 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
 
           <View style={styles.quickChips}>
             {[20, 50, 100, 250].map(v => (
-              <TouchableOpacity key={v} style={styles.chip} onPress={() => setAddAmt(String(v))}>
+              <Tappable key={v} style={styles.chip} onPress={() => setAddAmt(String(v))} accessibilityRole="button" accessibilityLabel={`Add ${v} euro`}>
                 <Text style={styles.chipText}>+€{v}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, (loading || !addAmt) && { opacity: 0.5 }]}
             onPress={handleAddSavings}
             disabled={loading || !addAmt}
@@ -379,7 +392,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             accessibilityState={{ disabled: loading || !addAmt, busy: loading }}
           >
             <Text style={styles.submitText}>{loading ? 'Processing…' : 'Add funds'}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -389,26 +402,26 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <Text style={styles.label}>Goal name</Text>
           <TextInput style={styles.field} value={editName} onChangeText={setEditName} placeholder="e.g. Japan Trip" placeholderTextColor={THEME.colors.text3} autoFocus />
           <Text style={styles.label}>Target amount (€)</Text>
-          <TextInput style={styles.field} value={editTarget} onChangeText={v => setEditTarget(v.replace(/[^0-9.]/g, ''))} placeholder="0.00" placeholderTextColor={THEME.colors.text3} keyboardType="decimal-pad" />
+          <TextInput style={styles.field} value={editTarget} onChangeText={v => setEditTarget(sanitizeAmountInput(v))} placeholder="0.00" placeholderTextColor={THEME.colors.text3} keyboardType="decimal-pad" />
           <Text style={styles.label}>Due date</Text>
           <TextInput style={styles.field} value={editDue} onChangeText={setEditDue} placeholder="YYYY-MM-DD" placeholderTextColor={THEME.colors.text3} keyboardType="numbers-and-punctuation" maxLength={10} />
           <Text style={styles.label}>Icon</Text>
           <View style={styles.quickChips}>
             {['plane', 'shield', 'laptop', 'car', 'heart', 'gift', 'globe', 'flame'].map(ic => (
-              <TouchableOpacity key={ic} style={[styles.iconChip, editIcon === ic && styles.iconChipActive]} onPress={() => setEditIcon(ic)} accessibilityRole="radio" accessibilityLabel={`Icon ${ic}`} accessibilityState={{ selected: editIcon === ic }}>
+              <Tappable key={ic} style={[styles.iconChip, editIcon === ic && styles.iconChipActive]} onPress={() => setEditIcon(ic)} accessibilityRole="radio" accessibilityLabel={`Icon ${ic}`} accessibilityState={{ selected: editIcon === ic }}>
                 <Icon name={ic} size={16} color={editIcon === ic ? THEME.colors.accent : THEME.colors.text2} />
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
           <Text style={styles.label}>Color</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {[12, 158, 195, 230, 265, 300, 320].map(h => (
-              <TouchableOpacity key={h} onPress={() => setEditHue(h)} accessibilityRole="radio" accessibilityLabel={`Colour ${h}`} accessibilityState={{ selected: editHue === h }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: `hsl(${h}, 70%, 55%)`, borderWidth: editHue === h ? 3 : 2, borderColor: editHue === h ? THEME.colors.text : 'transparent' }} />
+              <Tappable key={h} onPress={() => setEditHue(h)} accessibilityRole="radio" accessibilityLabel={`Colour ${h}`} accessibilityState={{ selected: editHue === h }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: `hsl(${h}, 70%, 55%)`, borderWidth: editHue === h ? 3 : 2, borderColor: editHue === h ? THEME.colors.text : 'transparent' }} />
             ))}
           </View>
-          <TouchableOpacity style={[styles.submitBtn, (!editName || !parseFloat(editTarget)) && { opacity: 0.5 }]} onPress={handleEditGoal} disabled={!editName || !parseFloat(editTarget)}>
+          <Tappable style={[styles.submitBtn, (!editName || !parseFloat(editTarget)) && { opacity: 0.5 }]} onPress={handleEditGoal} disabled={!editName || !parseFloat(editTarget)}>
             <Text style={styles.submitText}>Save changes</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
 
@@ -430,7 +443,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <TextInput
             style={styles.field}
             value={newTarget}
-            onChangeText={v => setNewTarget(v.replace(/[^0-9.]/g, ''))}
+            onChangeText={v => setNewTarget(sanitizeAmountInput(v))}
             placeholder="0.00"
             placeholderTextColor={THEME.colors.text3}
             keyboardType="decimal-pad"
@@ -439,7 +452,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
           <Text style={styles.label}>Icon</Text>
           <View style={styles.quickChips}>
             {['plane', 'shield', 'laptop', 'car', 'heart'].map(ic => (
-              <TouchableOpacity
+              <Tappable
                 key={ic}
                 style={[styles.iconChip, newIcon === ic && styles.iconChipActive]}
                 onPress={() => setNewIcon(ic)}
@@ -448,14 +461,14 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                 accessibilityState={{ selected: newIcon === ic }}
               >
                 <Icon name={ic} size={16} color={newIcon === ic ? THEME.colors.accent : THEME.colors.text2} />
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </View>
 
           <Text style={styles.label}>Design Color</Text>
           <View style={styles.colorSwatchRow}>
             {[12, 158, 230, 265, 320].map(h => (
-              <TouchableOpacity
+              <Tappable
                 key={h}
                 style={[
                   styles.colorSwatch,
@@ -470,13 +483,13 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
             ))}
           </View>
 
-          <TouchableOpacity
+          <Tappable
             style={[styles.submitBtn, (!newName || !parseFloat(newTarget)) && { opacity: 0.5 }]}
             onPress={handleCreateGoal}
             disabled={!newName || !parseFloat(newTarget)}
           >
             <Text style={styles.submitText}>Create Goal</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </MobileSheet>
     </View>
@@ -500,12 +513,11 @@ const styles = themedSheet(() => StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...THEME.type.title,
     color: THEME.colors.text,
   },
   subtitle: {
-    fontSize: 13,
+    ...THEME.type.caption,
     color: THEME.colors.text3,
     marginTop: 2,
   },
@@ -540,38 +552,6 @@ const styles = themedSheet(() => StyleSheet.create({
   goalCard: {
     padding: 16,
     gap: 12,
-  },
-  emptyState: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 40,
-    paddingHorizontal: 24,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: THEME.colors.text,
-    marginTop: 4,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: THEME.colors.text3,
-    textAlign: 'center',
-  },
-  emptyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.accent,
-    borderRadius: THEME.radius.regular,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    marginTop: 8,
-  },
-  emptyCtaText: {
-    color: THEME.colors.onAccent,
-    fontSize: 13.5,
-    fontWeight: 'bold',
   },
   goalActions: {
     flexDirection: 'row',
@@ -622,6 +602,8 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
   },
   goalName: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 15,
     fontWeight: 'bold',
     color: THEME.colors.text,
@@ -708,7 +690,7 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   iconChipActive: {
     borderColor: THEME.colors.accent,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: THEME.colors.accentSoft,
   },
   colorSwatchRow: {
     flexDirection: 'row',
