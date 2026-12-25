@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { ScreenAuth } from './screens/ScreenAuth';
@@ -21,7 +21,12 @@ import { ScreenInvoices } from './screens/ScreenInvoices';
 import { ScreenDisputes } from './screens/ScreenDisputes';
 import { Sheet, money } from './components/UI';
 import { IOSDevice } from './components/IOSFrame';
+import { walletLabel } from './lib/wallets';
 import { Icon } from './components/Icon';
+import { categorize } from './lib/categories';
+import { monthKey, monthlyCashflow, txFlow } from './lib/flow';
+import { errorText } from './lib/apiError';
+import type { PayeeCheck } from './lib/payee';
 import { applyTheme, loadTheme, saveTheme, type ThemeConfig } from './theme';
 import { saveSession, clearSession, tryRefreshSession, revokeSession, MOCK_TOKEN } from './lib/session';
 
@@ -33,7 +38,7 @@ export type { ThemeConfig } from './theme';
 export interface ToastData {
   title: string;
   body?: string;
-  type: 'success' | 'warn' | 'info';
+  type: 'success' | 'warn' | 'info' | 'error';
   id?: number;
 }
 
@@ -177,61 +182,27 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
 
   const myWalletIds = new Set(wallets.map(w => w.id));
 
-  const catSums: Record<string, { label: string; amount: number; hue: number }> = {
-    groceries: { label: 'Groceries', amount: 0, hue: 130 },
-    dining:    { label: 'Dining',    amount: 0, hue: 28 },
-    transport: { label: 'Transport', amount: 0, hue: 230 },
-    shopping:  { label: 'Shopping',  amount: 0, hue: 320 },
-    subs:      { label: 'Subs',      amount: 0, hue: 300 },
-    bills:     { label: 'Bills',     amount: 0, hue: 200 },
-    other:     { label: 'Other',     amount: 0, hue: 265 },
+  // This calendar month's spending. Moves between the customer's own accounts
+  // are neither spending nor income (lib/flow.ts, same rules as mobile).
+  const META: Record<string, { label: string; hue: number }> = {
+    groceries: { label: 'Groceries', hue: 130 }, dining: { label: 'Dining', hue: 28 },
+    transport: { label: 'Transport', hue: 230 }, shopping: { label: 'Shopping', hue: 320 },
+    subs: { label: 'Subscriptions', hue: 300 }, bills: { label: 'Bills', hue: 200 },
+    travel: { label: 'Travel', hue: 195 }, other: { label: 'Other', hue: 265 },
   };
-
-  transactions.forEach(t => {
-    const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-    if (isOutgoing) {
-      const desc = (t.description || '').toLowerCase();
-      let cat = 'other';
-      if (desc.includes('albert') || desc.includes('groceries') || desc.includes('supermarket') || desc.includes('ah') || desc.includes('heijn') || desc.includes('cart')) cat = 'groceries';
-      else if (desc.includes('uber') || desc.includes('transport') || desc.includes('taxi') || desc.includes('train') || desc.includes('plane') || desc.includes('air') || desc.includes('travel')) cat = 'transport';
-      else if (desc.includes('restaurant') || desc.includes('coffee') || desc.includes('starbucks') || desc.includes('dining') || desc.includes('cafe') || desc.includes('food')) cat = 'dining';
-      else if (desc.includes('spotify') || desc.includes('netflix') || desc.includes('premium') || desc.includes('subs') || desc.includes('youtube')) cat = 'subs';
-      else if (desc.includes('bill') || desc.includes('rent') || desc.includes('utilities') || desc.includes('invoice') || desc.includes('tax') || desc.includes('bolt')) cat = 'bills';
-      else if (desc.includes('shopping') || desc.includes('amazon') || desc.includes('bol') || desc.includes('clothes') || desc.includes('buy') || desc.includes('bag')) cat = 'shopping';
-      catSums[cat].amount += amt;
-    }
-  });
-
-  const spendByCat: SpendCat[] = Object.entries(catSums)
-    .map(([cat, val]) => ({ cat, ...val }))
-    .filter(c => c.amount > 0);
-  if (spendByCat.length === 0) spendByCat.push({ cat: 'other', label: 'Other', amount: 0, hue: 265 });
-
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthlyMap: Record<string, { in: number; out: number; sortKey: number }> = {};
   const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const label = monthNames[d.getMonth()];
-    monthlyMap[label] = { in: 0, out: 0, sortKey: d.getTime() };
+  const sums: Record<string, number> = {};
+  for (const t of transactions) {
+    if (txFlow(t, myWalletIds) !== 'out' || monthKey(new Date(t.createdAt)) !== monthKey(now)) continue;
+    const { cat } = categorize(t.description);
+    sums[cat] = (sums[cat] ?? 0) + (Number(t.amount) || 0);
   }
-  transactions.forEach(t => {
-    const amt = typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-    const date = new Date(t.createdAt);
-    const label = monthNames[date.getMonth()];
-    const isIncoming = t.receiverWalletId && myWalletIds.has(t.receiverWalletId);
-    const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-    if (monthlyMap[label]) {
-      if (isIncoming) monthlyMap[label].in += amt;
-      if (isOutgoing) monthlyMap[label].out += amt;
-    }
-  });
-  const monthly: MonthlyBar[] = Object.entries(monthlyMap)
-    .sort((a, b) => a[1].sortKey - b[1].sortKey)
-    .map(([m, val]) => ({ m, in: Math.round(val.in), out: Math.round(val.out) }));
+  const spendByCat: SpendCat[] = Object.entries(sums).map(([cat, amount]) => ({ cat, amount, ...META[cat] }));
 
-  const currentBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
+  const monthly: MonthlyBar[] = monthlyCashflow(transactions, myWalletIds, now);
+
+  // Euro accounts only: pockets in other currencies are not added to the total.
+  const currentBalance = wallets.filter(w => w.currency === 'EUR').reduce((sum, w) => sum + w.balance, 0);
   const balanceTrend: number[] = [Math.max(0, Math.round(currentBalance))];
   let runBal = currentBalance;
   for (let i = monthly.length - 1; i >= 0; i--) {
@@ -248,6 +219,8 @@ function buildMockData(firstName: string, lastName: string, email: string, walle
 // ============================================================
 // App
 // ============================================================
+const UNREACHABLE = 'FinVault could not be reached. Check your connection and try again.';
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -261,6 +234,7 @@ export default function App() {
   const route = accountRoute ?? urlRoute;
 
   const setRoute = useCallback((r: string) => {
+    window.scrollTo(0, 0);
     if (r.startsWith('account:')) {
       // Sub-route: store in state, don't change URL
       setAccountRoute(r);
@@ -289,6 +263,7 @@ export default function App() {
   const [cards, setCards] = useState<CardItem[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
+  const isDemo = token === MOCK_TOKEN;
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
 
@@ -458,6 +433,8 @@ export default function App() {
         fetchGoals();
         fetchBeneficiaries();
         setAuthLoading(false);
+      } else if (token === MOCK_TOKEN && res.status !== 401) {
+        setupMockSession(); // the dev proxy answers 5xx when the backend is down
       } else if (res.status === 401) {
         // Expired access token → silent refresh instead of a logout (#3).
         const fresh = await tryRefreshSession();
@@ -471,7 +448,10 @@ export default function App() {
         setAuthLoading(false);
       }
     } catch {
-      setupMockSession();
+      if (token === MOCK_TOKEN) { setupMockSession(); return; }
+      // A real customer never sees demo data in place of their own.
+      setAuthError(UNREACHABLE);
+      setAuthLoading(false);
     }
   }, [token, fetchWallets, fetchTransactions, fetchCards, fetchGoals, setupMockSession]);
 
@@ -591,128 +571,112 @@ export default function App() {
   // Throws on failure so the transfer screen can show an honest result (#11);
   // on success the sender balance updates immediately and the re-fetch is
   // awaited before the screen advances (#12).
-  const handleTransfer = async (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string) => {
-    const wallet = wallets.find(w => w.id === walletId) || wallets[0];
-    if (!wallet) throw new Error('No wallet found.');
+  const auth = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+  // Only the offline demo session simulates money; everyone else gets the
+  // server's answer, or an honest error (#158).
+  const demoMove = (from: Wallet | null, to: Wallet | null, amount: number, type: string, description: string) => {
+    setWallets(prev => prev.map(w => w.id === from?.id ? { ...w, balance: w.balance - amount } : w.id === to?.id ? { ...w, balance: w.balance + amount } : w));
+    setTransactions(prev => [{
+      id: `demo-${Date.now()}`, senderWalletId: from?.id ?? null, receiverWalletId: to?.id ?? null,
+      amount, currency: (from ?? to)?.currency ?? 'EUR', status: 'confirmed', type, description, createdAt: new Date().toISOString(),
+    }, ...prev]);
+  };
+
+  const handleTransfer = async (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string, name = '') => {
+    const wallet = wallets.find(w => w.id === walletId);
+    if (!wallet) throw new Error('Choose an account to pay from.');
     if (amount <= 0) throw new Error('Amount must be greater than zero.');
     if (amount > wallet.balance) {
-      throw new Error(`Insufficient funds — your ${wallet.name || 'account'} balance is ${money(wallet.balance, wallet.currency)}.`);
+      throw new Error(`Your ${walletLabel(wallet)} balance is ${money(wallet.balance, wallet.currency)}.`);
     }
-    const applyLocalDebit = () => {
-      setWallets(prev => prev.map(w => w.id === walletId ? { ...w, balance: w.balance - amount } : w));
-    };
+    if (isDemo) { demoMove(wallet, null, amount, 'transfer', desc); return; }
+    let res: Response;
     try {
-      const res = await fetch('/api/transactions/transfer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ senderWalletId: walletId, receiverEmail: target.email, receiverIban: target.iban, amount, description: desc }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Transfer failed');
-      applyLocalDebit();
-      setTransactions(prev => [data.transaction, ...prev]);
-      fetchBeneficiaries(); // the backend auto-upserts the payee (#25)
-      await Promise.all([fetchWallets(), fetchTransactions()]);
-    } catch (err: any) {
-      // Network unreachable → offline demo fallback; real API errors propagate.
-      if (err?.message && !err.message.toLowerCase().includes('fetch')) throw err;
-      applyLocalDebit();
-      setTransactions(prev => [{
-        id: Math.random().toString(), senderWalletId: walletId, receiverWalletId: null,
-        amount, currency: wallet.currency, status: 'confirmed', type: 'transfer',
-        description: desc, createdAt: new Date().toISOString(), reference: 'TX-' + Math.random().toString(36).slice(2,8).toUpperCase(),
-      } as any, ...prev]);
+      res = await fetch('/api/transactions/transfer', { method: 'POST', headers: auth, body: JSON.stringify({ senderWalletId: walletId, receiverEmail: target.email, receiverIban: target.iban, receiverName: name || undefined, amount, description: desc }) });
+    } catch {
+      throw new Error('FinVault could not be reached. Check Activity before you try again.');
+    }
+    if (!res.ok) throw new Error(await errorText(res, 'The payment was not made. Please try again.'));
+    fetchBeneficiaries(); // the backend auto-upserts the payee (#25)
+    await Promise.all([fetchWallets(), fetchTransactions()]);
+  };
+
+  /** Verification of Payee before sending (#147); null when it can't be checked. */
+  const checkPayee = async (target: { email?: string; iban?: string }, name: string): Promise<PayeeCheck | null> => {
+    if (isDemo) return null;
+    const q = new URLSearchParams({ name, ...(target.iban ? { iban: target.iban } : { email: target.email || '' }) });
+    try {
+      const res = await fetch(`/api/transactions/payee-check?${q}`, { headers: auth });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
     }
   };
 
-  const handleRequest = async (email: string, amount: number, desc: string) => {
+  const handleRequest = async (email: string, amount: number, desc: string): Promise<boolean> => {
+    if (isDemo) { fire('Not available in the demo', 'Sign in to a real account to send requests.', 'info'); return false; }
     try {
       const res = await fetch('/api/invoices/payment-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        method: 'POST', headers: auth,
         body: JSON.stringify({ recipientEmail: email, amount, description: desc || 'Payment request', currency: 'EUR' }),
       });
-      if (res.ok) {
-        fire('Request sent', `They'll receive a notification to pay you.`, 'success');
-      } else {
-        fire('Request sent', `They'll receive a notification to pay you.`, 'success');
-      }
+      if (!res.ok) { fire('Request not sent', await errorText(res, 'Please try again.'), 'error'); return false; }
+      fire('Request sent', `${email} was asked for ${money(amount)}.`, 'success');
+      return true;
     } catch {
-      fire('Request sent', `They'll receive a notification to pay you.`, 'success');
+      fire('Request not sent', UNREACHABLE, 'error');
+      return false;
     }
   };
 
   const handleDeposit = async () => {
     const amt = parseFloat(depositAmt);
-    if (!amt || amt <= 0) return;
+    const wallet = wallets.find(w => w.id === depositWalletId) || wallets[0];
+    if (!(amt > 0) || !wallet) return;
     setDepositLoading(true);
-    const selectedId = depositWalletId || wallets[0]?.id;
-    const wallet = wallets.find(w => w.id === selectedId) || wallets[0];
     try {
-      const res = await fetch('/api/wallets/deposit', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ walletId: wallet.id, amount: amt }) });
-      if (res.ok) { 
-        fetchWallets(); 
-        fetchTransactions(); 
-        fire('Deposit successful', `${money(amt, wallet.currency)} added to your ${wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')} account.`, 'success'); 
+      if (isDemo) demoMove(null, wallet, amt, 'deposit', 'Cash deposit');
+      else {
+        const res = await fetch('/api/wallets/deposit', { method: 'POST', headers: auth, body: JSON.stringify({ walletId: wallet.id, amount: amt }) });
+        if (!res.ok) { fire('Top-up not made', await errorText(res, 'Please try again.'), 'error'); return; }
+        fetchWallets();
+        fetchTransactions();
       }
-      else throw new Error();
-    } catch {
-      setWallets(prev => prev.map(w => w.id === wallet.id ? { ...w, balance: w.balance + amt } : w));
-      setTransactions(prev => [{
-        id: Math.random().toString(), senderWalletId: null, receiverWalletId: wallet.id,
-        amount: amt, currency: wallet.currency || 'EUR', status: 'confirmed', type: 'deposit',
-        description: 'Cash deposit', createdAt: new Date().toISOString(),
-      }, ...prev]);
-      fire('Deposit added (demo)', `${money(amt, wallet.currency)} deposited via demo simulator.`, 'success');
-    } finally {
-      setDepositLoading(false);
+      fire('Topped up', `${money(amt, wallet.currency)} added to ${walletLabel(wallet)}.`, 'success');
       setDepositAmt('');
       setDepositOpen(false);
+    } catch {
+      fire('Top-up not made', UNREACHABLE, 'error');
+    } finally {
+      setDepositLoading(false);
     }
   };
 
-  const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<void> => {
+  /** True when the money moved, so the sheet can stay open otherwise. */
+  const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<boolean> => {
     const fromWallet = wallets.find(w => w.id === fromWalletId);
     const toWallet   = wallets.find(w => w.id === toWalletId);
-    if (!fromWallet || !toWallet) { fire('Error', 'Account not found.', 'warn'); return; }
-
+    if (!fromWallet || !toWallet) { fire('Error', 'Account not found.', 'warn'); return false; }
     try {
-      const res = await fetch('/api/transactions/own-transfer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ fromWalletId, toWalletId, amount, description })
-      });
-      if (res.ok) {
+      if (isDemo) demoMove(fromWallet, toWallet, amount, 'transfer', description);
+      else {
+        const res = await fetch('/api/transactions/own-transfer', { method: 'POST', headers: auth, body: JSON.stringify({ fromWalletId, toWalletId, amount, description }) });
+        if (!res.ok) { fire('Transfer not made', await errorText(res, 'Please try again.'), 'error'); return false; }
         const result = await res.json();
-        setWallets(prev => prev.map(w => {
-          if (w.id === fromWalletId) return { ...w, balance: result.fromBalance };
-          if (w.id === toWalletId)   return { ...w, balance: result.toBalance };
-          return w;
-        }));
+        setWallets(prev => prev.map(w => w.id === fromWalletId ? { ...w, balance: result.fromBalance } : w.id === toWalletId ? { ...w, balance: result.toBalance } : w));
         setTransactions(prev => [result.transaction, ...prev]);
-        fire('Transfer complete', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
-        return;
-      } else {
-        throw new Error((await res.json()).error || 'Transfer failed');
       }
-    } catch (err: any) {
-      // Local demo fallback
-      setWallets(prev => prev.map(w => {
-        if (w.id === fromWalletId) return { ...w, balance: w.balance - amount };
-        if (w.id === toWalletId)   return { ...w, balance: w.balance + amount };
-        return w;
-      }));
-      setTransactions(prev => [{
-        id: `own-${Date.now()}`,
-        senderWalletId: fromWalletId,
-        receiverWalletId: toWalletId,
-        amount, currency: fromWallet.currency,
-        status: 'confirmed', type: 'transfer',
-        description: description || `Transfer: ${fromWallet.name} → ${toWallet.name}`,
-        createdAt: new Date().toISOString(),
-      }, ...prev]);
-      fire('Transfer complete (demo)', `${money(amount)} moved to ${toWallet.name || toWallet.type}.`, 'success');
+      fire('Money moved', `${money(amount, fromWallet.currency)} is now in ${walletLabel(toWallet)}.`, 'success');
+      return true;
+    } catch {
+      fire('Transfer not made', UNREACHABLE, 'error');
+      return false;
     }
   };
 
   const handleUpgradePlan = async (newPlan: string) => {
-    if (!token || token === 'mock-token') {
+    if (!token || isDemo) {
       setRawUser((prev: any) => prev ? { ...prev, plan: newPlan } : null);
       fire('Success', `Welcome to FinVault ${newPlan}! Your new perks are live.`, 'success');
       return;
@@ -743,6 +707,8 @@ export default function App() {
   const email     = rawUser?.email || 'tom@finvault.com';
   const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard');
 
+  const searchable = useMemo(() => ({ payees: beneficiaries, wallets, transactions }), [beneficiaries, wallets, transactions]);
+
   // --- Route → Screen ---
   const renderScreen = () => {
     // Account dashboard: 'account:walletId'
@@ -765,11 +731,11 @@ export default function App() {
       case 'transactions':
         return <ScreenTransactions compact={compact} data={appData} onExport={() => fire('Export complete', 'Your CSV download has started.', 'success')} />;
       case 'transfer':
-        return <ScreenTransfer compact={compact} navigate={setRoute} fire={fire} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} />;
+        return <ScreenTransfer compact={compact} navigate={setRoute} fire={fire} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} checkPayee={checkPayee} onRequest={handleRequest} />;
       case 'cards':
         return <ScreenCards compact={compact} data={appData} fire={fire} cards={cards} setCards={setCards} token={token} navigate={setRoute} />;
       case 'analytics':
-        return <ScreenAnalytics compact={compact} data={appData} />;
+        return <ScreenAnalytics compact={compact} data={appData} token={isDemo ? null : token} navigate={setRoute} />;
       case 'savings':
         return <ScreenSavings compact={compact} fire={fire} goals={goals} setGoals={setGoals} wallets={wallets} setWallets={setWallets} setTransactions={setTransactions} token={token} />;
       case 'settings':
@@ -796,7 +762,7 @@ export default function App() {
       case 'mandates':
         return <ScreenMandates compact={compact} token={token!} navigate={setRoute} fire={fire} />;
       case 'fx-exchange':
-        return <ScreenFxExchange compact={compact} token={token!} navigate={setRoute} wallets={wallets} fire={fire} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenFxExchange compact={compact} token={token!} navigate={setRoute} wallets={wallets} fire={fire} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'invoices':
         return <ScreenInvoices compact={compact} token={token!} navigate={setRoute} fire={fire} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
       case 'disputes':
@@ -879,15 +845,15 @@ export default function App() {
           onChange={e => setDepositWalletId(e.target.value)}
           style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
         >
-          {wallets.map(w => (
+          {wallets.filter(w => w.currency === 'EUR').map(w => (
             <option key={w.id} value={w.id}>
-              {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')} ({w.currency} - {w.iban.substring(w.iban.length - 4)})
+              {walletLabel(w)} ({w.currency} - {w.iban.substring(w.iban.length - 4)})
             </option>
           ))}
         </select>
 
         <label className="label">Amount</label>
-        <input className="field num" autoFocus value={depositAmt} onChange={e => setDepositAmt(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00" style={{ textAlign: 'center', fontSize: '1.5rem', fontWeight: 700 }} />
+        <input className="field num" autoFocus value={depositAmt} onChange={e => setDepositAmt(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} placeholder="0.00" style={{ textAlign: 'center', fontSize: '1.5rem', fontWeight: 700 }} />
         <div style={{ display: 'flex', gap: 8 }}>
           {[50, 100, 250, 500].map(v => (
             <button key={v} onClick={() => setDepositAmt(String(v))} className="chip" style={{ flex: 1, justifyContent: 'center', cursor: 'pointer', padding: '9px 0' }}>€{v}</button>
@@ -915,6 +881,7 @@ export default function App() {
       notifications={notifications as any}
       embedded={isMobileMode}
       onUpgrade={handleUpgradePlan}
+      searchable={searchable}
     >
       {renderScreen()}
     </Shell>

@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from './Icon';
 import { Avatar, Sheet, Toast } from './UI';
+import { CommandPalette } from './CommandPalette';
+import type { Searchable } from '../lib/search';
 import type { ToastData } from '../App';
 
 // ---- Logo ----
@@ -51,14 +53,14 @@ const BOTTOM = ['overview', 'transactions', 'transfer', 'cards', 'savings'];
 // ---- Notification item ----
 interface NotifItem { title: string; body: string; type: 'success' | 'info' | 'warning'; time: string; }
 
-function Notifs({ open, onClose, items }: { open: boolean; onClose: () => void; items: NotifItem[] }) {
+function Notifs({ open, onClose, items, onAll }: { open: boolean; onClose: () => void; items: NotifItem[]; onAll: () => void }) {
   if (!open) return null;
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 70 }}>
       <div onClick={e => e.stopPropagation()} className="card slide-down" style={{ position: 'absolute', top: 64, right: 18, width: 'min(340px, calc(100% - 36px))', padding: 'var(--pad)', boxShadow: 'var(--shadow)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontWeight: 700 }}>Notifications</span>
-          <button className="btn btn-quiet" onClick={onClose} style={{ padding: 4, fontSize: '0.78rem', color: 'var(--accent)' }}>Mark all read</button>
+          <button className="btn btn-quiet" onClick={onAll} style={{ padding: 4, fontSize: '0.78rem', color: 'var(--accent)' }}>See all</button>
         </div>
         {items.length === 0 && <p style={{ color: 'var(--text-3)', fontSize: '0.84rem', textAlign: 'center', padding: '12px 0' }}>No new notifications</p>}
         {items.slice(0, 5).map((n, i) => (
@@ -144,9 +146,11 @@ export interface ShellProps {
   notifications: NotifItem[];
   embedded?: boolean;
   onUpgrade?: (plan: string) => void;
+  /** What the command palette searches besides the screens. */
+  searchable: Searchable;
 }
 
-export function Shell({ route, setRoute, compact, children, onLogout, fire, toast, upgradeOpen, openUpgrade, closeUpgrade, user, notifications, embedded, onUpgrade }: ShellProps) {
+export function Shell({ route, setRoute, compact, children, onLogout, fire, toast, upgradeOpen, openUpgrade, closeUpgrade, user, notifications, embedded, onUpgrade, searchable }: ShellProps) {
   const [notif, setNotif] = useState(false);
   const prevRoute = useRef(route);
   const [transDir, setTransDir] = useState<'forward' | 'back'>('forward');
@@ -158,19 +162,35 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
     prevRoute.current = route;
   }, [route]);
 
-  const unread = notifications.some(n => !(n as any).read);
+  const [palette, setPalette] = useState(false);
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); }
+      else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setPalette(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Unread = something newer than what was there when the list was last opened.
+  const [lastSeen, setLastSeen] = useState<NotifItem | undefined>(undefined);
+  const unread = !!notifications[0] && notifications[0] !== lastSeen;
 
   const TopBar = (
     <header style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)', padding: compact ? `${embedded ? 46 : 14}px 18px 14px` : '18px 28px', position: 'sticky', top: 0, zIndex: 50, background: 'color-mix(in oklab, var(--bg) 82%, transparent)', backdropFilter: 'blur(12px)', borderBottom: '1px solid var(--line)' }}>
       {compact && <FVLogo size={26} />}
       {!compact && (
-        <div style={{ position: 'relative', flex: '0 1 380px' }}>
-          <Icon name="search" size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)' }} />
-          <input className="field" placeholder="Search anything…" aria-label="Search transactions, accounts and contacts" style={{ paddingLeft: 42, background: 'var(--surface)' }} />
-        </div>
+        <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search" aria-keyshortcuts="Meta+K Control+K">
+          <Icon name="search" size={18} /> Search <kbd aria-hidden="true">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+        </button>
       )}
       <div style={{ flex: 1 }} />
-      <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)', position: 'relative' }} onClick={() => setNotif(true)} aria-label={unread ? 'Notifications — unread alerts' : 'Notifications'}>
+      {compact && (
+        <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)' }} onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" size={19} /></button>
+      )}
+      <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)', position: 'relative' }} onClick={() => { setNotif(true); setLastSeen(notifications[0]); }} aria-label={unread ? 'Notifications — unread alerts' : 'Notifications'}>
         <Icon name="bell" size={19} />
         {unread && <span aria-hidden="true" style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', border: '2px solid var(--surface-2)' }} />}
       </button>
@@ -192,9 +212,10 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
 
   const overlays = (
     <>
-      <Notifs open={notif} onClose={() => setNotif(false)} items={notifications} />
+      {palette && <CommandPalette onClose={() => setPalette(false)} data={searchable} navigate={setRoute} />}
+      <Notifs open={notif} onClose={() => setNotif(false)} items={notifications} onAll={() => { setNotif(false); setRoute('notifications'); }} />
       <UpgradeSheet open={upgradeOpen} onClose={closeUpgrade} compact={compact} fire={fire} currentPlan={user?.plan} onUpgrade={onUpgrade} />
-      <Toast toast={toast} embedded={embedded || compact} />
+      <Toast toast={toast} embedded={embedded} compact={compact} />
     </>
   );
 

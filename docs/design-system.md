@@ -230,6 +230,19 @@ Five tabs: Home, Cards, Send, Activity, Hub. The Hub lists every other screen, g
 is then one tap from the Hub and findable by name. Settings lives behind the avatar,
 notifications behind the bell.
 
+### Finding a screen (web, #157)
+
+⌘K / Ctrl K, `/` or the search field opens the command palette (`CommandPalette.tsx`): screens, saved
+payees, accounts and payments, with arrow keys and Enter. On narrow screens the search button in the top
+bar opens it, which is also the way to the screens the bottom bar has no room for. A new screen needs an
+entry in `DESTINATIONS` (`src/lib/search.ts`).
+
+Links can carry what to open: `transfer?to=<payeeId>`, `transfer?from=<walletId>`, `transfer?request=1`,
+`transactions?walletId=<id>`, `transactions?tx=<id>`.
+
+**Claims:** landing, sign-in and footer copy states only what the demo does. No invented customers, ratings,
+licences or certificates.
+
 ## SEPA QR codes (EPC069-12)
 
 Both apps can generate SEPA Credit Transfer QR codes in the EPC069-12 format

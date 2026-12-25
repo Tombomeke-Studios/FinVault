@@ -245,10 +245,10 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 | File | Contents |
 |---|---|
 | `src/App.tsx` | Routing (PATH_TO_ROUTE), auth (in-memory access token, boot restore + silent refresh via `lib/session.ts`), data fetching, mock fallback; re-exports `ThemeConfig` |
-| `src/lib/` | `session.ts` (refresh-token persistence/rotation/revocation, mirrors mobile), `validate.ts` (email/IBAN recipient checks), `csv.ts` (transaction export), `epc.ts` (EPC QR build/parse, mirrors mobile) — all unit-tested |
+| `src/lib/` | `session.ts` (refresh-token persistence/rotation/revocation, mirrors mobile), `validate.ts` (email/IBAN recipient checks), `csv.ts` (transaction export), `epc.ts` (EPC QR build/parse, mirrors mobile), `categories.ts`, `flow.ts`, `payee.ts`, `apiError.ts` (same rules as mobile), `transactions.ts` (`txTitle`/`txCategory`/`txAmount`: the one way a transaction is shown), `wallets.ts` (`walletLabel`/`walletIcon`), `search.ts` (command palette; a new screen gets an entry in `DESTINATIONS`) — unit-tested |
 | `src/theme.ts` | Theme engine: `ThemeConfig`, `ACCENTS`/`FONTS`/`PRESETS`, `applyTheme()` (data-attrs + accent vars on `<html>`, runtime cross-fade), `loadTheme()`/`saveTheme()` persistence (localStorage `fv_theme`) |
 | `src/index.css` | The only CSS entry — 7 layers with a token-contract header: primitives → mode palettes → style axes (`data-mode/radius/density/card`) → base → components (`.btn/.field/.chip/.card/.nav-item`) → motion (`fv*` keyframes + utilities, `.stagger`, theme cross-fade) → reduced-motion kill-switch. Accent-as-text uses `--accent-ink`, category hues use `--cat-l`/`--cat-soft-a` |
-| `src/components/` | `Shell` (sidebar/bottom-nav via `compact` prop; `FVLogo` theme-aware SVG lockup, `mono` variant for accent surfaces), `UI` (money en-US, Toast, Sheet), `Icon`/`Icons` (SVG path registry), `BankCard` + `SwipeableCards`, `IOSFrame` (device mockup), `Tweaks` (theme panel) |
+| `src/components/` | `Shell` (sidebar/bottom-nav via `compact` prop; `FVLogo` theme-aware SVG lockup, `mono` variant for accent surfaces), `UI` (money en-US, Toast, Sheet), `CommandPalette` (search with ⌘K / Ctrl K, `/`, or the top bar, #157), `Icon` (SVG path registry + `ALIAS`; an unknown name silently shows the grid icon, so add the path first), `BankCard` + `SwipeableCards`, `IOSFrame` (device mockup), `Tweaks` (theme panel) |
 | `src/screens/` | Same screen set as mobile + `ScreenLanding` |
 
 ### services (Express + Prisma/SQLite each, ESM)
@@ -298,6 +298,10 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 - Alerts (`Alert.alert`) only for destructive confirmations — all other feedback via toasts.
 - **Every mutation handles a non-OK response:** `else fire("Couldn't …", await errorText(res, 'Please try again.'), 'error')`.
   A bare `if (res.ok) { … }` makes the button silently do nothing (#145).
+- **Only the offline demo simulates money:** on web that is `token === MOCK_TOKEN` (`isDemo` in App.tsx), on mobile `DEMO_MODE_ENABLED`.
+  Every other failure is shown as a failure, and no success toast before `res.ok` (#158).
+- **Web overlays go through `Sheet`** (`UI.tsx`), which renders in `<body>`: `position: fixed` inside a page is
+  measured from the page (its entrance animation is a containing block), not from the window.
 - **Mobile amount inputs go through `sanitizeAmountInput()`** (`src/lib/validate.ts`): Belgian/Dutch
   keypads type a decimal *comma*. A filter like `replace(/[^0-9.]/g, '')` turns "12,50" into 1250 and
   `parseFloat("12,50")` gives 12 (#130).

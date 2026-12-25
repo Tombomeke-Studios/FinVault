@@ -60,8 +60,8 @@ export function BankCard({ card, width = 340, onClick, selected }: BankCardProps
       <div style={{ position: 'relative' }}>
         {/* chip */}
         <div style={{ width: width * 0.1, height: width * 0.075, borderRadius: width * 0.014, background: 'linear-gradient(135deg, oklch(0.92 0.06 90), oklch(0.78 0.08 85))', marginBottom: width * 0.03 }} />
-        <div className="num" style={{ fontSize: width * 0.062, letterSpacing: '0.12em', fontWeight: 500 }}>
-          ●●●●&nbsp;&nbsp;●●●●&nbsp;&nbsp;●●●●&nbsp;&nbsp;{card.last4}
+        <div className="num" style={{ fontSize: width * 0.062, letterSpacing: '0.1em', fontWeight: 500, whiteSpace: 'nowrap' }} aria-label={`Card ending in ${card.last4}`}>
+          ••••&nbsp;&nbsp;••••&nbsp;&nbsp;••••&nbsp;&nbsp;{card.last4}
         </div>
       </div>
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
