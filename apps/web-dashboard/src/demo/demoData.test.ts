@@ -84,6 +84,12 @@ describe('buildDemoData', () => {
     expect([...new Set(other)]).toEqual(['Pharmacy De Linde']);
   });
 
+  it('shows the savings rate of the plan', () => {
+    const rate = (p: string) => buildDemoData(state, NOW, p).wallets.find(w => w.type === 'savings')!.interestRate;
+    expect(rate('Standard')).toBe(0.015);
+    expect(rate('Metal+')).toBe(0.03);
+  });
+
   it('derives card spend from the ledger instead of storing it', () => {
     const physical = data.cards.find(c => c.kind === 'physical')!;
     const virtual = data.cards.find(c => c.kind === 'virtual')!;

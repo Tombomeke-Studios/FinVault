@@ -11,6 +11,7 @@ import type { AppData, Beneficiary, CardItem, Goal, SpendCat, Transaction, Walle
 import { categorize } from '../lib/categories';
 import { monthKey, monthlyCashflow, txFlow } from '../lib/flow';
 import type { PayeeCheck } from '../lib/payee';
+import { perksFor } from '../lib/plans';
 
 export const DEMO_USER = {
   firstName: 'Lena',
@@ -152,7 +153,9 @@ export function demoBudgets(state: DemoState, now = new Date()): DemoBudget[] {
 
 /** Everything the screens render, derived from the current demo state. */
 export function buildDemoData(state: DemoState, now = new Date(), plan = DEMO_USER.plan): AppData {
-  const { wallets, transactions, goals } = state;
+  const { transactions, goals } = state;
+  // Savings pay the plan's rate, as in the app (#167).
+  const wallets = state.wallets.map(w => (w.type === 'savings' ? { ...w, interestRate: perksFor(plan).savingsRate } : w));
   const mine = new Set(wallets.map(w => w.id));
   const spent = spentThisMonth(state, now);
 

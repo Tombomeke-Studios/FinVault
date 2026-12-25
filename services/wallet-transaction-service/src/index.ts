@@ -3,7 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { PrismaClient } from '../generated/prisma/index.js';
-import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET, planKey, newCardProblem, cardLimitProblem } from 'shared';
+import { publishEvent, requireAuth, requireServiceSecret, extractTokenFromRequest, computeTransactionHash, consumeRabbitQueue, SERVICE_SECRET, planKey, perksFor, newCardProblem, cardLimitProblem } from 'shared';
+import { runMonthlyInterest, type InterestDeps } from './interest.js';
 import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
@@ -504,6 +505,19 @@ app.get('/wallets', requireAuth, async (req, res) => {
         where: { id: travelCard.id },
         data: { walletId: healedTravelWallet.id }
       });
+    }
+
+    // Savings show the rate the customer's plan pays (#167); kept in the
+    // column too, so the time-travel demo pays the same rate.
+    const plan = await planOf(userId);
+    if (plan) {
+      const rate = perksFor(plan).savingsRate;
+      for (const w of wallets) {
+        if (w.type === 'savings' && w.interestRate !== rate) {
+          await prisma.wallet.update({ where: { id: w.id }, data: { interestRate: rate } });
+          w.interestRate = rate;
+        }
+      }
     }
 
     res.status(200).json(wallets);
@@ -2856,6 +2870,23 @@ async function healSeedAccountsWithRetry(retries = 10, delayMs = 3000) {
   }
 }
 
+const interestDeps: InterestDeps = {
+  savingsWallets: () => prisma.wallet.findMany({ where: { type: 'savings', status: 'active' } }),
+  planOf,
+  alreadyPaid: async reference => !!(await prisma.transaction.findUnique({ where: { reference } })),
+  pay: async (wallet, amount, reference, description) => {
+    const integrityHash = computeTransactionHash({ senderWalletId: 'FINVAULT-INTEREST', receiverWalletId: wallet.id, amount, reference, currency: wallet.currency });
+    const balance = await prisma.$transaction(async tx => {
+      const credited = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: amount } } });
+      await tx.transaction.create({ data: { reference, senderWalletId: null, receiverWalletId: wallet.id, amount, currency: wallet.currency, status: 'confirmed', type: 'deposit', description, integrityHash } });
+      await tx.balanceHistory.create({ data: { walletId: wallet.id, amount, balanceAfter: credited.balance, reason: description } });
+      await tx.notification.create({ data: { userId: wallet.userId, title: 'Interest paid', body: `${description}: €${amount.toFixed(2)} was added to your savings.` } });
+      return credited.balance;
+    });
+    await publishWalletEvent({ type: 'balance.updated', payload: { walletId: wallet.id, userId: wallet.userId, balance, currency: wallet.currency } });
+  },
+};
+
 let walletRetries = 8;
 const startWallet = () => {
   const srv = app.listen(PORT, () => {
@@ -2868,6 +2899,13 @@ const startWallet = () => {
       .catch((err: any) => console.error('[Wallet Service] Scheduled-payment run failed:', err.message));
     setTimeout(runScheduled, 30_000).unref();
     setInterval(runScheduled, 60 * 60 * 1000).unref();
+
+    // Savings interest (#167): hourly; each month is paid once, early on the 1st.
+    const runInterest = () => runMonthlyInterest(interestDeps)
+      .then(r => { if (r.paid || r.skipped) console.log(`[Wallet Service] Interest: ${r.paid} paid, ${r.skipped} left for the next run`); })
+      .catch((err: any) => console.error('[Wallet Service] Interest run failed:', err.message));
+    setTimeout(runInterest, 45_000).unref();
+    setInterval(runInterest, 60 * 60 * 1000).unref();
 
     // Wallets from before #98 hold account numbers the validator rejects.
     repairInvalidIbans(prisma as unknown as IbanRepairClient)

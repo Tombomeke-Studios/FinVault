@@ -70,7 +70,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Turn the web dashboard into a marketing site with an in-browser demo on built-in data; remove web sign-in and the server-only web screens (#165)
 - [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
 - [x] Plan perks: card allowance, card designs and card spending caps per plan (#166)
-- [ ] Plan perks: savings interest paid monthly at the plan's rate (#167)
+- [x] Plan perks: savings interest paid monthly at the plan's rate (#167)
 - [ ] Plan perks: fee-free currency exchange allowance per plan (#168)
 - [ ] Plan sheets list only perks FinVault delivers (#169)
 

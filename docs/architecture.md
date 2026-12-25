@@ -305,6 +305,7 @@ more than the code does.
 | Cards (physical + virtual) | 3 | 6 | 12 |
 | Card designs | violet, cyan, accent | + metal | + metal, gold |
 | Highest monthly card limit | €2,000 | €5,000 | €10,000 |
+| Savings interest a year, paid monthly | 1.5% | 2.5% | 3% |
 
 The wallet service asks the account service for the plan (`GET /users/profile-by-id`, which returns
 `plan`, X-Service-Secret) through `planOf()`, cached for 30 s; when it can't ask, the request is
@@ -313,6 +314,16 @@ starting limit (`newCardProblem`), `PUT /cards/:id/limit` the limit (`cardLimitP
 403 and name the plan that allows it. A downgrade takes nothing away: cards and limits already set stay
 as they are, the rules only apply to the next card or the next limit change. New customers' starter
 cards (violet and cyan, €2,000) fit Standard.
+
+**Savings interest (#167).** `runMonthlyInterest()` (`src/interest.ts`, I/O injected, tested) runs
+hourly from `index.ts` and pays last month's interest into every active savings wallet once: the
+ledger reference `INT-<YYYYMM>-<wallet>` (`interestReference`) is unique, so a second run finds it
+and pays nothing. The amount is `monthlyInterest()`: a twelfth of the plan's yearly rate on the
+balance at payout time, pro rata for a wallet opened during that month, rounded down to the cent.
+It's booked as a `deposit` with no sender wallet, plus a balance-history line and a notification.
+A wallet whose plan can't be looked up is left for the next hour. `GET /wallets` writes the plan's
+rate into the savings wallet's `interestRate`, so the apps show the rate that is paid (and the
+time-travel demo, `POST /wallets/simulate-time`, pays it too).
 
 ### Invoice Service `:8003`
 
