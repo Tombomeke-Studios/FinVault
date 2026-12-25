@@ -9,6 +9,7 @@ import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
 import { createWindowLimiter, payeeCheckResponse, savedPayeeName } from './payee.js';
+import { convert, fxProblem, POCKET_CURRENCIES, rateFor, rateTable } from './fx.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
@@ -514,12 +515,28 @@ app.get('/wallets', requireAuth, async (req, res) => {
 app.post('/wallets', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
 
-  const { type } = req.body;
+  const { type, currency: wanted } = req.body;
+
+  // A currency pocket: one per currency, opened empty (no bonus) and filled
+  // through Exchange.
+  if (wanted && wanted !== 'EUR') {
+    if (!POCKET_CURRENCIES.includes(wanted)) return res.status(400).json({ error: `${wanted} accounts are not available` });
+    try {
+      const existing = await prisma.wallet.findFirst({ where: { userId, currency: wanted } });
+      if (existing) return res.status(409).json({ error: `You already have a ${wanted} account` });
+      const pocket = await prisma.wallet.create({
+        data: { userId, iban: generateBelgianIban(), currency: wanted, type: 'pocket', balance: 0, reservedBalance: 0, status: 'active' }
+      });
+      return res.status(201).json(pocket);
+    } catch (error: any) {
+      return res.status(500).json({ error: 'Could not open the account', message: error.message });
+    }
+  }
+
   const accountType = type === 'savings' ? 'savings' : 'checking';
   
-  // All accounts are EUR in Fase 3!
   const currency = 'EUR';
-  const interestRate = accountType === 'savings' ? 0.025 : 0.0; // 2.5% rente op spaarrekening
+  const interestRate = accountType === 'savings' ? 0.025 : 0.0; // 2.5% interest on savings
   const startBonus = accountType === 'savings' ? 50.00 : 100.00; // €50 starting bonus for savings, €100 for checking
 
   try {
@@ -544,7 +561,7 @@ app.post('/wallets', requireAuth, async (req, res) => {
         walletId: wallet.id,
         amount: startBonus,
         balanceAfter: startBonus,
-        reason: accountType === 'savings' ? 'Spaarrekening Geopend (Bonus)' : 'Betaalrekening Geopend (Bonus)'
+        reason: accountType === 'savings' ? 'Savings account opened (bonus)' : 'Checking account opened (bonus)'
       }
     });
 
@@ -928,7 +945,8 @@ app.get('/transactions', requireAuth, async (req, res) => {
 
 // Own-wallet Transfer — move money between user's own accounts (no email required)
 // Wallet has no `name` column — display names are derived from the type.
-function walletLabel(type: string): string {
+function walletLabel(type: string, currency = ''): string {
+  if (type === 'pocket') return `${currency} Pocket`;
   if (type === 'savings') return 'Savings Vault';
   if (type === 'travel') return 'Travel Multi-Currency';
   return 'Everyday Checking';
@@ -957,6 +975,10 @@ app.post('/transactions/own-transfer', requireAuth, async (req, res) => {
     if (!toWallet) return res.status(404).json({ error: 'Destination wallet not found' });
     if (fromWallet.userId !== userId) return res.status(403).json({ error: 'Not your source wallet' });
     if (toWallet.userId !== userId) return res.status(403).json({ error: 'Not your destination wallet' });
+    // Moving 1:1 between currencies would create money; Exchange converts.
+    if (fromWallet.currency !== toWallet.currency) {
+      return res.status(400).json({ error: `Use Exchange to move money from ${fromWallet.currency} to ${toWallet.currency}` });
+    }
 
     let availableCredit = 0.0;
     if (fromWallet.creditLine && ['active', 'suspended'].includes(fromWallet.creditLine.status)) {
@@ -989,7 +1011,7 @@ app.post('/transactions/own-transfer', requireAuth, async (req, res) => {
           currency: fromWallet.currency,
           status: 'confirmed',
           type: 'transfer',
-          description: description || `Transfer: ${walletLabel(fromWallet.type)} → ${walletLabel(toWallet.type)}`,
+          description: description || `Transfer: ${walletLabel(fromWallet.type, fromWallet.currency)} → ${walletLabel(toWallet.type, toWallet.currency)}`,
           integrityHash
         }
       });
@@ -1031,6 +1053,8 @@ interface TransferInput {
   receiverIban?: any;
   amount: number;
   description?: any;
+  /** The holder's name as the customer typed it; names the saved payee. */
+  receiverName?: any;
 }
 type TransferResult = { ok: true; transaction: any } | { ok: false; status: number; error: string };
 
@@ -1053,8 +1077,6 @@ async function executeTransfer(input: TransferInput): Promise<TransferResult> {
   if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
     availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
   }
-  /** The holder's name as the customer typed it; names the saved payee. */
-  receiverName?: any;
 
   if (senderWallet.balance + availableCredit < amount) {
     return reject(400, 'Insufficient balance');
@@ -1334,6 +1356,10 @@ app.post('/transactions/sepa-transfer', requireAuth, async (req, res) => {
 
     if (senderWallet.id === receiverWallet.id) {
       return res.status(400).json({ error: 'SEPA processing aborted: Cannot execute self-transfers.' });
+    }
+
+    if (senderWallet.currency !== receiverWallet.currency) {
+      return res.status(400).json({ error: 'SEPA processing aborted: the accounts use different currencies.' });
     }
 
     // 4. Deduplication: Check identical reference within last 30 seconds
@@ -2615,31 +2641,17 @@ app.post('/disputes', requireAuth, async (req, res) => {
 // =============================================
 // FX Exchange
 // =============================================
-const FX_RATES: Record<string, Record<string, number>> = {
-  EUR: { USD: 1.08, GBP: 0.86, CHF: 0.97, JPY: 162.5, SEK: 11.42, NOK: 11.65, DKK: 7.46, PLN: 4.33, CZK: 25.2, TRY: 34.8 },
-  USD: { EUR: 0.93, GBP: 0.80, CHF: 0.90, JPY: 150.5 },
-  GBP: { EUR: 1.16, USD: 1.25, CHF: 1.13, JPY: 189.0 },
-};
-
 app.get('/fx/rates', requireAuth, async (_req, res) => {
-  res.status(200).json(FX_RATES);
+  res.status(200).json(rateTable());
 });
 
 app.post('/fx/exchange', requireAuth, async (req, res) => {
   const userId = (req as any).user.userId;
   const { fromWalletId, toWalletId, amount, fromCurrency, toCurrency } = req.body;
 
-  if (!fromWalletId || !toWalletId || !amount || amount <= 0 || !fromCurrency || !toCurrency) {
-    return res.status(400).json({ error: 'fromWalletId, toWalletId, amount, fromCurrency, and toCurrency are required' });
+  if (!fromWalletId || !toWalletId) {
+    return res.status(400).json({ error: 'fromWalletId and toWalletId are required' });
   }
-
-  const rates = FX_RATES[fromCurrency];
-  if (!rates || !rates[toCurrency]) {
-    return res.status(400).json({ error: `Exchange rate not available for ${fromCurrency} → ${toCurrency}` });
-  }
-
-  const rate = rates[toCurrency];
-  const convertedAmount = parseFloat((amount * rate).toFixed(2));
 
   try {
     const [fromWallet, toWallet] = await Promise.all([
@@ -2647,34 +2659,37 @@ app.post('/fx/exchange', requireAuth, async (req, res) => {
       prisma.wallet.findUnique({ where: { id: toWalletId } }),
     ]);
 
-    if (!fromWallet || fromWallet.userId !== userId) return res.status(404).json({ error: 'Source wallet not found' });
-    if (!toWallet || toWallet.userId !== userId) return res.status(404).json({ error: 'Destination wallet not found' });
-    if (fromWallet.balance < amount) return res.status(400).json({ error: 'Insufficient balance' });
+    // The wallets, not the request, decide the currencies (lib: fx.ts).
+    const problem = fxProblem({ userId, from: fromWallet, to: toWallet, amount, fromCurrency, toCurrency });
+    if (problem || !fromWallet || !toWallet) return res.status(problem?.status ?? 404).json({ error: problem?.error ?? 'Wallet not found' });
 
+    const rate = rateFor(fromWallet.currency, toWallet.currency)!;
+    const convertedAmount = convert(amount, fromWallet.currency, toWallet.currency);
     const ref = `FX-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-    const newFromBal = parseFloat((fromWallet.balance - amount).toFixed(2));
-    const newToBal = parseFloat((toWallet.balance + convertedAmount).toFixed(2));
 
-    await prisma.$transaction([
-      prisma.wallet.update({ where: { id: fromWalletId }, data: { balance: newFromBal } }),
-      prisma.wallet.update({ where: { id: toWalletId }, data: { balance: newToBal } }),
-      prisma.transaction.create({
+    await prisma.$transaction(async (tx) => {
+      // Conditional debit: two exchanges at once can't both spend the same balance.
+      const debit = await tx.wallet.updateMany({ where: { id: fromWallet.id, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
+      if (debit.count !== 1) throw new Error('Insufficient balance');
+      const credited = await tx.wallet.update({ where: { id: toWallet.id }, data: { balance: { increment: convertedAmount } } });
+      const debited = await tx.wallet.findUniqueOrThrow({ where: { id: fromWallet.id } });
+      await tx.transaction.create({
         data: {
           reference: ref,
-          senderWalletId: fromWalletId,
-          receiverWalletId: toWalletId,
+          senderWalletId: fromWallet.id,
+          receiverWalletId: toWallet.id,
           amount,
-          currency: fromCurrency,
+          currency: fromWallet.currency,
           status: 'confirmed',
           type: 'transfer',
-          description: `FX exchange: ${amount} ${fromCurrency} → ${convertedAmount} ${toCurrency} @ ${rate}`
+          description: `FX exchange: ${amount} ${fromWallet.currency} → ${convertedAmount} ${toWallet.currency} @ ${rate}`
         }
-      }),
-      prisma.balanceHistory.create({ data: { walletId: fromWalletId, amount: -amount, balanceAfter: newFromBal, reason: `FX exchange to ${toCurrency}` } }),
-      prisma.balanceHistory.create({ data: { walletId: toWalletId, amount: convertedAmount, balanceAfter: newToBal, reason: `FX exchange from ${fromCurrency}` } }),
-    ]);
+      });
+      await tx.balanceHistory.create({ data: { walletId: fromWallet.id, amount: -amount, balanceAfter: debited.balance, reason: `FX exchange to ${toWallet.currency}` } });
+      await tx.balanceHistory.create({ data: { walletId: toWallet.id, amount: convertedAmount, balanceAfter: credited.balance, reason: `FX exchange from ${fromWallet.currency}` } });
+    });
 
-    res.status(200).json({ reference: ref, rate, fromAmount: amount, toAmount: convertedAmount, fromCurrency, toCurrency });
+    res.status(200).json({ reference: ref, rate, fromAmount: amount, toAmount: convertedAmount, fromCurrency: fromWallet.currency, toCurrency: toWallet.currency });
   } catch (error: any) {
     res.status(500).json({ error: 'Exchange failed', message: error.message });
   }
