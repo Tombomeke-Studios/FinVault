@@ -305,6 +305,8 @@ demo (`/demo`) needs no login. Mobile API base: `EXPO_PUBLIC_API_URL` (`apps/mob
 - **No inline hex in mobile screens:** use `THEME.colors` (incl. the named hues) and `tint(color)` for
   soft backgrounds; light mode needs the deep-ink variants. Theme-dependent values must be read at
   render time, never stored in a module-level constant (that freezes the dark palette).
+- **No shadow on a translucent background** (`accentSoft`, `tint()`): Android draws the `elevation` shadow behind the
+  view, so it shows through as a dark box. Set `elevation: 0` and `shadowOpacity: 0`, also when overriding a card style (#170).
 - Alerts (`Alert.alert`) only for destructive confirmations — all other feedback via toasts.
 - **Every mutation handles a non-OK response:** `else fire("Couldn't …", await errorText(res, 'Please try again.'), 'error')`.
   A bare `if (res.ok) { … }` makes the button silently do nothing (#145).

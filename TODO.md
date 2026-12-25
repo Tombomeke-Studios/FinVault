@@ -73,6 +73,7 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Plan perks: savings interest paid monthly at the plan's rate (#167)
 - [x] Plan perks: fee-free currency exchange allowance per plan (#168)
 - [x] Plan sheets list only perks FinVault delivers (#169)
+- [x] Plan card in Settings shows a dark box behind its text on Android (#170)
 
 ## Done — `claude/keen-gates-q6ydh0` usability round (merged into `dev` via PR #132, issues #129/#130/#133–#146/#148/#149 auto-closed, 2026-12-25)
 
