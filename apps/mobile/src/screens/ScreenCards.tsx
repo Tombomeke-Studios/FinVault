@@ -273,7 +273,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
                 ? `${c.name} card ending in ${c.last4}. ${flippedId === c.id ? 'Showing card details, tap to hide' : 'Tap to show card details'}`
                 : `${c.name} card ending in ${c.last4}`}
             >
-              <FlipCard card={c} flipped={flippedId === c.id} />
+              <FlipCard card={c} flipped={flippedId === c.id} active={i === selCardIdx} />
             </CardStackItem>
           ))}
         </View>

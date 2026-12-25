@@ -1,11 +1,12 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../components/Icon';
 import { CategoryIcon, EmptyState, catColor, money, walletColor, walletIcon } from '../components/UI';
 import { BalanceChart, Ring } from '../components/Charts';
 import { TxRow } from '../components/TxRow';
-import { AnimatedProgressBar, BalanceDisplay, FadeSlideIn, PressableScale, Shimmer, Tappable } from '../components/Motion';
+import { AnimatedProgressBar, BalanceDisplay, FadeSlideIn, PressableScale, ScaleIn, Shimmer, Tappable, useReducedMotion } from '../components/Motion';
+import { ArriveRow, SlidingPill, useArrivals } from '../components/Moments';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData, Agenda } from '../../App';
@@ -26,6 +27,9 @@ interface OverviewProps {
   amountsHidden?: boolean;
   onToggleAmounts?: () => void;
 }
+
+// The round buttons pop in once per launch, not each time the screen is redrawn.
+let actionsShown = false;
 
 const RANGES = [{ label: '1W', days: 7 }, { label: '1M', days: 30 }, { label: '3M', days: 90 }, { label: '1Y', days: 365 }];
 
@@ -52,6 +56,8 @@ function OverviewSkeleton() {
     </View>
   );
 }
+
+const Pop = ({ on, delay, children }: { on: boolean; delay: number; children: React.ReactNode }) => (on ? <ScaleIn delay={delay}>{children}</ScaleIn> : <>{children}</>);
 
 /** A soft wash of the account's colour behind the balance. */
 function Glow({ color, width }: { color: string; width: number }) {
@@ -90,6 +96,16 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
   const cur = pages[Math.min(page, pages.length - 1)];
   const scrollX = useRef(new Animated.Value(0)).current;
   const pagerRef = useRef<any>(null);
+  // Scrolling away, the balance sinks back and fades; pulled down, it swells.
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+  const hero = reduced ? undefined : {
+    opacity: scrollY.interpolate({ inputRange: [0, 150], outputRange: [1, 0.1], extrapolate: 'clamp' as const }),
+    transform: [
+      { translateY: scrollY.interpolate({ inputRange: [0, 200], outputRange: [0, 60], extrapolate: 'clamp' as const }) },
+      { scale: scrollY.interpolate({ inputRange: [-120, 0, 200], outputRange: [1.12, 1, 0.84], extrapolate: 'clamp' as const }) },
+    ],
+  };
 
   const [range, setRange] = useState(30);
   const points = useMemo(
@@ -101,6 +117,9 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
   const attention = useMemo(() => attentionItems(agenda, new Date(), (v, c) => money(v, c)), [agenda, amountsHidden]);
   const recent = transactions.slice(0, 4);
   const topCats = [...spendByCat].filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 3);
+  const isNew = useArrivals(transactions.map(t => t.id));
+  const [popActions] = useState(!actionsShown);
+  useEffect(() => { if (!loading) actionsShown = true; }, [loading]);
   const totalSpend = spendByCat.reduce((s, c) => s + c.amount, 0);
 
   if (loading) return <OverviewSkeleton />;
@@ -116,8 +135,10 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
   ];
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={styles.container}
+      scrollEventThrottle={16}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={THEME.colors.accent} colors={[THEME.colors.accent]} />}
@@ -126,6 +147,7 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
 
       {/* ── Balance pager ── */}
       <FadeSlideIn distance={10}>
+        <Animated.View style={hero}>
         <Animated.ScrollView
           ref={pagerRef}
           horizontal
@@ -162,6 +184,7 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
             );
           })}
         </Animated.ScrollView>
+        </Animated.View>
 
         <View style={styles.pagerFoot}>
           <View style={styles.footSide} />
@@ -187,9 +210,11 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
       <FadeSlideIn delay={50} style={styles.actions}>
         {actions.map((a, i) => (
           <PressableScale key={a.label} onPress={a.onPress} scaleTo={0.9} innerStyle={styles.action} accessibilityLabel={a.label}>
-            <View style={[styles.actionIcon, i === 0 && { backgroundColor: THEME.colors.accent, borderColor: THEME.colors.accent }]}>
-              <Icon name={a.icon} size={22} color={i === 0 ? THEME.colors.onAccent : THEME.colors.text} />
-            </View>
+            <Pop on={popActions} delay={80 + i * 55}>
+              <View style={[styles.actionIcon, i === 0 && { backgroundColor: THEME.colors.accent, borderColor: THEME.colors.accent }]}>
+                <Icon name={a.icon} size={22} color={i === 0 ? THEME.colors.onAccent : THEME.colors.text} />
+              </View>
+            </Pop>
             <Text style={styles.actionLabel}>{a.label}</Text>
           </PressableScale>
         ))}
@@ -205,8 +230,9 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
         </View>
         <BalanceChart points={points} color={cur.color} currency={cur.currency} />
         <View style={styles.ranges} accessibilityRole="tablist">
+          <SlidingPill index={RANGES.findIndex(r => r.days === range)} count={RANGES.length} style={styles.rangeOn} />
           {RANGES.map(r => (
-            <Tappable key={r.label} haptics={false} onPress={() => { haptic.select(); setRange(r.days); }} style={[styles.range, range === r.days && styles.rangeOn]} hitSlop={6} accessibilityRole="tab" accessibilityState={{ selected: range === r.days }} accessibilityLabel={`Last ${r.days} days`}>
+            <Tappable key={r.label} haptics={false} onPress={() => { haptic.select(); setRange(r.days); }} style={styles.range} hitSlop={6} accessibilityRole="tab" accessibilityState={{ selected: range === r.days }} accessibilityLabel={`Last ${r.days} days`}>
               <Text style={[styles.rangeText, range === r.days && { color: THEME.colors.text }]}>{r.label}</Text>
             </Tappable>
           ))}
@@ -238,7 +264,11 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
       {/* ── Recent activity ── */}
       <FadeSlideIn delay={130} style={styles.card}>
         <CardHead title="Recent activity" action="See all" onPress={() => navigate('transactions')} />
-        {recent.map((t, i) => <TxRow key={t.id} tx={t} mine={mine} first={i === 0} onPress={() => navigate(`tx:${t.id}`)} />)}
+        {recent.map((t, i) => (
+          <ArriveRow key={t.id} arriving={isNew(t.id)}>
+            <TxRow tx={t} mine={mine} first={i === 0} onPress={() => navigate(`tx:${t.id}`)} />
+          </ArriveRow>
+        ))}
         {recent.length === 0 && (
           <EmptyState icon="list" title="No activity yet" body="Add money to your account and your payments will show up here." actionLabel="Top up" onAction={() => onTopup()} framed={false} />
         )}
@@ -318,7 +348,7 @@ export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loa
           </Tappable>
         )}
       </FadeSlideIn>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -356,9 +386,9 @@ const styles = themedSheet(() => StyleSheet.create({
   chart: { paddingHorizontal: 16, gap: 10 },
   chartHead: { alignItems: 'center' },
   changeText: { fontSize: 13, color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
-  ranges: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
-  range: { minWidth: 52, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  rangeOn: { backgroundColor: THEME.colors.surface2 },
+  ranges: { flexDirection: 'row', alignSelf: 'center', width: 232 },
+  range: { flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  rangeOn: { borderRadius: 17, backgroundColor: THEME.colors.surface2 },
   rangeText: { fontSize: 12.5, fontWeight: '700', color: THEME.colors.text3 },
 
   notice: { width: 284, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: THEME.radius.xl, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line },

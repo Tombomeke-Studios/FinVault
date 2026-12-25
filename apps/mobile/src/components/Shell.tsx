@@ -4,7 +4,8 @@ import { Icon } from './Icon';
 import { Avatar } from './UI';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../haptics';
-import { Tappable, useReducedMotion } from './Motion';
+import { ScaleIn, Tappable, useReducedMotion } from './Motion';
+import { RingBell } from './Moments';
 import { ScreenStack } from './ScreenStack';
 import { TAB_ORDER } from '../lib/routes';
 import { THEME, themedSheet } from '../theme';
@@ -72,11 +73,11 @@ function TopBar({ user, unread, setRoute, onSearch }: { user: ShellProps['user']
         accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
         accessibilityRole="button"
       >
-        <Icon name="bell" size={21} color={THEME.colors.text2} />
+        <RingBell count={unread}><Icon name="bell" size={21} color={THEME.colors.text2} /></RingBell>
         {unread > 0 && (
-          <View style={styles.badge}>
+          <ScaleIn key={unread} style={styles.badge}>
             <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
-          </View>
+          </ScaleIn>
         )}
       </Tappable>
     </View>

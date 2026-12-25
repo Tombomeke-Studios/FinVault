@@ -27,6 +27,7 @@ import { buildSnapshot, linkRoute } from './src/lib/widget';
 import { clearWidgets, updateWidgets, widgetColors } from './src/widgets';
 import { MobileSheet } from './src/components/MobileExtras';
 import { SheetDepthView } from './src/components/Motion';
+import { LaunchSplash } from './src/components/Moments';
 import { ToastHost, useToasts } from './src/components/Toast';
 import { Icon } from './src/components/Icon';
 import { saveSession, loadSession, clearSession, tryRefreshSession, revokeSession } from './src/session';
@@ -1422,22 +1423,16 @@ function AppContent() {
   };
 
   return (
-    // Key forces a clean remount on theme switch so every component re-reads
-    // the mutated THEME object (inline styles + themedSheet proxies).
+    <View style={{ flex: 1 }}>
+    {/* Key forces a clean remount on theme switch so every component re-reads
+        the mutated THEME object (inline styles + themedSheet proxies). */}
     <View key={`${theme.mode}-${theme.accent}-${hideAmounts ? 'h' : 'v'}`} style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle={THEME.statusBarStyle} backgroundColor={THEME.colors.bg} />
 
       {/* Session restore splash, Auth screen, or Main application shell.
           SheetDepthView lets it recede while a bottom sheet is open. */}
       <SheetDepthView>
-      {restoring ? (
-        <View style={styles.splash}>
-          <View style={styles.splashLogo}>
-            <Icon name="shield" size={26} color={THEME.colors.onAccent} />
-          </View>
-          <Text style={styles.splashText}>FinVault</Text>
-        </View>
-      ) : !token ? (
+      {restoring ? null : !token ? (
         <ScreenAuth
           key={authEntry.n}
           onLogin={handleLogin}
@@ -1626,6 +1621,9 @@ function AppContent() {
       {/* Toast notifications overlay */}
       <ToastHost toasts={toasts} onDismiss={dismiss} />
     </View>
+    {/* Outside the keyed tree: loading the saved theme must not restart it. */}
+    <LaunchSplash done={!restoring} />
+    </View>
   );
 }
 
@@ -1633,26 +1631,6 @@ const styles = themedSheet(() => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: THEME.colors.bg,
-  },
-  splash: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 14,
-  },
-  splashLogo: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: THEME.colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  splashText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: THEME.colors.text,
-    letterSpacing: -0.4,
   },
   sheetForm: {
     gap: 16,

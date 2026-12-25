@@ -349,6 +349,7 @@ button.chip { font-family: inherit; }
 @keyframes fvSlideDown { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fvBlurIn    { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: blur(0); } }
 @keyframes fvShake     { 10%,90% { transform: translateX(-1px); } 20%,80% { transform: translateX(2px); } 30%,50%,70% { transform: translateX(-4px); } 40%,60% { transform: translateX(4px); } }
+@keyframes fvRing      { 0%,100% { transform: rotate(0); } 12% { transform: rotate(20deg); } 30% { transform: rotate(-17deg); } 48% { transform: rotate(12deg); } 66% { transform: rotate(-8deg); } 84% { transform: rotate(4deg); } }
 @keyframes fvBounceIn  { 0% { transform: scale(0.85); opacity: 0; } 55% { transform: scale(1.04); opacity: 1; } 75% { transform: scale(0.98); } 100% { transform: scale(1); } }
 @keyframes fvGradShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 
@@ -369,6 +370,8 @@ button.chip { font-family: inherit; }
 .slide-down  { animation: fvSlideDown .26s cubic-bezier(.22,.9,.3,1) both; }
 .blur-in     { animation: fvBlurIn .5s ease both; }
 .shake       { animation: fvShake .45s ease; }
+.ring        { animation: fvRing .9s ease-out; }
+.frost       { position: absolute; inset: 0; background: oklch(0.9 0.05 230 / 0.26); color: oklch(0.95 0.03 230 / 0.32); transition: clip-path .75s cubic-bezier(.65,0,.35,1); }
 .bounce-in   { animation: fvBounceIn .42s cubic-bezier(.22,.9,.3,1) both; }
 
 /* auto-staggered entrance for list children (55ms steps, first 8) */

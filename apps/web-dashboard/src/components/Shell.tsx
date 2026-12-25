@@ -191,8 +191,8 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
         <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)' }} onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" size={19} /></button>
       )}
       <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)', position: 'relative' }} onClick={() => { setNotif(true); setLastSeen(notifications[0]); }} aria-label={unread ? 'Notifications — unread alerts' : 'Notifications'}>
-        <Icon name="bell" size={19} />
-        {unread && <span aria-hidden="true" style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', border: '2px solid var(--surface-2)' }} />}
+        <span key={notifications.length} className={unread ? 'ring' : undefined} style={{ display: 'inline-flex' }}><Icon name="bell" size={19} /></span>
+        {unread && <span aria-hidden="true" className="bounce-in" style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', border: '2px solid var(--surface-2)' }} />}
       </button>
       {!compact ? (
         <button onClick={() => setRoute('settings')} className="btn btn-ghost" style={{ padding: '7px 7px 7px 12px', borderRadius: 'var(--r-pill)', gap: 10, borderColor: route === 'settings' ? 'var(--accent-line)' : 'var(--line)' }}>

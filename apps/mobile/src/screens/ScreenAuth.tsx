@@ -3,6 +3,7 @@ import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform, Scro
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/UI';
 import { FadeSlideIn, Tappable } from '../components/Motion';
+import { Shake } from '../components/Moments';
 import { findAccount, type SavedAccount } from '../lib/accounts';
 import { THEME, themedSheet, tint } from '../theme';
 
@@ -104,10 +105,10 @@ export function ScreenAuth({
 
           {/* Messages */}
           {!!authError && (
-            <View style={[styles.msg, styles.errorMsg]}>
+            <Shake on={authError} style={[styles.msg, styles.errorMsg]}>
               <Icon name="x" size={14} color={THEME.colors.neg} />
               <Text style={styles.errorText}>{authError}</Text>
-            </View>
+            </Shake>
           )}
           {!!authSuccess && (
             <View style={[styles.msg, styles.successMsg]}>

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TextInput, ScrollView } from 'react-native';
 import { Icon } from '../components/Icon';
 import { money, Avatar, ScreenHeader, walletColor, walletIcon } from '../components/UI';
 import { HoldToConfirm, PressableScale, Tappable } from '../components/Motion';
+import { SlidingPill } from '../components/Moments';
 import { MobileSheet } from '../components/MobileExtras';
 import { payeeVerdict, type PayeeCheck } from '../lib/payee';
 import { initialsOf } from '../lib/accounts';
@@ -246,8 +247,9 @@ export function ScreenTransfer({ initialMode = 'send', openScanner = false, onBa
 
       {/* Tabs */}
       <View style={styles.tabs}>
+        <View style={styles.tabTrack}><SlidingPill index={mode === 'send' ? 0 : 1} count={2} style={styles.tabActive} /></View>
         <Tappable
-          style={[styles.tab, mode === 'send' ? styles.tabActive : null]}
+          style={styles.tab}
           onPress={() => setMode('send')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'send' }}
@@ -255,7 +257,7 @@ export function ScreenTransfer({ initialMode = 'send', openScanner = false, onBa
           <Text style={[styles.tabText, mode === 'send' ? styles.tabTextActive : null]}>Send</Text>
         </Tappable>
         <Tappable
-          style={[styles.tab, mode === 'request' ? styles.tabActive : null]}
+          style={styles.tab}
           onPress={() => setMode('request')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'request' }}
@@ -580,7 +582,10 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
     borderRadius: THEME.radius.sm,
   },
+  // Inside the padding, so the pill lines up with the two halves.
+  tabTrack: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3 },
   tabActive: {
+    borderRadius: THEME.radius.sm,
     backgroundColor: THEME.colors.surface2,
     borderColor: THEME.colors.line,
     borderWidth: 0.5,

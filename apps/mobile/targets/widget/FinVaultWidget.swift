@@ -119,6 +119,7 @@ struct BalanceView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
                 .foregroundStyle(Color(hex: colors.text))
                 .privacySensitive()
             Text(snapshot.signedIn ? snapshot.updated : "Open the app to see your balance")

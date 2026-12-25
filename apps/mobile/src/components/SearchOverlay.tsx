@@ -3,7 +3,7 @@ import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, ScrollView, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
 import { Avatar, EmptyState, money, walletColor } from './UI';
-import { Tappable, useReducedMotion } from './Motion';
+import { StaggerChildren, Tappable, useListEntrance, useReducedMotion } from './Motion';
 import { TxRow } from './TxRow';
 import { initialsOf } from '../lib/accounts';
 import { allDestinations, type Destination } from '../lib/destinations';
@@ -90,7 +90,7 @@ export function SearchOverlay({ open, onClose, navigate, data, payees }: {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24, gap: 22 }}>
             {!q.trim() ? (
-              <Section title="Suggested">{SUGGESTED.map(r => allDestinations().find(d => d.route === r)!).map(place)}</Section>
+              <Section title="Suggested"><Entrance>{SUGGESTED.map(r => allDestinations().find(d => d.route === r)!).map(place)}</Entrance></Section>
             ) : empty ? (
               <EmptyState icon="search" title={`Nothing found for “${q.trim()}”`} body="Try a name, an amount like 12,50 or part of an IBAN." framed={false} />
             ) : (
@@ -133,6 +133,11 @@ export function SearchOverlay({ open, onClose, navigate, data, payees }: {
       </Animated.View>
     </Modal>
   );
+}
+
+/** Rows rise in one after another when search opens; results while typing appear at once. */
+function Entrance({ children }: { children: React.ReactNode }) {
+  return <StaggerChildren openedAt={useListEntrance()}>{children}</StaggerChildren>;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

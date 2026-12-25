@@ -150,6 +150,14 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Money moved | `SuccessOverlay`: ring bursts out, check springs in, amount counts up, details rise, then Done. After Send, a top-up and a transfer between own accounts (#127); opened ~320 ms after a sheet closes, because iOS drops a modal opened while another is dismissing | — |
 | Balance | `RollingNumber` (via `BalanceDisplay`): odometer digits, each a 0–9 column springing to its value right-to-left with a 28 ms stagger; separators and currency stay still (`lib/odometer.ts`) (#127) | — |
 | Feedback | `Toast.tsx` — drops 24 px and grows from 0.96 on a soft spring, auto-dismiss 3.5 s. Swipe up to dismiss: follows the finger up, rubber-bands down, flies off past 28 px or on a quick flick (`lib/motion.ts` `shouldDismissToast`), otherwise springs back; the timer pauses while it is held | `Toast` in `UI.tsx` |
+| Launch | `LaunchSplash` (`Moments.tsx`, #162): the logo breathes while the session is restored, dips, then flies at you and fades onto the app. Mounted once in `App.tsx`, outside the keyed tree | — |
+| Scrolling Home | The balance sinks, shrinks and fades as it scrolls away, and swells when pulled down (`ScreenOverview.tsx` `hero`, #162). The round buttons pop in one by one, once per launch | — |
+| Money arrives | `useArrivals` + `ArriveRow`: a payment that was not in the list before drops in and glows for about a second, together with the rolling balance and the chart (#162) | — |
+| Freeze a card | `Frost` (`BankCard.tsx`): ice spreads from the corner, snowflakes turn into place, the badge pops; thawing runs it back (#162) | `.frost` (clip-path circle) |
+| Pick a card | `Shine` (`BankCard.tsx`): a band of light crosses it (#162) | — |
+| New notification | `RingBell`: the bell swings and the badge pops when there is more unread than before (#162) | `.ring` |
+| Refused sign-in | `Shake`: the message shakes once (#162) | `.shake` |
+| Segmented control | `SlidingPill`: the highlight glides to the chosen segment: Send/Request and the chart range (#162) | — |
 | Reduced motion | `useReducedMotion()` (AccessibilityInfo) skips all of the above | `prefers-reduced-motion` kill-switch in `index.css` |
 
 Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;
@@ -244,6 +252,8 @@ notifications behind the bell.
 - Android widgets are drawn from JS with the primitives of `react-native-android-widget`: no hooks, no
   React Native views, plain hex colours. The picker images are `assets/widget-*.png`.
 - The iPhone widget is SwiftUI: `targets/widget/FinVaultWidget.swift`. A snapshot field changes in both places.
+- Android widgets cannot animate: the system shows them as still pictures. On iPhone the balance rolls to its
+  new value (`contentTransition(.numericText())`).
 - Settings → *Add a home-screen widget* opens Android's own dialog; on iPhone it says how to add one.
 - Expo Go and the web have no widgets.
 
