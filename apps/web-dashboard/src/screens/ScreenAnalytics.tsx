@@ -1,93 +1,61 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { money, Donut, Bars, catColor, Delta, Segmented, CategoryIcon, PageHead } from '../components/UI';
+import { money, Donut, Bars, catColor, CategoryIcon, PageHead } from '../components/UI';
+import { categorize } from '../lib/categories';
+import { monthKey, txFlow } from '../lib/flow';
 import type { AppData } from '../App';
 
-export function ScreenAnalytics({ compact, data }: { compact: boolean; data: AppData }) {
-  const [range, setRange] = useState('Month');
-  const [budget, setBudget] = useState(2000);
-  const [budgetEditing, setBudgetEditing] = useState(false);
-  const [budgetInput, setBudgetInput] = useState('2000');
+interface Budget { id: string; category: string; monthlyLimit: number; currentSpend: number; alertThreshold?: number }
+
+/** Everything here is this calendar month. `token` is null in the offline demo, which has no budgets. */
+export function ScreenAnalytics({ compact, data, token, navigate }: { compact: boolean; data: AppData; token: string | null; navigate: (r: string) => void }) {
+  const [budgets, setBudgets] = useState<Budget[]>([]);
+  useEffect(() => {
+    if (!token) return;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    fetch(`/api/budgets?month=${month}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => (res.ok ? res.json() : []))
+      .then(setBudgets)
+      .catch(() => undefined);
+  }, [token, data.transactions]);
+
+  const now = new Date();
+  const month = now.toLocaleDateString('en-GB', { month: 'long' });
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
   const cats = [...data.spendByCat].sort((a, b) => b.amount - a.amount);
   const total = cats.reduce((s, c) => s + c.amount, 0);
+  const flow = data.monthly[data.monthly.length - 1] ?? { in: 0, out: 0 };
+  const lastMonth = data.monthly[data.monthly.length - 2]?.out ?? 0;
   const totalSaved = data.goals.reduce((s, g) => s + g.saved, 0);
+  // Only spending in budgeted categories counts against the budgets (#156).
+  const limit = budgets.reduce((s, b) => s + b.monthlyLimit, 0);
+  const used = budgets.reduce((s, b) => s + b.currentSpend, 0);
 
-  // Dynamic deltas from monthly cashflow history
-  const prevMonth = data.monthly[data.monthly.length - 2] || { in: 0, out: 0 };
-  const spentDelta = prevMonth.out > 0 ? parseFloat(((total - prevMonth.out) / prevMonth.out * 100).toFixed(1)) : 0;
-  const daysElapsed = new Date().getDate();
-  const avgDay = daysElapsed > 0 ? total / daysElapsed : 0;
-  const prevAvgDay = prevMonth.out > 0 ? prevMonth.out / 30 : 0;
-  const avgDayDelta = prevAvgDay > 0 ? parseFloat(((avgDay - prevAvgDay) / prevAvgDay * 100).toFixed(1)) : 0;
-  const totalTarget = data.goals.reduce((s, g) => s + g.target, 0);
-  const savedDelta = totalTarget > 0 ? parseFloat(((totalSaved / totalTarget) * 100).toFixed(1)) : 0;
-
-  // Dynamically calculate top merchants from actual transactions
   const topMerchants = useMemo(() => {
-    const myWalletIds = new Set(data.wallets.map(w => w.id));
-    const merchantSums: Record<string, { name: string; cat: string; amount: number }> = {};
-
-    data.transactions.forEach(t => {
-      const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-      if (isOutgoing) {
-        const desc = t.description || 'Other';
-        let merchant = desc;
-        let cat = 'other';
-        const lowerDesc = desc.toLowerCase();
-        
-        if (lowerDesc.includes('albert') || lowerDesc.includes('ah') || lowerDesc.includes('heijn')) {
-          merchant = 'Albert Heijn';
-          cat = 'groceries';
-        } else if (lowerDesc.includes('uber') || lowerDesc.includes('taxi') || lowerDesc.includes('transport')) {
-          merchant = 'Uber';
-          cat = 'transport';
-        } else if (lowerDesc.includes('spotify') || lowerDesc.includes('netflix') || lowerDesc.includes('youtube') || lowerDesc.includes('premium') || lowerDesc.includes('subs')) {
-          merchant = desc;
-          cat = 'subs';
-        } else if (lowerDesc.includes('brussels') || lowerDesc.includes('airline') || lowerDesc.includes('flight') || lowerDesc.includes('travel')) {
-          merchant = 'Brussels Airlines';
-          cat = 'travel';
-        } else if (lowerDesc.includes('amazon') || lowerDesc.includes('bol.com') || lowerDesc.includes('bol') || lowerDesc.includes('shopping')) {
-          merchant = desc;
-          cat = 'shopping';
-        } else if (lowerDesc.includes('invoice') || lowerDesc.includes('bill') || lowerDesc.includes('tax') || lowerDesc.includes('utilities')) {
-          merchant = desc;
-          cat = 'bills';
-        }
-
-        if (!merchantSums[merchant]) {
-          merchantSums[merchant] = { name: merchant, cat, amount: 0 };
-        }
-        merchantSums[merchant].amount += typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-      }
-    });
-
-    const sorted = Object.values(merchantSums).sort((a, b) => b.amount - a.amount).slice(0, 3);
-    
-    // Fallback if no transactions
-    if (sorted.length === 0) {
-      return [
-        { name: 'Albert Heijn', cat: 'groceries', amount: 142.31 },
-        { name: 'Brussels Airlines', cat: 'travel', amount: 214.00 },
-        { name: 'Bol.com', cat: 'shopping', amount: 144.98 }
-      ];
+    const mine = new Set(data.wallets.map(w => w.id));
+    const sums = new Map<string, { name: string; cat: string; amount: number }>();
+    for (const t of data.transactions) {
+      if (txFlow(t, mine) !== 'out' || monthKey(new Date(t.createdAt)) !== monthKey(new Date())) continue;
+      const { merchant, cat } = categorize(t.description);
+      const m = sums.get(merchant) ?? { name: merchant, cat: cat === 'other' ? 'transfer' : cat, amount: 0 };
+      m.amount += Number(t.amount) || 0;
+      sums.set(merchant, m);
     }
-    return sorted;
+    return [...sums.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
   }, [data.transactions, data.wallets]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)' }}>
-      <PageHead title="Insights" subtitle="Where your money goes." action={
-        <Segmented value={range} options={['Week', 'Month', 'Year']} onChange={setRange} />
-      } />
+      <PageHead title="Insights" subtitle={`Where your money went in ${month}.`} />
 
       {/* stat row */}
       <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 'var(--gap)' }}>
         {[
-          { l: 'Total spent',  v: money(total),                                        d: spentDelta,   icon: 'trend'   },
-          { l: 'vs budget',    v: `${Math.round((total / budget) * 100)}%`,            sub: `of ${money(budget).replace('.00','')}`, icon: 'target' },
-          { l: 'Avg / day',    v: money(avgDay).replace('.00', '.0'),                  d: avgDayDelta,  icon: 'clock'   },
-          { l: 'Saved',        v: money(totalSaved),                                   sub: `${savedDelta}% of goals`,              icon: 'flame'   },
+          { l: 'Spent',         v: money(total), sub: lastMonth > 0 ? `${money(lastMonth)} last month` : 'this month', icon: 'trend' },
+          { l: 'Average a day', v: money(total / now.getDate()), sub: `over ${now.getDate()} ${now.getDate() === 1 ? 'day' : 'days'}`, icon: 'clock' },
+          { l: 'Money in',      v: money(flow.in), sub: 'this month', icon: 'arrowDownLeft' },
+          { l: 'In goals',      v: money(totalSaved), sub: `${data.goals.length} ${data.goals.length === 1 ? 'goal' : 'goals'}`, icon: 'targetRing' },
         ].map(s => (
           <div key={s.l} className="card" style={{ padding: 'var(--pad)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -95,7 +63,7 @@ export function ScreenAnalytics({ compact, data }: { compact: boolean; data: App
               <Icon name={s.icon} size={16} style={{ color: 'var(--text-3)' }} />
             </div>
             <div className="num display" style={{ fontSize: '1.6rem', fontWeight: 700, marginTop: 8 }}>{s.v}</div>
-            <div style={{ marginTop: 2 }}>{s.d !== undefined ? <Delta value={s.d} /> : <span style={{ fontSize: '0.8rem', color: 'var(--text-3)' }}>{s.sub}</span>}</div>
+            <div style={{ marginTop: 2 }}><span style={{ fontSize: '0.8rem', color: 'var(--text-3)' }}>{s.sub}</span></div>
           </div>
         ))}
       </div>
@@ -107,9 +75,10 @@ export function ScreenAnalytics({ compact, data }: { compact: boolean; data: App
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap-lg)' }}>
             <Donut size={186} thickness={26} segments={cats.map(c => ({ value: c.amount, color: catColor(c.hue) }))}>
               <div className="num display" style={{ fontSize: '1.7rem', fontWeight: 700 }}>{money(total).replace('.00', '')}</div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-3)' }}>this {range.toLowerCase()}</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-3)' }}>in {month}</div>
             </Donut>
             <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {cats.length === 0 && <p style={{ textAlign: 'center', color: 'var(--text-2)', fontSize: '0.9rem' }}>Your spending will be sorted by category here.</p>}
               {cats.map(c => {
                 const pct = Math.round((c.amount / total) * 100);
                 return (
@@ -137,7 +106,7 @@ export function ScreenAnalytics({ compact, data }: { compact: boolean; data: App
               <h2 className="display" style={{ fontSize: '1.1rem', fontWeight: 700 }}>Cash flow</h2>
               <div style={{ display: 'flex', gap: 14, fontSize: '0.78rem' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--accent)' }} /> In</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--surface-hi)' }} /> Out</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--text-3)' }} /> Out</span>
               </div>
             </div>
             <Bars data={data.monthly} h={compact ? 130 : 168} />
@@ -145,33 +114,33 @@ export function ScreenAnalytics({ compact, data }: { compact: boolean; data: App
 
           {/* budget */}
           <div className="card" style={{ padding: 'var(--pad-lg)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
-              <h2 className="display" style={{ fontSize: '1.1rem', fontWeight: 700 }}>Monthly budget</h2>
-              {budgetEditing ? (
-                <form onSubmit={e => { e.preventDefault(); const v = parseFloat(budgetInput); if (v > 0) setBudget(v); setBudgetEditing(false); }} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input autoFocus className="field num" value={budgetInput} onChange={e => setBudgetInput(e.target.value.replace(/[^0-9.]/g, ''))} style={{ width: 100, padding: '4px 8px', fontSize: '0.88rem' }} />
-                  <button type="submit" className="btn btn-primary" style={{ padding: '4px 10px', fontSize: '0.82rem' }}>Save</button>
-                </form>
-              ) : (
-                <button className="btn btn-quiet" style={{ fontSize: '0.84rem', color: 'var(--text-2)', padding: '4px 8px' }} onClick={() => { setBudgetInput(String(budget)); setBudgetEditing(true); }}>
-                  {money(total).replace('.00','')} / {money(budget).replace('.00','')} <Icon name="edit" size={13} style={{ marginLeft: 4 }} />
-                </button>
-              )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+              <h2 className="display" style={{ fontSize: '1.1rem', fontWeight: 700 }}>Budgets</h2>
+              <button className="btn btn-quiet" style={{ fontSize: '0.84rem', color: 'var(--accent-ink)', padding: '4px 8px' }} onClick={() => navigate('budgets')}>
+                {limit > 0 ? 'Edit' : 'Set a budget'} <Icon name="chevRight" size={13} />
+              </button>
             </div>
-            <div style={{ height: 14, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden', position: 'relative' }}>
-              <div style={{ width: `${Math.min(100, (total / budget) * 100)}%`, height: '100%', borderRadius: 99, background: total > budget ? 'var(--neg)' : 'linear-gradient(90deg, var(--accent), var(--accent-hi))', transition: 'width .6s ease' }} />
-            </div>
-            <p style={{ marginTop: 12, color: 'var(--text-2)', fontSize: '0.9rem' }}>
-              {total > budget
-                ? <><strong style={{ color: 'var(--neg)' }}>{money(total - budget).replace('.00','')} over budget</strong> this month.</>
-                : <>You're <strong style={{ color: 'var(--pos)' }}>{money(budget - total).replace('.00','')} under budget</strong> with {new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate() - new Date().getDate()} days left.</>
-              }
+            <p style={{ color: 'var(--text-2)', fontSize: '0.9rem' }}>
+              {limit === 0 ? 'Give a category a monthly limit to follow it here.'
+                : `${used > limit ? `${money(used - limit)} over budget` : `${money(limit - used)} left`}, ${daysLeft === 0 ? 'last day' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to go`}`}
             </p>
+            {budgets.map(b => (
+              <div key={b.id} style={{ marginTop: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 600 }}>{b.category}</span>
+                  <span className="num" style={{ color: 'var(--text-2)' }}>{money(b.currentSpend)} of {money(b.monthlyLimit)}</span>
+                </div>
+                <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
+                  <div style={{ width: `${b.monthlyLimit > 0 ? Math.min(100, (b.currentSpend / b.monthlyLimit) * 100) : 0}%`, height: '100%', borderRadius: 99, transition: 'width .6s ease', background: b.currentSpend > b.monthlyLimit ? 'var(--neg)' : b.currentSpend >= b.monthlyLimit * (b.alertThreshold ?? 0.8) ? 'var(--warn)' : 'var(--accent)' }} />
+                </div>
+              </div>
+            ))}
           </div>
 
           {/* top merchants */}
           <div className="card" style={{ padding: 'var(--pad)' }}>
             <h2 className="display" style={{ fontSize: '1rem', fontWeight: 700, padding: '4px 6px 8px' }}>Top merchants</h2>
+            {topMerchants.length === 0 && <p style={{ padding: '6px 6px 12px', color: 'var(--text-2)', fontSize: '0.9rem' }}>No payments in {month} yet.</p>}
             {topMerchants.map((m) => (
               <div key={m.name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 6px', borderTop: '1px solid var(--line)' }}>
                 <CategoryIcon cat={m.cat} size={36} />

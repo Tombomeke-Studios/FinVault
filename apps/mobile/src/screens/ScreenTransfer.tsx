@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Avatar } from '../components/UI';
+import { money, Avatar, ScreenHeader, walletColor, walletIcon } from '../components/UI';
 import { HoldToConfirm, PressableScale, Tappable } from '../components/Motion';
+import { SlidingPill } from '../components/Moments';
 import { MobileSheet } from '../components/MobileExtras';
 import { payeeVerdict, type PayeeCheck } from '../lib/payee';
 import { initialsOf } from '../lib/accounts';
@@ -19,10 +20,15 @@ import { walletLabel } from '../lib/wallets';
 interface TransferProps {
   /** Which tab opens first; Home's "Request" opens on Request (#144). */
   initialMode?: 'send' | 'request';
+  /** Opens the QR scanner right away: Home's Scan (#153). */
+  openScanner?: boolean;
+  /** Set when Send was opened as a page: from an account, a person or a past payment. */
+  onBack?: () => void;
+  prefill?: { walletId?: string; recipient?: string; name?: string; amount?: number; description?: string };
   data: AppData;
   beneficiaries?: Beneficiary[];
-  onTransfer: (target: { email?: string; iban?: string }, amt: number, desc: string, walletId: string) => Promise<boolean>;
-  onRequest: (email: string, amt: number, desc: string) => Promise<void>;
+  onTransfer: (target: { email?: string; iban?: string }, amt: number, desc: string, walletId: string, name?: string) => Promise<boolean>;
+  onRequest: (email: string, amt: number, desc: string) => Promise<boolean>;
   /**
    * A scanned QR's creditor reference → the open payment request it pays (#436),
    * e.g. a NexusInfra top-up. Null when it names none; the scan then fills the
@@ -58,16 +64,24 @@ export interface ReferenceRequest {
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
 
-export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTransfer, onRequest, lookupReference, payReference, checkPayee }: TransferProps) {
+export function ScreenTransfer({ initialMode = 'send', openScanner = false, onBack, prefill, data, beneficiaries, onTransfer, onRequest, lookupReference, payReference, checkPayee }: TransferProps) {
   const [mode, setMode] = useState<'send' | 'request'>(initialMode);
-  const [recipient, setRecipient] = useState('');
-  const [recipientName, setRecipientName] = useState('');
-  const [amt, setAmt] = useState('');
-  const [desc, setDesc] = useState('');
-  const [selWallet, setSelWallet] = useState(data.wallets[0]?.id || '');
+  const [recipient, setRecipient] = useState(prefill?.recipient ?? '');
+  const [recipientName, setRecipientName] = useState(prefill?.name ?? '');
+  const [amt, setAmt] = useState(prefill?.amount ? prefill.amount.toFixed(2) : '');
+  const [desc, setDesc] = useState(prefill?.description ?? '');
+  // Payments leave in euro; other currencies go through Exchange first.
+  const sources = data.wallets.filter(w => w.currency === 'EUR');
+  const [selWallet, setSelWallet] = useState(prefill?.walletId ?? '');
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState('');
   const [scanOpen, setScanOpen] = useState(false);
+  // After the page has slid in: iOS drops a modal opened mid-transition.
+  useEffect(() => {
+    if (!openScanner) return;
+    const t = setTimeout(() => setScanOpen(true), 380);
+    return () => clearTimeout(t);
+  }, []);
   // A scanned QR that pays an open payment request rather than a plain transfer (#436).
   const [scannedRequest, setScannedRequest] = useState<ReferenceRequest | null>(null);
   const [payingRequest, setPayingRequest] = useState(false);
@@ -114,7 +128,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
     }
   };
 
-  const activeWallet = data.wallets.find(w => w.id === selWallet) || data.wallets[0];
+  const activeWallet = sources.find(w => w.id === selWallet) || sources[0];
   // The payoff screen after money actually left the account (#125).
   const [sent, setSent] = useState<{ amount: number; currency: string; to: string } | null>(null);
 
@@ -156,7 +170,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
     if (!review || loading) return;
     setLoading(true);
     try {
-      const ok = await onTransfer(review.target, review.amount, review.description, review.walletId);
+      const ok = await onTransfer(review.target, review.amount, review.description, review.walletId, review.name);
       if (!ok) { closeReview(); return; } // App toasted why; the form stays to correct and retry (#11)
       closeReview();
       setSent({ amount: review.amount, currency: review.currency, to: review.name || review.target.email || review.target.iban || '' });
@@ -209,7 +223,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         });
         return; // the review sheet sends (#141)
       } else {
-        await onRequest(recipient, val, desc || 'Request');
+        if (!(await onRequest(recipient.trim(), val, desc || 'Request'))) return; // the form stays to retry
       }
       setRecipient('');
       setRecipientName('');
@@ -229,28 +243,26 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
       keyboardDismissMode="on-drag"
     >
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Money</Text>
-        <Text style={styles.subtitle}>Instant transfers & requests.</Text>
-      </View>
+      <ScreenHeader title={mode === 'send' ? 'Send money' : 'Request money'} onBack={onBack} flush />
 
       {/* Tabs */}
       <View style={styles.tabs}>
+        <View style={styles.tabTrack}><SlidingPill index={mode === 'send' ? 0 : 1} count={2} style={styles.tabActive} /></View>
         <Tappable
-          style={[styles.tab, mode === 'send' ? styles.tabActive : null]}
+          style={styles.tab}
           onPress={() => setMode('send')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'send' }}
         >
-          <Text style={[styles.tabText, mode === 'send' ? styles.tabTextActive : null]}>SEND MONEY</Text>
+          <Text style={[styles.tabText, mode === 'send' ? styles.tabTextActive : null]}>Send</Text>
         </Tappable>
         <Tappable
-          style={[styles.tab, mode === 'request' ? styles.tabActive : null]}
+          style={styles.tab}
           onPress={() => setMode('request')}
           accessibilityRole="tab"
           accessibilityState={{ selected: mode === 'request' }}
         >
-          <Text style={[styles.tabText, mode === 'request' ? styles.tabTextActive : null]}>REQUEST MONEY</Text>
+          <Text style={[styles.tabText, mode === 'request' ? styles.tabTextActive : null]}>Request</Text>
         </Tappable>
       </View>
 
@@ -283,18 +295,23 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         {/* Source wallet (Send only) */}
         {mode === 'send' && (
           <View>
-            <Text style={styles.label}>Source wallet</Text>
-            <View style={styles.walletPicker}>
-              {data.wallets.map(w => (
-                <Tappable key={w.id} onPress={() => setSelWallet(w.id)} style={[
-                  styles.walletOption,
-                  selWallet === w.id ? styles.walletOptionActive : null
-                ]} accessibilityRole="radio" accessibilityState={{ selected: selWallet === w.id }} accessibilityLabel={`Pay from ${walletLabel(w)}`}>
-                  <Text style={[styles.walletName, selWallet === w.id ? styles.walletNameActive : null]}>{walletLabel(w)}</Text>
-                  <Text style={styles.walletBal}>{money(w.balance, w.currency)}</Text>
-                </Tappable>
-              ))}
-            </View>
+            <Text style={styles.label}>From</Text>
+            {/* Scrolls past the card's padding, so three accounts never squeeze their amounts. */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
+              {sources.map(w => {
+                const on = activeWallet?.id === w.id;
+                return (
+                  <Tappable key={w.id} haptics={false} onPress={() => { haptic.select(); setSelWallet(w.id); }} style={[styles.walletOption, on && styles.walletOptionActive]}
+                    accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`Pay from ${walletLabel(w)}, ${money(w.balance, w.currency)}`}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Icon name={walletIcon(w.type)} size={14} color={walletColor(w.type)} />
+                      <Text style={[styles.walletName, on && styles.walletNameActive]} numberOfLines={1}>{walletLabel(w)}</Text>
+                    </View>
+                    <Text style={styles.walletBal} numberOfLines={1}>{money(w.balance, w.currency)}</Text>
+                  </Tappable>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
 
@@ -334,7 +351,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
             accessibilityLabel="Scan a payment QR code"
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: THEME.radius.regular, backgroundColor: THEME.colors.accentSoft, borderWidth: 1, borderColor: THEME.colors.accentLine }}
           >
-            <Icon name="qr" size={16} color={THEME.colors.accent} />
+            <Icon name="scan" size={16} color={THEME.colors.accent} />
             <Text style={{ color: THEME.colors.accent, fontWeight: '700', fontSize: 14 }}>Scan QR to pay</Text>
           </Tappable>
         )}
@@ -427,7 +444,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         )}
 
         {/* Receive via QR (#43): EPC code others can scan to pay you */}
-        {mode === 'request' && data.wallets[0] && (
+        {mode === 'request' && sources[0] && (
           <View style={{ alignItems: 'center', gap: 10, paddingVertical: 6 }}>
             <Text style={styles.label}>Or let them scan your QR</Text>
             <View style={{ backgroundColor: '#ffffff', padding: 14, borderRadius: THEME.radius.lg }}>
@@ -435,14 +452,14 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
                 size={170}
                 value={buildEpcQr({
                   name: `${data.user.firstName} ${data.user.lastName}`,
-                  iban: data.wallets[0].iban,
+                  iban: sources[0].iban,
                   amount: parseFloat(amt) > 0 ? parseFloat(amt) : undefined,
                   description: desc || undefined,
                 })}
               />
             </View>
             <Text style={{ color: THEME.colors.text3, fontSize: 12, textAlign: 'center' }}>
-              SEPA QR for {data.wallets[0].iban}{parseFloat(amt) > 0 ? ` · ${money(parseFloat(amt))}` : ''}
+              SEPA QR for {sources[0].iban}{parseFloat(amt) > 0 ? ` · ${money(parseFloat(amt))}` : ''}
             </Text>
           </View>
         )}
@@ -457,7 +474,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         >
           <Icon name="send" size={16} color={THEME.colors.onAccent} />
           <Text style={styles.submitText}>
-            {loading ? 'Processing…' : mode === 'send' ? `Review ${amt ? money(parseFloat(amt)) : 'transfer'}` : 'Send Request'}
+            {loading ? 'Processing…' : mode === 'send' ? `Review ${amt ? money(parseFloat(amt)) : 'transfer'}` : `Request ${amt ? money(parseFloat(amt)) : 'money'}`}
           </Text>
         </Tappable>
       </View>
@@ -534,7 +551,7 @@ export function ScreenTransfer({ initialMode = 'send', data, beneficiaries, onTr
         amount={sent?.amount ?? 0}
         currency={sent?.currency}
         detail={sent?.to ? `to ${sent.to}` : undefined}
-        onDone={() => setSent(null)}
+        onDone={() => { setSent(null); onBack?.(); }}
       />
     </ScrollView>
   );
@@ -549,18 +566,6 @@ const styles = themedSheet(() => StyleSheet.create({
     padding: 16,
     gap: 16,
     paddingBottom: 88,
-  },
-  header: {
-    paddingBottom: 4,
-  },
-  title: {
-    ...THEME.type.title,
-    color: THEME.colors.text,
-  },
-  subtitle: {
-    ...THEME.type.caption,
-    color: THEME.colors.text3,
-    marginTop: 2,
   },
   tabs: {
     flexDirection: 'row',
@@ -577,16 +582,18 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
     borderRadius: THEME.radius.sm,
   },
+  // Inside the padding, so the pill lines up with the two halves.
+  tabTrack: { position: 'absolute', top: 3, bottom: 3, left: 3, right: 3 },
   tabActive: {
+    borderRadius: THEME.radius.sm,
     backgroundColor: THEME.colors.surface2,
     borderColor: THEME.colors.line,
     borderWidth: 0.5,
   },
   tabText: {
-    fontSize: 10.5,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '700',
     color: THEME.colors.text3,
-    letterSpacing: 1.2,
   },
   tabTextActive: {
     color: THEME.colors.accent,
@@ -607,12 +614,8 @@ const styles = themedSheet(() => StyleSheet.create({
     color: THEME.colors.text2,
     marginBottom: 8,
   },
-  walletPicker: {
-    flexDirection: 'row',
-    gap: 10,
-  },
   walletOption: {
-    flex: 1,
+    minWidth: 150,
     backgroundColor: THEME.colors.surface2,
     borderRadius: THEME.radius.regular,
     padding: 12,

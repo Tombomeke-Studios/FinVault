@@ -161,7 +161,7 @@ export function ScreenSettings({ compact, theme, setTheme, fire, openUpgrade, on
       </SCard>
 
       <button onClick={onLogout} className="btn btn-ghost btn-block" style={{ color: 'var(--neg)', borderColor: 'var(--line)' }}><Icon name="logout" size={18} /> Sign out</button>
-      <div style={{ textAlign: 'center', color: 'var(--text-3)', fontSize: '0.78rem', paddingBottom: 8 }}>FinVault · v2.0 · PSD2 licensed · ISO 27001</div>
+      <div style={{ textAlign: 'center', color: 'var(--text-3)', fontSize: '0.78rem', paddingBottom: 8 }}>FinVault v2.0 · Demo bank, no real money</div>
     </div>
   );
 }

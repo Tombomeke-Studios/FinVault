@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { money, Ring, PageHead, Sheet } from '../components/UI';
 import { BankCard } from '../components/BankCard';
@@ -97,6 +98,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, token, navig
         const updated = await res.json();
         setCards(cs => cs.map(c => c.id === card.id ? updated : c));
         fire(updated.frozen ? 'Card frozen' : 'Card unfrozen', updated.frozen ? 'All payments are now blocked.' : 'Payments re-enabled.', updated.frozen ? 'warn' : 'success');
+      } else {
+        fire("Couldn't change the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to update card status: ' + e.message, 'error');
@@ -154,6 +157,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, token, navig
         setNewCardName('');
         setSel(cards.length);
         fire('Success', `Your new ${created.kind} card (${created.name}) has been ordered!`, 'success');
+      } else {
+        fire("Couldn't order the card", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to order card: ' + e.message, 'error');
@@ -182,6 +187,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, token, navig
         setCards(cs => cs.map(c => c.id === card.id ? updated : c));
         setLimitsOpen(false);
         fire('Limits Updated', `Monthly spending cap updated to ${money(updated.limit)}.`, 'success');
+      } else {
+        fire("Couldn't change the limit", await errorText(res, 'Please try again.'), 'error');
       }
     } catch (e: any) {
       fire('Error', 'Failed to update limit: ' + e.message, 'error');

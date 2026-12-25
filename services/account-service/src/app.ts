@@ -634,7 +634,7 @@ app.get('/users/profile-by-id', requireServiceSecret, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id }, include: { profile: true } });
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.status(200).json({ id: user.id, profile: user.profile });
+    res.status(200).json({ id: user.id, email: user.email, profile: user.profile });
   } catch (error: any) {
     res.status(500).json({ error: 'Failed lookup', message: error.message });
   }

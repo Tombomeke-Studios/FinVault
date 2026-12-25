@@ -1,13 +1,16 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, Share, SectionList, RefreshControl } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, CategoryIcon, relTime, EmptyState } from '../components/UI';
+import { money, CategoryIcon, relTime, EmptyState, ScreenHeader } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
 import { SwipeRow, Tappable, StaggerIn, useListEntrance } from '../components/Motion';
 import { groupByDay } from '../lib/dayGroups';
 import { signedAmount, txFlow } from '../lib/flow';
 import { THEME, themedSheet } from '../theme';
 import type { AppData } from '../../App';
+import { matchScore } from '../lib/search';
+import { categorize } from '../lib/categories';
+import { txAmount, txCategory, txTitle } from '../components/TxRow';
 import { walletLabel } from '../lib/wallets';
 
 interface TransactionsProps {
@@ -15,9 +18,14 @@ interface TransactionsProps {
   onExport: () => void;
   navigate?: (route: string) => void;
   onRefresh?: () => Promise<void>;
+  /** Opened from one account: starts filtered to it (#153). */
+  walletId?: string;
+  onBack?: () => void;
 }
 
-export function ScreenTransactions({ data, onExport, navigate, onRefresh }: TransactionsProps) {
+const FLOW_LABEL = { all: 'All', in: 'Money in', out: 'Money out', internal: 'Own accounts' };
+
+export function ScreenTransactions({ data, onExport, navigate, onRefresh, walletId, onBack }: TransactionsProps) {
   const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(async () => {
     if (!onRefresh) return;
@@ -25,8 +33,8 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
     try { await onRefresh(); } finally { setRefreshing(false); }
   }, [onRefresh]);
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState('all');
-  const [filterWalletId, setFilterWalletId] = useState<string | null>(null);
+  const [cat, setCat] = useState<'all' | 'in' | 'out' | 'internal'>('all');
+  const [filterWalletId, setFilterWalletId] = useState<string | null>(walletId ?? null);
   // One swiped-open row at a time (#127).
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -35,18 +43,18 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
   // Signed from the customer's side; a move between their own wallets is 0
   // here and shown neutral, unless Activity is filtered to one wallet (#142).
   const mine = useMemo(() => new Set(data.wallets.map((w: any) => w.id)), [data.wallets]);
+  const filterWallet = useMemo(() => data.wallets.find(w => w.id === filterWalletId) ?? null, [data.wallets, filterWalletId]);
   const flowOf = (t: any) => txFlow(t, mine, filterWalletId);
   const getDisplayAmt = (t: any) => signedAmount(t, mine, filterWalletId);
 
   const filtered = useMemo(() => {
     return data.transactions.filter(t => {
-      const displayCat = t.type === 'deposit' ? 'deposit' : 'transfer';
-      const matchesCat = cat === 'all' || displayCat === cat;
-      const matchesSearch = q === '' || t.description.toLowerCase().includes(q.toLowerCase());
+      const matchesCat = cat === 'all' || flowOf(t) === cat;
+      const matchesSearch = q.trim() === '' || matchScore(q, t.description, `${t.reference ?? ''} ${categorize(t.description).cat}`) > 0;
       const matchesWallet = !filterWalletId || t.senderWalletId === filterWalletId || t.receiverWalletId === filterWalletId;
       return matchesCat && matchesSearch && matchesWallet;
     });
-  }, [q, cat, filterWalletId, data.transactions]);
+  }, [q, cat, filterWalletId, data.transactions, mine]);
 
   // Activity grouped by day with each day's net total (#129).
   const sections = useMemo(
@@ -83,10 +91,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
   }, [sections]);
 
   const renderTx = useCallback(({ item: t }: { item: typeof filtered[0] }) => {
-    const internal = flowOf(t) === 'internal';
-    const displayCat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
-    const amt = getDisplayAmt(t);
-    const amtText = internal ? money(t.amount, t.currency || 'EUR') : money(amt, t.currency || 'EUR', { signed: true });
+    const { internal, amt, text: amtText } = txAmount(t, mine, filterWallet);
     return (
       <StaggerIn index={orderOf.get(t.id) ?? 0} openedAt={openedAt}>
       <SwipeRow
@@ -103,11 +108,11 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
         activeOpacity={0.7}
         onPress={() => (openId === t.id ? setOpenId(null) : navigate?.(`tx:${t.id}`))}
         accessibilityRole="button"
-        accessibilityLabel={`${t.description}, ${internal ? 'between your accounts, ' : ''}${amtText}`}
+        accessibilityLabel={`${txTitle(t.description)}, ${internal ? 'between your accounts, ' : ''}${amtText}`}
       >
-        <CategoryIcon cat={displayCat} size={40} />
+        <CategoryIcon cat={txCategory(t, mine, filterWalletId)} size={40} />
         <View style={styles.txMeta}>
-          <Text style={styles.txDesc} numberOfLines={1}>{t.description}</Text>
+          <Text style={styles.txDesc} numberOfLines={1}>{txTitle(t.description)}</Text>
           <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
@@ -120,27 +125,27 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       </SwipeRow>
       </StaggerIn>
     );
-  }, [mine, filterWalletId, navigate, openId, orderOf, openedAt]);
+  }, [mine, filterWallet, filterWalletId, navigate, openId, orderOf, openedAt]);
 
   const listHeader = useMemo(() => (
     <>
       {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Activity</Text>
-          <Text style={styles.subtitle}>Your ledger transactions.</Text>
-        </View>
-        <Tappable
-          style={styles.exportBtn}
-          onPress={exportCsv}
-          disabled={filtered.length === 0}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          accessibilityRole="button"
-          accessibilityLabel="Export transactions"
-        >
-          <Icon name="download" size={16} color={THEME.colors.text} />
-        </Tappable>
-      </View>
+      <ScreenHeader
+        title="Activity"
+        onBack={onBack}
+        right={
+          <Tappable
+            style={styles.exportBtn}
+            onPress={exportCsv}
+            disabled={filtered.length === 0}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Export transactions"
+          >
+            <Icon name="download" size={16} color={THEME.colors.text} />
+          </Tappable>
+        }
+      />
 
       {/* Summary grid */}
       <View style={styles.summaryGrid}>
@@ -170,7 +175,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
 
       {/* Categories */}
       <View style={styles.categories}>
-        {(['all', 'deposit', 'transfer'] as const).map(c => (
+        {(['all', 'in', 'out', 'internal'] as const).map(c => (
           <Tappable
             key={c}
             onPress={() => setCat(c)}
@@ -179,7 +184,7 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
             accessibilityState={{ selected: cat === c }}
           >
             <Text style={[styles.catText, cat === c ? styles.catTextActive : null]}>
-              {c === 'all' ? 'All' : c === 'deposit' ? 'Deposits' : 'Transfers'}
+              {FLOW_LABEL[c]}
             </Text>
           </Tappable>
         ))}
@@ -256,7 +261,9 @@ export function ScreenTransactions({ data, onExport, navigate, onRefresh }: Tran
       onScrollBeginDrag={() => openId && setOpenId(null)}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={
-        <EmptyState icon="search" title="No matching transactions" body="Try another search term or filter." framed={false} />
+        data.transactions.length === 0
+          ? <EmptyState icon="list" title="No activity yet" body="Payments, top-ups and transfers will show up here." framed={false} />
+          : <EmptyState icon="search" title="No matching transactions" body="Try another search term or filter." framed={false} />
       }
       initialNumToRender={15}
       maxToRenderPerBatch={10}
@@ -272,22 +279,6 @@ const styles = themedSheet(() => StyleSheet.create({
   },
   outerContent: {
     paddingBottom: 88,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    paddingBottom: 12,
-  },
-  title: {
-    ...THEME.type.title,
-    color: THEME.colors.text,
-  },
-  subtitle: {
-    ...THEME.type.caption,
-    color: THEME.colors.text3,
-    marginTop: 2,
   },
   exportBtn: {
     width: 38,

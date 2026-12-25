@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { money, Sheet, PageHead } from '../components/UI';
 
@@ -27,20 +28,25 @@ export function ScreenBudgets({ compact, token, navigate, fire }: Props) {
     try {
       const res = await fetch('/api/budgets', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ category, monthlyLimit: val, month: currentMonth }) });
       if (res.ok) { fire('Budget set', `${category}: ${money(val)}/month`, 'success'); setCreateOpen(false); setLimit(''); fetchBudgets(); }
+      else fire('Budget not set', await errorText(res, 'Please try again.'), 'error');
     } catch { fire('Error', 'Failed.', 'error'); }
     setLoading(false);
   };
 
   const remove = async (id: string) => {
-    await fetch(`/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-    fire('Removed', 'Budget removed.', 'success'); fetchBudgets();
+    try {
+      const res = await fetch(`/api/budgets/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) fire('Removed', 'Budget removed.', 'success');
+      else fire('Budget not removed', await errorText(res, 'Please try again.'), 'error');
+    } catch { fire('Budget not removed', 'FinVault could not be reached. Please try again.', 'error'); }
+    fetchBudgets();
   };
 
   return (
     <div style={{ padding: compact ? 16 : 24, maxWidth: 760, margin: '0 auto' }}>
       <PageHead title="Budgets" back={compact ? () => navigate('overview') : undefined} />
-      <div style={{ color: 'var(--text-3)', fontSize: '0.85rem', marginBottom: 16 }}>{new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</div>
-      <button className="btn" style={{ marginBottom: 16 }} onClick={() => setCreateOpen(true)}><Icon name="plus" size={16} /> Set Budget</button>
+      <div style={{ color: 'var(--text-3)', fontSize: '0.85rem', marginBottom: 16 }}>{new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div>
+      <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setCreateOpen(true)}><Icon name="plus" size={16} /> Set Budget</button>
       {budgets.length === 0 ? (
         <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--text-3)' }}>
           <Icon name="bar-chart-2" size={32} /><div style={{ marginTop: 8 }}>No budgets set</div>
@@ -53,20 +59,20 @@ export function ScreenBudgets({ compact, token, navigate, fire }: Props) {
             return (
               <div key={b.id} className="card" style={{ padding: '16px 20px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 'var(--r)', background: over ? '#fb71851A' : 'color-mix(in oklab, var(--accent) 12%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Icon name="bar-chart-2" size={18} style={{ color: over ? '#fb7185' : 'var(--accent)' }} />
+                  <div style={{ width: 38, height: 38, borderRadius: 'var(--r)', background: over ? 'color-mix(in oklab, var(--neg) 12%, transparent)' : 'color-mix(in oklab, var(--accent) 12%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Icon name="bar-chart-2" size={18} style={{ color: over ? 'var(--neg)' : 'var(--accent)' }} />
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{b.category}</div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-3)', marginTop: 2 }}>{Math.round(pct * 100)}% used</div>
                   </div>
-                  <button className="btn btn-ghost" style={{ padding: 6, color: 'var(--text-3)' }} onClick={() => remove(b.id)}><Icon name="trash-2" size={15} /></button>
+                  <button aria-label={`Remove the ${b.category} budget`} className="btn btn-ghost" style={{ padding: 6, color: 'var(--text-3)' }} onClick={() => remove(b.id)}><Icon name="trash-2" size={15} /></button>
                 </div>
                 <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${pct * 100}%`, borderRadius: 4, background: over ? '#fb7185' : 'var(--accent)', transition: 'width 0.5s cubic-bezier(.22,.9,.3,1)' }} />
+                  <div style={{ height: '100%', width: `${pct * 100}%`, borderRadius: 4, background: over ? 'var(--neg)' : 'var(--accent)', transition: 'width 0.5s cubic-bezier(.22,.9,.3,1)' }} />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: '0.82rem' }}>
-                  <span className="num" style={{ fontWeight: 600, color: over ? '#fb7185' : 'var(--text-2)' }}>{money(b.currentSpend)} spent</span>
+                  <span className="num" style={{ fontWeight: 600, color: over ? 'var(--neg)' : 'var(--text-2)' }}>{money(b.currentSpend)} spent</span>
                   <span className="num" style={{ color: 'var(--text-3)' }}>{money(b.monthlyLimit)} limit</span>
                 </div>
               </div>
@@ -82,7 +88,7 @@ export function ScreenBudgets({ compact, token, navigate, fire }: Props) {
             ))}
           </div>
           <input className="field" placeholder="Monthly limit" value={limit} onChange={e => setLimit(e.target.value)} type="number" min="0" step="0.01" />
-          <button className="btn" onClick={create} disabled={loading}>{loading ? 'Saving...' : 'Set Budget'}</button>
+          <button className="btn btn-primary" onClick={create} disabled={loading}>{loading ? 'Saving...' : 'Set Budget'}</button>
         </div>
       </Sheet>
     </div>

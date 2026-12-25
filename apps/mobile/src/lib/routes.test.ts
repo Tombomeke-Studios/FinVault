@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeDirection, tabOf, pushRoute, popRoute, routeBase } from './routes';
+import { routeDirection, tabOf, pushRoute, popRoute, routeBase, isTab, planTransition, parseSendArg } from './routes';
 
 describe('tabOf', () => {
   it('maps account pages to Home and other pages to no tab', () => {
@@ -11,8 +11,8 @@ describe('tabOf', () => {
 
 describe('routeDirection', () => {
   it('slides between tabs in tab order', () => {
-    expect(routeDirection('overview', 'savings')).toBe(1);
-    expect(routeDirection('savings', 'transactions')).toBe(-1);
+    expect(routeDirection('overview', 'hub')).toBe(1);
+    expect(routeDirection('hub', 'transactions')).toBe(-1);
   });
 
   it('pushes deeper pages in from the right and returns from the left', () => {
@@ -49,8 +49,31 @@ describe('route history (#144)', () => {
     expect(popRoute(['overview'])).toBeNull();
   });
 
-  it('keeps transfer modes on the Send tab', () => {
-    expect(tabOf('transfer:request')).toBe('transfer');
+  it('opens a transfer mode as a page over where you were, not as the Send tab', () => {
+    expect(isTab('transfer')).toBe(true);
+    expect(isTab('transfer:request')).toBe(false);
+    expect(pushRoute(['hub'], 'transfer:request')).toEqual(['hub', 'transfer:request']);
     expect(routeBase('disputes:tx9')).toBe('disputes');
+  });
+});
+
+describe('planTransition (#153)', () => {
+  it('tells a push, a pop and a tab switch apart', () => {
+    expect(planTransition(['hub'], ['hub', 'budgets'])).toBe('push');
+    expect(planTransition(['hub', 'budgets'], ['hub'])).toBe('pop');
+    expect(planTransition(['hub', 'a', 'b'], ['hub'])).toBe('pop');
+    expect(planTransition(['hub'], ['cards'])).toBe('switch');
+    expect(planTransition(['hub', 'budgets'], ['cards'])).toBe('switch');
+    expect(planTransition(['hub'], ['hub'])).toBe('none');
+  });
+});
+
+describe('parseSendArg', () => {
+  it('reads each way into Send', () => {
+    expect(parseSendArg(undefined)).toEqual({ mode: 'send', scan: false });
+    expect(parseSendArg('request')).toEqual({ mode: 'request', scan: false });
+    expect(parseSendArg('scan')).toEqual({ mode: 'send', scan: true });
+    expect(parseSendArg('from=w1')).toEqual({ mode: 'send', scan: false, from: 'w1' });
+    expect(parseSendArg('again=t1=b1')).toEqual({ mode: 'send', scan: false, again: 't1', to: 'b1' });
   });
 });

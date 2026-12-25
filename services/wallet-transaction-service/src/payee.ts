@@ -78,3 +78,17 @@ export function createWindowLimiter(max: number, windowMs: number) {
     return true;
   };
 }
+
+/**
+ * The name a payee is saved under: what the customer typed as the holder's
+ * name, else a "To <name>" description, else the email's local part or the
+ * IBAN. Never the payment's own description ("Groceries" is not a person).
+ */
+export function savedPayeeName(input: { receiverName?: unknown; description?: unknown; email?: string | null; iban?: string | null }): string {
+  const typed = typeof input.receiverName === 'string' ? input.receiverName.trim() : '';
+  if (typed) return typed.slice(0, 80);
+  const to = /^To (.+)$/.exec(typeof input.description === 'string' ? input.description.trim() : '');
+  if (to) return to[1].trim().slice(0, 80);
+  if (input.email) return input.email.split('@')[0].split(/[._-]+/).filter(Boolean).map(p => p[0].toUpperCase() + p.slice(1)).join(' ') || input.email;
+  return input.iban || 'Payee';
+}

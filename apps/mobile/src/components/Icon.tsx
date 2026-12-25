@@ -15,6 +15,15 @@ const MCI_MAPPING: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> 
   flame: 'fire',
   faceId: 'face-recognition',
   fingerprint: 'fingerprint',
+  // Feather's look-alikes were wrong here: an aperture for a QR code, a truck
+  // for a taxi, a compass needle for a flight and wind for a frozen card.
+  qr: 'qrcode',
+  scan: 'qrcode-scan',
+  car: 'car-outline',
+  plane: 'airplane',
+  snow: 'snowflake',
+  split: 'call-split',
+  swap: 'swap-vertical',
 };
 
 const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
@@ -29,9 +38,7 @@ const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
   bell: 'bell',
   search: 'search',
   plus: 'plus',
-  qr: 'aperture',
   bolt: 'zap',
-  snow: 'wind',
   shield: 'shield',
   sparkle: 'star',
   x: 'x',
@@ -45,8 +52,6 @@ const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
   eyeOff: 'eye-off',
   download: 'download',
   laptop: 'monitor',
-  plane: 'navigation',
-  car: 'truck',
   lock: 'lock',
   copy: 'copy',
   logout: 'log-out',
@@ -72,6 +77,10 @@ const MAPPING: Record<string, keyof typeof Feather.glyphMap> = {
   percent: 'percent',
   moon: 'moon',
   smartphone: 'smartphone',
+  grid: 'grid',
+  dollarSign: 'dollar-sign',
+  tag: 'tag',
+  chevDown: 'chevron-down',
 };
 
 export function Icon({ name, size = 20, color = THEME.colors.text, style }: IconProps) {

@@ -2,6 +2,7 @@
   "expo": {
     "name": "FinVault",
     "slug": "finvault",
+    "scheme": "finvault",
     "owner": "tombomekestudios",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,6 +19,11 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "FinVault connects to your FinVault server on this network to load your accounts."
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.tombomekestudio.finvault"
+        ]
       }
     },
     "android": {
@@ -62,7 +68,39 @@
           "defaultChannel": "default",
           "enableBackgroundRemoteNotifications": false
         }
-      ]
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Balance",
+              "label": "Balance",
+              "description": "Your total balance, latest payments and quick actions",
+              "minWidth": "130dp",
+              "minHeight": "60dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/widget-balance.png",
+              "updatePeriodMillis": 0
+            },
+            {
+              "name": "Actions",
+              "label": "Quick actions",
+              "description": "Send, request, scan or top up",
+              "minWidth": "250dp",
+              "minHeight": "60dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal",
+              "previewImage": "./assets/widget-actions.png",
+              "updatePeriodMillis": 0
+            }
+          ]
+        }
+      ],
+      "@bacons/apple-targets"
     ],
     "extra": {
       "eas": {
