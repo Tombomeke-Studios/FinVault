@@ -45,13 +45,9 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
-- [x] Remove fake data and dead controls from release builds (#140) 🐛
-- [x] Review screen with the payee's checked name before money leaves (#141)
-- [x] Document how teammates test the iPhone build with TestFlight (#149)
-- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
 - [ ] Review step with payee name check on the web dashboard Send screen (#147)
 
-## Active — `claude/keen-gates-q6ydh0` (usability round)
+## Done — `claude/keen-gates-q6ydh0` usability round + UX audit (merged into `dev` via PR #132, issues #129–#146/#148/#149 auto-closed, 2026-12-25)
 
 - [x] Own-account transfers count as income; cash flow keyed by month name only (#142) 🐛
 - [x] Every card has the same number, CVV and holder name (#143) 🐛
@@ -67,6 +63,10 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] iOS basics: bundle id, Info.plist, ATS for the LAN backend, simulator build profile (#136)
 - [x] Smoother, Revolut-like motion: spring presses everywhere, list entrances, sheet depth, toast swipe (#134)
 - [x] Styling pass: WCAG AA in light mode, theme hue tokens, one screen header, empty states, no overflow (#135)
+- [x] Remove fake data and dead controls from release builds (#140) 🐛
+- [x] Review screen with the payee's checked name before money leaves (#141)
+- [x] Document how teammates test the iPhone build with TestFlight (#149)
+- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
 
 ## Done — `fix/fresh-clone-startup` (merged into `dev` via PR #103, issues #101/#102 auto-closed, 2026-12-02)
 
