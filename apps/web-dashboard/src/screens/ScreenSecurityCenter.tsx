@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { Sheet, PageHead } from '../components/UI';
 
@@ -45,8 +46,12 @@ export function ScreenSecurityCenter({ compact, token, navigate, fire, onPasswor
   };
 
   const revoke = async (id: string) => {
-    await fetch(`/api/users/sessions/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-    fire('Session revoked', 'The session has been terminated.', 'success'); fetchSessions();
+    try {
+      const res = await fetch(`/api/users/sessions/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) fire('Session revoked', 'The session has been terminated.', 'success');
+      else fire('Session not ended', await errorText(res, 'Please try again.'), 'error');
+    } catch { fire('Session not ended', 'FinVault could not be reached. Please try again.', 'error'); }
+    fetchSessions();
   };
 
   const canSubmit = currentPw && newPw && newPw.length >= 8 && newPw === confirmPw;
@@ -70,7 +75,7 @@ export function ScreenSecurityCenter({ compact, token, navigate, fire, onPasswor
 
         <div className="card" style={{ padding: '18px 20px', display: 'flex', alignItems: 'center', gap: 16, cursor: 'pointer' }} onClick={async () => {
           if (twoFAEnabled) { setTwoFAOpen(true); } else {
-            try { const res = await fetch('/api/users/2fa/setup', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }); if (res.ok) { setTwoFASetup(await res.json()); setTwoFAOpen(true); } } catch { fire('Error', 'Failed to setup 2FA', 'error'); }
+            try { const res = await fetch('/api/users/2fa/setup', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }); if (res.ok) { setTwoFASetup(await res.json()); setTwoFAOpen(true); } else fire('Not available', await errorText(res, 'Two-factor setup could not start.'), 'error'); } catch { fire('Error', 'Failed to setup 2FA', 'error'); }
           }
         }}>
           <div style={{ width: 46, height: 46, borderRadius: 'var(--r)', background: twoFAEnabled ? 'color-mix(in oklab, #34d399 12%, transparent)' : 'color-mix(in oklab, var(--accent) 12%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

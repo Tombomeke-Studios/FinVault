@@ -39,7 +39,7 @@ export function ScreenDisputes({ compact, token, transactions, navigate, fire }:
   return (
     <div style={{ padding: compact ? 16 : 24, maxWidth: 760, margin: '0 auto' }}>
       <PageHead title="Disputes" back={compact ? () => navigate('overview') : undefined} />
-      <button className="btn" style={{ marginBottom: 20, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setReportOpen(true)}>
+      <button className="btn btn-primary" style={{ marginBottom: 20, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setReportOpen(true)}>
         <Icon name="alert-triangle" size={16} /> Report transaction
       </button>
 
@@ -89,7 +89,7 @@ export function ScreenDisputes({ compact, token, transactions, navigate, fire }:
             ))}
           </div>
           <textarea className="field" placeholder="Describe the issue — what happened and when" value={reason} onChange={e => setReason(e.target.value)} rows={3} style={{ resize: 'vertical' }} />
-          <button className="btn" onClick={submit} disabled={loading || !selectedTxId || !reason} style={{ opacity: (!selectedTxId || !reason) ? 0.5 : 1 }}>
+          <button className="btn btn-primary" onClick={submit} disabled={loading || !selectedTxId || !reason} style={{ opacity: (!selectedTxId || !reason) ? 0.5 : 1 }}>
             {loading ? 'Submitting…' : 'File Dispute'}
           </button>
         </div>

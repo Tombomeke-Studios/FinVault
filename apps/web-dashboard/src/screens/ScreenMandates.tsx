@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { money, PageHead } from '../components/UI';
 
@@ -14,8 +15,12 @@ export function ScreenMandates({ compact, token, navigate, fire }: Props) {
 
   const cancel = async (id: string) => {
     if (!confirm('Cancel this direct debit mandate?')) return;
-    await fetch(`/api/invoices/mandates/${id}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
-    fire('Cancelled', 'Mandate cancelled.', 'success'); fetchMandates();
+    try {
+      const res = await fetch(`/api/invoices/mandates/${id}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) fire('Cancelled', 'Mandate cancelled.', 'success');
+      else fire('Not cancelled', await errorText(res, 'Please try again.'), 'error');
+    } catch { fire('Not cancelled', 'FinVault could not be reached. Please try again.', 'error'); }
+    fetchMandates();
   };
 
   const intervalLabel = (d: number) => d <= 1 ? 'Daily' : d === 7 ? 'Weekly' : d === 30 ? 'Monthly' : d === 365 ? 'Yearly' : `Every ${d}d`;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { errorText } from '../lib/apiError';
 import { Icon } from '../components/Icon';
 import { money, Sheet, PageHead } from '../components/UI';
 
@@ -47,13 +48,17 @@ export function ScreenScheduledPayments({ compact, token, navigate, wallets, fir
         body: JSON.stringify(body),
       });
       if (res.ok) { fire('Scheduled', `Payment of ${money(val)} scheduled ${frequency}.`, 'success'); setCreateOpen(false); setTarget(''); setTargetName(''); setAmt(''); setDesc(''); fetchPayments(); }
+      else fire('Not scheduled', await errorText(res, 'Please try again.'), 'error');
     } catch { fire('Error', 'Failed to create.', 'error'); }
     setLoading(false);
   };
 
   const cancel = async (id: string) => {
-    await fetch(`/api/scheduled-payments/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'completed' }) });
-    fire('Cancelled', 'Scheduled payment cancelled.', 'success');
+    try {
+      const res = await fetch(`/api/scheduled-payments/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'completed' }) });
+      if (res.ok) fire('Cancelled', 'Scheduled payment cancelled.', 'success');
+      else fire('Not cancelled', await errorText(res, 'Please try again.'), 'error');
+    } catch { fire('Not cancelled', 'FinVault could not be reached. Please try again.', 'error'); }
     fetchPayments();
   };
 
@@ -62,7 +67,7 @@ export function ScreenScheduledPayments({ compact, token, navigate, wallets, fir
   return (
     <div style={{ padding: compact ? 16 : 24, maxWidth: 760, margin: '0 auto' }}>
       <PageHead title="Scheduled Payments" back={compact ? () => navigate('overview') : undefined} />
-      <button className="btn" style={{ marginBottom: 20, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setCreateOpen(true)}>
+      <button className="btn btn-primary" style={{ marginBottom: 20, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setCreateOpen(true)}>
         <Icon name="plus" size={16} /> New payment
       </button>
       {payments.length === 0 ? (
@@ -107,7 +112,7 @@ export function ScreenScheduledPayments({ compact, token, navigate, wallets, fir
               <button key={f} className={`chip ${frequency === f ? 'chip-accent' : ''}`} onClick={() => setFrequency(f)}>{freqLabel(f)}</button>
             ))}
           </div>
-          <button className="btn" onClick={create} disabled={loading}>{loading ? 'Creating...' : 'Schedule Payment'}</button>
+          <button className="btn btn-primary" onClick={create} disabled={loading}>{loading ? 'Creating...' : 'Schedule Payment'}</button>
         </div>
       </Sheet>
     </div>

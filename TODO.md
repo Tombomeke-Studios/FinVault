@@ -49,7 +49,19 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [x] Review screen with the payee's checked name before money leaves (#141)
 - [x] Document how teammates test the iPhone build with TestFlight (#149)
 - [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
-- [ ] Review step with payee name check on the web dashboard Send screen (#147)
+- [x] Review step with payee name check on the web dashboard Send screen (#147)
+
+## Active — `claude/keen-keller-ucnlzl` (design and navigation round, stacked on the group below)
+
+- [x] FX exchange creates money: check request currencies against the wallets (#150) 🐛
+- [x] Saved payees are named after the payment description (#151) 🐛
+- [x] Open a currency pocket so Exchange works (#152)
+- [x] Screen stack, Hub and global search on mobile (#153)
+- [x] Home redesign: account pager, balance chart, "needs you" strip (#154)
+- [x] Split a payment and send it again (#155)
+- [x] Insights: recurring payments and an honest budget (#156)
+- [x] Web: command palette, correct icons, no invented claims (#157)
+- [x] Web: money actions report success when the server refuses them (#158) 🐛
 
 ## Active — `claude/keen-gates-q6ydh0` (usability round)
 
