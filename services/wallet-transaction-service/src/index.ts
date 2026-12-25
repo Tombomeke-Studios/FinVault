@@ -8,7 +8,7 @@ import { validateSEPAXML } from './sepa-validator.js';
 import { normalizeIban, isValidIbanFormat, generateBelgianIban } from './iban.js';
 import { goalRefundAmount } from './goals.js';
 import { holderName, newCardDetails } from './cards.js';
-import { createWindowLimiter, payeeCheckResponse } from './payee.js';
+import { createWindowLimiter, payeeCheckResponse, savedPayeeName } from './payee.js';
 import { monthRange, spendByCategory, spendByWallet, type BudgetCategory } from './spend.js';
 import { nextFutureRun } from './scheduled.js';
 import { repairInvalidIbans, type IbanRepairClient } from './iban-repair.js';
@@ -1035,7 +1035,7 @@ interface TransferInput {
 type TransferResult = { ok: true; transaction: any } | { ok: false; status: number; error: string };
 
 async function executeTransfer(input: TransferInput): Promise<TransferResult> {
-  const { userId, senderEmail, senderWalletId, receiverEmail, receiverIban, amount, description } = input;
+  const { userId, senderEmail, senderWalletId, receiverEmail, receiverIban, amount, description, receiverName } = input;
   const reject = (status: number, error: string): TransferResult => {
     console.warn(`[Wallet Service] Transfer rejected (${status}): ${error}`);
     return { ok: false, status, error };
@@ -1053,6 +1053,8 @@ async function executeTransfer(input: TransferInput): Promise<TransferResult> {
   if (senderWallet.creditLine && ['active', 'suspended'].includes(senderWallet.creditLine.status)) {
     availableCredit = senderWallet.creditLine.creditLimit - senderWallet.creditLine.usedCredit;
   }
+  /** The holder's name as the customer typed it; names the saved payee. */
+  receiverName?: any;
 
   if (senderWallet.balance + availableCredit < amount) {
     return reject(400, 'Insufficient balance');
@@ -1215,14 +1217,14 @@ async function executeTransfer(input: TransferInput): Promise<TransferResult> {
     description: description || `Transfer to ${targetLabel}`
   });
 
-  // Remember the payee for the next transfer (#25) — best effort, the
-  // frontends send descriptions like "To <name>".
-  const payeeName = (description || '').replace(/^To /, '').trim() || targetLabel;
+  // Remember the payee for the next transfer (#25) — best effort.
+  const payeeEmail = receiverEmail ? String(receiverEmail).toLowerCase() : null;
+  const payeeName = savedPayeeName({ receiverName, description, email: payeeEmail, iban: receiverWallet.iban });
   prisma.beneficiary.upsert({
     where: receiverEmail
       ? { userId_email: { userId, email: String(receiverEmail).toLowerCase() } }
       : { userId_iban: { userId, iban: normalizeIban(receiverIban) } },
-    update: { lastUsedAt: new Date() },
+    update: { lastUsedAt: new Date(), ...(typeof receiverName === 'string' && receiverName.trim() ? { name: payeeName } : {}) },
     create: {
       userId, name: payeeName,
       email: receiverEmail ? String(receiverEmail).toLowerCase() : null,
@@ -1234,7 +1236,7 @@ async function executeTransfer(input: TransferInput): Promise<TransferResult> {
 }
 
 app.post('/transactions/transfer', requireAuth, async (req, res) => {
-  const { senderWalletId, receiverEmail, receiverIban, amount, description } = req.body;
+  const { senderWalletId, receiverEmail, receiverIban, amount, description, receiverName } = req.body;
   const userId = (req as any).user.userId;
 
   // Every request and every rejection is logged — a transfer that fails must
@@ -1273,7 +1275,7 @@ app.post('/transactions/transfer', requireAuth, async (req, res) => {
   }
 
   try {
-    const result = await executeTransfer({ userId, senderEmail: (req as any).user.email, senderWalletId, receiverEmail, receiverIban, amount, description });
+    const result = await executeTransfer({ userId, senderEmail: (req as any).user.email, senderWalletId, receiverEmail, receiverIban, amount, description, receiverName });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     const transaction = result.transaction;
 

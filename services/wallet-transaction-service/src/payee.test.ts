@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWindowLimiter, matchPayeeName, normalizeName, payeeCheckResponse } from './payee.js';
+import { createWindowLimiter, matchPayeeName, normalizeName, payeeCheckResponse, savedPayeeName } from './payee.js';
 
 describe('normalizeName', () => {
   it('drops accents, case and punctuation', () => {
@@ -45,5 +45,16 @@ describe('createWindowLimiter', () => {
     expect(hit('a', 20)).toBe(false);
     expect(hit('b', 20)).toBe(true);
     expect(hit('a', 1001)).toBe(true);
+  });
+});
+
+describe('savedPayeeName', () => {
+  it('uses the typed name, then a "To …" description', () => {
+    expect(savedPayeeName({ receiverName: ' Jan Peeters ', description: 'Rent', email: 'j@x.be' })).toBe('Jan Peeters');
+    expect(savedPayeeName({ description: 'To Lena Mertens', email: 'l@x.be' })).toBe('Lena Mertens');
+  });
+  it('never uses the payment description', () => {
+    expect(savedPayeeName({ description: 'Albert Heijn groceries', email: 'lena.mertens@x.be' })).toBe('Lena Mertens');
+    expect(savedPayeeName({ description: 'Rent', iban: 'BE68539007547034' })).toBe('BE68539007547034');
   });
 });
