@@ -6,6 +6,7 @@ describe('walletLabel', () => {
     expect(walletLabel({ type: 'checking' })).toBe('Everyday Checking');
     expect(walletLabel({ type: 'savings' })).toBe('Savings Vault');
     expect(walletLabel({ type: 'travel' })).toBe('Travel Multi-Currency');
+    expect(walletLabel({ type: 'pocket', currency: 'USD' })).toBe('USD Pocket');
   });
 
   it('prefers a real name and never returns a blank', () => {

@@ -41,11 +41,29 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 - [ ] App Store submission (the iOS build itself is in the Final Work MVP below)
 - [ ] iOS build profile + App Store submission
 - [ ] Parallax scroll effect on Overview hero card
-- [ ] Search functionality in web top bar (currently non-functional input)
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
-- [x] ~~Review step with payee name check on the web dashboard Send screen (#147)~~ — won't fix: the web app became a marketing site with a demo (#165), banking is mobile-only
+- [x] Remove fake data and dead controls from release builds (#140) 🐛
+- [x] Review screen with the payee's checked name before money leaves (#141)
+- [x] Document how teammates test the iPhone build with TestFlight (#149)
+- [x] Explain the iOS local network prompt (NSLocalNetworkUsageDescription) (#148) 🐛
+- [x] Review step with payee name check on the web dashboard Send screen (#147)
+
+## Active — `claude/keen-keller-ucnlzl` (design and navigation round, stacked on the group below)
+
+- [x] FX exchange creates money: check request currencies against the wallets (#150) 🐛
+- [x] Saved payees are named after the payment description (#151) 🐛
+- [x] Open a currency pocket so Exchange works (#152)
+- [x] Screen stack, Hub and global search on mobile (#153)
+- [x] Home redesign: account pager, balance chart, "needs you" strip (#154)
+- [x] Split a payment and send it again (#155)
+- [x] Insights: recurring payments and an honest budget (#156)
+- [x] Web: command palette, correct icons, no invented claims (#157)
+- [x] Web: money actions report success when the server refuses them (#158) 🐛
+- [x] Home-screen widget on Android: balance, latest payments and quick actions (#160)
+- [x] Home-screen and lock-screen widget on iPhone (#161)
+- [x] Animate the moments that still stand still (#162)
 
 ## Active — `claude/keen-gates-q6ydh0` marketing site
 

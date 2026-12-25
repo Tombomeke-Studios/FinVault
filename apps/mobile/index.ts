@@ -1,5 +1,6 @@
 import { registerRootComponent } from 'expo';
 import App from './App';
+import { registerWidgets } from './src/widgets';
 
 // Catch unhandled promise rejections so they appear as readable errors
 // in the app instead of silent crashes in production builds.
@@ -15,3 +16,5 @@ globalAny.ErrorUtils?.setGlobalHandler?.((error: Error, isFatal?: boolean) => {
 // the environment is set up appropriately
 registerRootComponent(App);
 
+// Android starts this file without the app to draw a home-screen widget (#160).
+registerWidgets();

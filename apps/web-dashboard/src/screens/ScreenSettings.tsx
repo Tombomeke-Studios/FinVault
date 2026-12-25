@@ -141,6 +141,19 @@ export function ScreenSettings({ compact, theme, setTheme, fire, openUpgrade, on
         })()}
       </SCard>
 
+      <SCard title="Also in the app">
+        {[
+          { icon: 'calendar', label: 'Standing orders', desc: 'Rent and other payments on a set date' },
+          { icon: 'target', label: 'Budgets', desc: 'A monthly limit per category' },
+          { icon: 'globe', label: 'Currency exchange', desc: 'Pockets in other currencies' },
+          { icon: 'file-text', label: 'Invoices & receipts', desc: 'Payment requests and PDF receipts' },
+          { icon: 'alert-triangle', label: 'Disputes', desc: 'Report a payment you don\'t recognise' },
+          { icon: 'lock', label: 'Security center', desc: 'Password, sessions and linked phones' },
+        ].map((item, i, arr) => (
+          <SettingRow key={item.label} icon={item.icon} label={item.label} desc={item.desc} last={i === arr.length - 1} />
+        ))}
+      </SCard>
+
       <button onClick={onLogout} className="btn btn-ghost btn-block"><Icon name="repeat" size={18} /> Restart the demo</button>
       <div style={{ textAlign: 'center', color: 'var(--text-3)', fontSize: '0.78rem', paddingBottom: 8 }}>FinVault demo · made-up data, nothing leaves your browser</div>
     </div>

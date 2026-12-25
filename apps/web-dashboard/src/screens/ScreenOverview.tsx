@@ -31,8 +31,10 @@ function useCountUp(target: number, duration = 1300) {
   
   return val;
 }
+import { walletIcon, walletLabel } from '../lib/wallets';
+import { txAmount, txCategory, txTitle } from '../lib/transactions';
 import { Icon } from '../components/Icon';
-import { money, Sparkline, relTime, CategoryIcon, Ring, Donut, catColor, Delta } from '../components/UI';
+import { money, Sparkline, relTime, CategoryIcon, Ring, Donut, catColor } from '../components/UI';
 import { BankCard, SwipeableCards } from '../components/BankCard';
 import type { AppData } from '../types';
 
@@ -45,9 +47,9 @@ interface OverviewProps {
 
 const QUICK_ACTIONS = [
   { icon: 'send',  label: 'Send',     route: 'transfer', primary: true },
-  { icon: 'qr',   label: 'Request',  route: 'transfer' },
+  { icon: 'qr',   label: 'Request',  route: 'transfer?request=1' },
   { icon: 'plus', label: 'Top up',   route: '' },
-  { icon: 'bolt', label: 'Pay bill', route: 'transfer' },
+  { icon: 'globe', label: 'Exchange', route: 'fx-exchange' },
 ];
 
 export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewProps) {
@@ -65,9 +67,7 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
   const topCats = [...spendByCat].sort((a, b) => b.amount - a.amount).slice(0, 5);
 
   const currentMonthFlow = monthly[monthly.length - 1] || { in: 0, out: 0 };
-  const prevBal = balanceTrend.length >= 2 ? balanceTrend[balanceTrend.length - 2] : balanceTrend[0] ?? 0;
-  const currBal = balanceTrend[balanceTrend.length - 1] ?? totalEUR;
-  const deltaBalance = prevBal > 0 ? parseFloat(((currBal - prevBal) / prevBal * 100).toFixed(1)) : 0;
+  const mine = new Set(wallets.map(w => w.id));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)' }}>
@@ -94,9 +94,6 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
               <div className="num display" style={{ fontSize: 'clamp(2.8rem, 7vw, 4.2rem)', fontWeight: 700, lineHeight: 1, letterSpacing: '-0.03em' }}>
                 {money(animatedBalance)}
               </div>
-              <div style={{ marginTop: 10 }}>
-                <Delta value={deltaBalance} />
-              </div>
             </div>
             <div style={{ display: 'flex', gap: compact ? 'var(--gap-lg)' : 14, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
               {([['arrowDownLeft', currentMonthFlow.in, 'pos', 'This month in'] as const,
@@ -107,7 +104,7 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
                   </div>
                   <div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginBottom: 3 }}>{label}</div>
-                    <div className="num" style={{ fontWeight: 700, fontSize: '0.98rem', color: k === 'pos' ? 'var(--pos)' : 'var(--text)' }}>
+                    <div className="num" style={{ fontWeight: 700, fontSize: '0.98rem', whiteSpace: 'nowrap', color: k === 'pos' ? 'var(--pos)' : 'var(--text)' }}>
                       {money(val, 'EUR', { signed: k === 'pos' })}
                     </div>
                   </div>
@@ -161,27 +158,27 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
         </div>
         <div style={{ display: 'flex', gap: 'var(--gap)', overflowX: 'auto', paddingBottom: 4 }} className="hide-scroll">
           {wallets.map((wl, i) => {
-            const acColor = wl.type === 'savings' ? 'oklch(0.68 0.17 300)' : wl.type === 'travel' ? 'oklch(0.70 0.14 220)' : 'var(--accent)';
-            const acSoft  = wl.type === 'savings' ? 'oklch(0.68 0.17 300 / 0.13)' : wl.type === 'travel' ? 'oklch(0.70 0.14 220 / 0.13)' : 'var(--accent-soft)';
+            const acColor = wl.type === 'savings' ? 'oklch(0.68 0.17 300)' : wl.type === 'travel' || wl.type === 'pocket' ? 'oklch(0.70 0.14 220)' : 'var(--accent)';
+            const acSoft  = wl.type === 'savings' ? 'oklch(0.68 0.17 300 / 0.13)' : wl.type === 'travel' || wl.type === 'pocket' ? 'oklch(0.70 0.14 220 / 0.13)' : 'var(--accent-soft)';
             return (
               <div key={wl.id} onClick={() => navigate(`account:${wl.id}`)} className={`card card-lift rise rise-d${i + 1}`} style={{
                 minWidth: 220, flex: compact ? '0 0 auto' : 1, padding: 'var(--pad)',
                 cursor: 'pointer', borderTop: `3px solid ${acColor}`,
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: '0.88rem' }}>
-                    <Icon name={wl.type === 'savings' ? 'targetRing' : wl.type === 'travel' ? 'globe' : 'wallet'} size={16} style={{ color: acColor }} />
-                    {wl.name || (wl.type === 'savings' ? 'Savings Vault' : wl.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: '0.88rem', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    <Icon name={walletIcon(wl.type)} size={16} style={{ color: acColor }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{walletLabel(wl)}</span>
                   </span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: 700 }}>{wl.currency}</span>
+                  <span style={{ marginLeft: 10, fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: 700 }}>{wl.currency}</span>
                 </div>
                 <div className="num display" style={{ fontSize: '1.6rem', fontWeight: 700, margin: '10px 0 6px', letterSpacing: '-0.02em', color: acColor }}>
                   {money(wl.balance, wl.currency)}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="num" style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>{wl.iban}</span>
+                  <span className="num" style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>•• {wl.iban?.slice(-4)}</span>
                   {(wl.interestRate || 0) > 0
-                    ? <span className="chip" style={{ padding: '2px 8px', fontSize: '0.7rem', background: acSoft, color: acColor }}>{((wl.interestRate || 0) * 100).toFixed(1)}% APY</span>
+                    ? <span className="chip" style={{ padding: '2px 8px', fontSize: '0.7rem', background: acSoft, color: acColor }}>{((wl.interestRate || 0) * 100).toFixed(1)}% interest</span>
                     : <span style={{ fontSize: '0.7rem', color: 'var(--text-3)', fontWeight: 600 }}>View →</span>
                   }
                 </div>
@@ -204,26 +201,22 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {recent.map((t, idx) => {
-              const cat = t.type === 'deposit' ? 'deposit' : 'transfer';
-              const amtNum = typeof t.amount === 'number' ? t.amount : parseFloat(t.amount);
-              const isIncoming = t.receiverWalletId && wallets.some(w => w.id === t.receiverWalletId);
-              const displayAmt = isIncoming ? amtNum : -amtNum;
+              const { flow, value, currency } = txAmount(t, mine);
               return (
-                <div key={t.id} className={`tx-row rise rise-d${Math.min(idx + 1, 6)}`}>
-                  <CategoryIcon cat={cat} size={44} />
+                <button key={t.id} onClick={() => navigate(`transactions?tx=${t.id}`)} className={`tx-row rise rise-d${Math.min(idx + 1, 6)}`} style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>
+                  <CategoryIcon cat={txCategory(t, mine)} size={44} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: '0.95rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.description || 'Transaction'}
+                      {txTitle(t.description)}
                     </div>
                     <div style={{ color: 'var(--text-3)', fontSize: '0.78rem', marginTop: 2 }}>{relTime(new Date(t.createdAt).getTime())}</div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div className="num" style={{ fontWeight: 700, fontSize: '0.98rem', color: displayAmt > 0 ? 'var(--pos)' : 'var(--text)' }}>
-                      {money(displayAmt, t.currency || 'EUR', { signed: true })}
+                    <div className="num" style={{ fontWeight: 700, fontSize: '0.98rem', color: flow === 'in' ? 'var(--pos)' : flow === 'internal' ? 'var(--text-2)' : 'var(--text)' }}>
+                      {money(value, currency, { signed: flow !== 'internal' })}
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-3)', marginTop: 1, textTransform: 'capitalize' }}>{t.currency || 'EUR'}</div>
                   </div>
-                </div>
+                </button>
               );
             })}
             {recent.length === 0 && (
@@ -286,7 +279,7 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
                   <div style={{ minWidth: 0, flex: 1, paddingRight: 8 }}>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Linked Account</div>
                     <div style={{ fontWeight: 700, fontSize: '0.86rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {linkedWallet.name || (linkedWallet.type === 'savings' ? 'Savings Vault' : linkedWallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                      {walletLabel(linkedWallet)}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -315,7 +308,7 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
           {topCats.length > 0 && (
             <div className="card" style={{ padding: 'var(--pad)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h2 className="display" style={{ fontSize: '1.05rem', fontWeight: 700 }}>Spending</h2>
+                <h2 className="display" style={{ fontSize: '1.05rem', fontWeight: 700 }}>Spent this month</h2>
                 <button onClick={() => navigate('analytics')} className="btn btn-quiet" style={{ padding: '4px 8px', fontSize: '0.8rem', color: 'var(--accent)' }}>
                   Insights <Icon name="chevRight" size={13} />
                 </button>
@@ -372,7 +365,7 @@ export function ScreenOverview({ compact, navigate, data, onTopup }: OverviewPro
                     </Ring>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{g.name}</div>
-                      <div style={{ color: 'var(--text-3)', fontSize: '0.76rem', marginTop: 2 }}>{g.due}</div>
+                      {g.due && g.due !== 'No date' && <div style={{ color: 'var(--text-3)', fontSize: '0.76rem', marginTop: 2 }}>{g.due}</div>}
                     </div>
                     <span className="num" style={{ fontWeight: 800, fontSize: '1rem', color: catColor(g.hue) }}>{pct}%</span>
                   </div>

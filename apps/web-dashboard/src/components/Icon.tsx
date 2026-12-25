@@ -39,7 +39,7 @@ const PATHS: Record<string, string> = {
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
   repeat: 'M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
   heart: 'M12 21s-7.5-4.6-10-9.5C.6 8 2.3 4.5 5.7 4.5c2 0 3.4 1.2 4.3 2.5.9-1.3 2.3-2.5 4.3-2.5 3.4 0 5.1 3.5 3.7 7C19.5 16.4 12 21 12 21z',
-  plane: 'M17.8 19.2 16 11l5-5a2 2 0 0 0-2.8-2.8l-5 5-8.2-1.8a.5.5 0 0 0-.5.8l5.5 4.2-2.3 2.3-2-.3-.8 1 3.2 1.8L11 21l1-.8-.3-2 2.3-2.3 4.2 5.5a.5.5 0 0 0 .8-.5z',
+  plane: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z',
   laptop: 'M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10H4zM2 18h20l-1.5 2H3.5z',
   wallet: 'M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2M3 7v10a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M3 7h16M16 12h5v4h-5a2 2 0 0 1 0-4z',
   lock: 'M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4',
@@ -56,6 +56,18 @@ const PATHS: Record<string, string> = {
   pause: 'M8 5h3v14H8zM13 5h3v14h-3z',
   flame: 'M12 22a7 7 0 0 0 7-7c0-3-2-5-3-7-1.5 1.5-3 2-3 0 0-2 1-4-2-6 0 4-5 5-5 11a6 6 0 0 0 6 6z',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.6 9h16.8M3.6 15h16.8M12 3c-2 3-3 5.5-3 9s1 6 3 9M12 3c2 3 3 5.5 3 9s-1 6-3 9',
+  calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM16 3v4M8 3v4M3 10h18',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8',
+  alert: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
+  inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z',
+  bars: 'M18 20V10M12 20V4M6 20v-6',
+};
+
+// Names other screens use for the icons above. An unknown name used to fall
+// back to the grid icon silently, which is how a calendar became a grid.
+const ALIAS: Record<string, string> = {
+  'bar-chart-2': 'bars', 'file-text': 'file', 'alert-triangle': 'alert', 'credit-card': 'card',
+  'trash-2': 'trash', 'chevron-right': 'chevRight', 'arrow-left': 'arrowLeft',
 };
 
 interface IconProps {
@@ -68,7 +80,7 @@ interface IconProps {
 }
 
 export function Icon({ name, size = 20, stroke = 2, fill = 'none', style, className }: IconProps) {
-  const d = PATHS[name] || PATHS.grid;
+  const d = PATHS[ALIAS[name] ?? name] || PATHS.grid;
   return (
     <svg
       width={size}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, View, Text, StyleSheet } from 'react-native';
+import { Animated, Easing, View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { Icon } from './Icon';
-import { useReducedMotion } from './Motion';
+import { ScaleIn, useReducedMotion } from './Motion';
 import { THEME } from '../theme';
 
 interface CardProps {
@@ -23,7 +23,48 @@ const SCHEMES: Record<string, { bg: string; accent: string; glow: string }> = {
 
 export const CARD_SCHEMES = SCHEMES;
 
-export function BankCard({ card, revealed = false }: CardProps) {
+const FLAKES = [{ top: '14%', left: '44%', size: 58 }, { top: '50%', left: '66%', size: 88 }, { top: '58%', left: '30%', size: 38 }] as const;
+
+/** Ice (#162): frost spreads over the card from its corner while flakes turn and settle; thawing runs it back. */
+function Frost({ on }: { on: boolean }) {
+  const p = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const anim = Animated.timing(p, { toValue: on ? 1 : 0, duration: reduced ? 120 : on ? 750 : 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [on, reduced]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.ice, reduced ? { opacity: p } : { transform: [{ scale: p }] }]} />
+      {FLAKES.map((f, i) => {
+        const own = p.interpolate({ inputRange: [0, 0.3 + i * 0.12, 1], outputRange: [0, 0, 1] });
+        return (
+          <Animated.View key={f.left} style={{ position: 'absolute', top: f.top, left: f.left, opacity: Animated.multiply(own, 0.3), transform: [{ scale: own }, { rotate: p.interpolate({ inputRange: [0, 1], outputRange: [i % 2 ? '120deg' : '-120deg', '0deg'] }) }] }}>
+            <Icon name="snow" size={f.size} color="#e0f2fe" />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A band of light that crosses the card when it is picked. */
+function Shine({ on }: { on: boolean }) {
+  const { width } = useWindowDimensions();
+  const p = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!on || reduced) return;
+    p.setValue(0);
+    const anim = Animated.timing(p, { toValue: 1, duration: 900, delay: 160, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+    anim.start();
+    return () => { anim.stop(); p.setValue(0); };
+  }, [on, reduced]);
+  return <Animated.View pointerEvents="none" style={[styles.shine, { transform: [{ translateX: p.interpolate({ inputRange: [0, 1], outputRange: [-160, width + 60] }) }, { rotate: '18deg' }] }]} />;
+}
+
+export function BankCard({ card, revealed = false, active = false }: CardProps & { active?: boolean }) {
   const sc = SCHEMES[card.scheme] || SCHEMES.metal;
 
   return (
@@ -32,6 +73,8 @@ export function BankCard({ card, revealed = false }: CardProps) {
       <View style={[styles.circleTop, { borderColor: `${sc.accent}30` }]} />
       {/* Sheen overlay */}
       <View style={styles.sheen} />
+      <Frost on={card.frozen} />
+      <Shine on={active} />
 
       {/* Header */}
       <View style={styles.header}>
@@ -41,9 +84,9 @@ export function BankCard({ card, revealed = false }: CardProps) {
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           {card.frozen && (
-            <View style={styles.frozenBadge}>
+            <ScaleIn style={styles.frozenBadge}>
               <Text style={styles.frozenText}>FROZEN</Text>
-            </View>
+            </ScaleIn>
           )}
           <Text style={[styles.network, { color: sc.accent }]}>{card.network}</Text>
         </View>
@@ -109,7 +152,7 @@ export function BankCardBack({ card }: CardProps) {
  * Both faces are stacked; each rotates half a turn on the Y axis with
  * perspective and hides its back face. Under reduced motion it crossfades.
  */
-export function FlipCard({ card, flipped }: CardProps & { flipped: boolean }) {
+export function FlipCard({ card, flipped, active }: CardProps & { flipped: boolean; active?: boolean }) {
   const p = useRef(new Animated.Value(flipped ? 1 : 0)).current;
   const reduced = useReducedMotion();
 
@@ -134,7 +177,7 @@ export function FlipCard({ card, flipped }: CardProps & { flipped: boolean }) {
     <View>
       <Animated.View style={[styles.face, frontStyle]} pointerEvents={flipped ? 'none' : 'auto'}
         accessibilityElementsHidden={flipped} importantForAccessibility={flipped ? 'no-hide-descendants' : 'auto'}>
-        <BankCard card={card} />
+        <BankCard card={card} active={active} />
       </Animated.View>
       <Animated.View style={[styles.face, styles.faceBack, backStyle]} pointerEvents={flipped ? 'auto' : 'none'}
         accessibilityElementsHidden={!flipped} importantForAccessibility={flipped ? 'auto' : 'no-hide-descendants'}>
@@ -145,6 +188,9 @@ export function FlipCard({ card, flipped }: CardProps & { flipped: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  // A circle centred on the top-right corner, wide enough to cover the card.
+  ice: { position: 'absolute', left: '-25%', width: '250%', marginTop: '-125%', aspectRatio: 1, borderRadius: 9999, backgroundColor: 'rgba(186,230,253,0.26)' },
+  shine: { position: 'absolute', top: -60, bottom: -60, left: 0, width: 64, backgroundColor: 'rgba(255,255,255,0.13)' },
   face: { backfaceVisibility: 'hidden' },
   faceBack: { position: 'absolute', top: 0, left: 0, right: 0 },
   back: { padding: 0, justifyContent: 'flex-start' },

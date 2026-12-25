@@ -237,6 +237,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .label { font-size: 0.78rem; font-weight: 600; color: var(--text-2); letter-spacing: 0.01em; display: block; margin-bottom: 7px; }
 
 /* chips / pills */
+button.chip { font-family: inherit; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 0.78rem; font-weight: 600;
@@ -281,6 +282,41 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px s
   border: 1px solid var(--line);
 }
 
+.keypad { transition: transform .12s ease, background-color .12s ease; }
+.keypad:hover { background: var(--surface-hi) !important; }
+.keypad:active { transform: scale(0.94); }
+
+/* command palette (#157) */
+.palette-scrim {
+  position: fixed; inset: 0; z-index: 80; display: flex; justify-content: center; align-items: flex-start;
+  padding: min(14vh, 120px) 16px 16px; background: oklch(0 0 0 / 0.5); backdrop-filter: blur(3px); animation: fvFade .16s ease;
+}
+.palette {
+  width: min(600px, 100%); max-height: min(560px, 76vh); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow);
+  animation: fvScaleIn .2s cubic-bezier(.22,.9,.3,1);
+}
+.palette__field { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.palette__field input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--text); font: 500 1.02rem var(--font-body); }
+.palette__field input::placeholder { color: var(--text-3); }
+.palette__esc { border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); border-radius: var(--r-xs); padding: 4px 8px; font: 600 0.72rem var(--font-body); cursor: pointer; }
+.palette__list { overflow-y: auto; padding: 8px; }
+.palette__group { padding: 10px 10px 6px; font-size: 0.76rem; font-weight: 600; color: var(--text-3); }
+.palette__item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--r); cursor: pointer; }
+.palette__item[aria-selected="true"] { background: var(--surface-2); }
+.palette__icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--surface-2); color: var(--text-2); }
+.palette__item[aria-selected="true"] .palette__icon { background: var(--accent-soft); color: var(--accent-ink); }
+.palette__label, .palette__hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette__label { font-weight: 600; font-size: 0.93rem; }
+.palette__hint { font-size: 0.78rem; color: var(--text-3); }
+.search-trigger {
+  display: flex; align-items: center; gap: 10px; flex: 0 1 380px; height: 44px; padding: 0 10px 0 14px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--text-3); font: 500 0.92rem var(--font-body);
+  transition: border-color .15s ease;
+}
+.search-trigger:hover { border-color: var(--line-2); }
+.search-trigger kbd { margin-left: auto; padding: 3px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); font: 600 0.74rem var(--font-body); }
+
 /* nav item */
 .nav-item {
   display: flex; align-items: center; gap: 13px; padding: 10px 14px;
@@ -313,6 +349,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @keyframes fvSlideDown { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fvBlurIn    { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: blur(0); } }
 @keyframes fvShake     { 10%,90% { transform: translateX(-1px); } 20%,80% { transform: translateX(2px); } 30%,50%,70% { transform: translateX(-4px); } 40%,60% { transform: translateX(4px); } }
+@keyframes fvRing      { 0%,100% { transform: rotate(0); } 12% { transform: rotate(20deg); } 30% { transform: rotate(-17deg); } 48% { transform: rotate(12deg); } 66% { transform: rotate(-8deg); } 84% { transform: rotate(4deg); } }
 @keyframes fvBounceIn  { 0% { transform: scale(0.85); opacity: 0; } 55% { transform: scale(1.04); opacity: 1; } 75% { transform: scale(0.98); } 100% { transform: scale(1); } }
 @keyframes fvGradShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 
@@ -333,6 +370,8 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .slide-down  { animation: fvSlideDown .26s cubic-bezier(.22,.9,.3,1) both; }
 .blur-in     { animation: fvBlurIn .5s ease both; }
 .shake       { animation: fvShake .45s ease; }
+.ring        { animation: fvRing .9s ease-out; }
+.frost       { position: absolute; inset: 0; background: oklch(0.9 0.05 230 / 0.26); color: oklch(0.95 0.03 230 / 0.32); transition: clip-path .75s cubic-bezier(.65,0,.35,1); }
 .bounce-in   { animation: fvBounceIn .42s cubic-bezier(.22,.9,.3,1) both; }
 
 /* auto-staggered entrance for list children (55ms steps, first 8) */

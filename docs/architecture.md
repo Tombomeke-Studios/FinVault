@@ -236,7 +236,7 @@ erDiagram
 | `/users/sessions/:id` | DELETE | Revoke a specific session |
 | `/users/audit-logs` | GET | Security activity log |
 | `/users/profile-by-email` | GET | Internal (X-Service-Secret) |
-| `/users/profile-by-id` | GET | Internal (X-Service-Secret): the holder behind a wallet's `userId`, for the payee check (#141) |
+| `/users/profile-by-id` | GET | Internal (X-Service-Secret): the holder behind a wallet's `userId` (name and email), for the payee check (#141) and Send again (#155) |
 | `/auth/biometric/enroll` | POST | Bind this phone for biometric sign-in; returns a device secret once (#120) |
 | `/auth/biometric/login` | POST | `{deviceId, secret}` → token pair; rate-limited |
 | `/users/biometric-devices` | GET | Enrolled phones |
@@ -246,7 +246,7 @@ erDiagram
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/wallets` | GET/POST | Multi-wallet management |
+| `/wallets` | GET/POST | Multi-wallet management. `POST {currency}` opens a pocket in that currency (409 if it exists, 400 if unsupported, #152) |
 | `/transactions` | GET | Filterable (date, amount, wallet) |
 | `/transactions/payee-check` | GET | Verification of Payee (#141): `?name=` plus `email=` or `iban=` → `match` / `close` (+ the holder's `name`) / `none` / `unavailable` (no FinVault account or no name on file). 30 checks / 10 min / user |
 | `/transactions/transfer` | POST | P2P by email or IBAN |
@@ -264,8 +264,9 @@ erDiagram
 | `/notifications/:id/read` | PUT | Mark as read |
 | `/notifications/read-all` | PUT | Mark all as read |
 | `/disputes` | GET/POST | Transaction disputes |
-| `/fx/rates` | GET | Exchange rate table |
-| `/fx/exchange` | POST | Currency exchange |
+| `/fx/rates` | GET | Exchange rate table, all derived from one euro table so a round trip never gains (`fx.ts`, #150) |
+| `/fx/exchange` | POST | Exchange `amount` from one of the user's wallets to another. The wallets decide the currencies; a request that claims others is refused. Rounded down to the cent (#150) |
+| `/transactions/:id/payee` | GET | The saved payee a payment of yours went to, for Send again (#155); 404 when it is not a saved one. Never reveals a holder who isn't saved |
 | `/beneficiaries` | CRUD | Saved payees |
 | `/transactions/internal-fee` | POST | Internal (X-Service-Secret): debit a subscription fee, idempotent on `reference`; 402 on insufficient funds |
 

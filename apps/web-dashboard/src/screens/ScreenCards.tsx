@@ -79,26 +79,25 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
     fire('Copied', label, 'success');
   };
 
-  // Demo only (#165): every change stays in this browser tab.
   const toggleFreeze = () => {
     setCards(cs => cs.map((c, i) => i === sel ? { ...c, frozen: !c.frozen } : c));
     fire(card.frozen ? 'Card unfrozen' : 'Card frozen', card.frozen ? 'Payments re-enabled.' : 'All payments are now blocked.', card.frozen ? 'success' : 'warn');
   };
 
   const handleOrderCard = () => {
-    const kind = newCardKind;
-    const number = demoCardNumber(kind === 'physical' ? '4' : '5');
-    const exp = new Date();
+    // Demo only (#165): a new card exists in this browser tab only.
+    const number = demoCardNumber(newCardKind === 'physical' ? '4' : '5');
+    const now = new Date();
     const newCard = {
       id: 'demo-card-' + Date.now(),
       name: newCardName,
-      kind,
-      network: kind === 'physical' ? 'Visa' : 'Mastercard',
+      kind: newCardKind,
+      network: newCardKind === 'physical' ? 'Visa' : 'Mastercard',
       last4: number.slice(-4),
       number,
-      cvv: String(Math.floor(100 + Math.random() * 900)),
+      cvv: Math.floor(100 + Math.random() * 900).toString(),
       holder: card?.holder || `${data.user.firstName} ${data.user.lastName}`,
-      exp: `${String(exp.getMonth() + 1).padStart(2, '0')}/${String((exp.getFullYear() + 4) % 100).padStart(2, '0')}`,
+      exp: `${String(now.getMonth() + 1).padStart(2, '0')}/${String((now.getFullYear() + 4) % 100).padStart(2, '0')}`,
       frozen: false,
       scheme: newCardScheme,
       walletId: card?.walletId || data.wallets[0]?.id,
@@ -108,8 +107,8 @@ export function ScreenCards({ compact, fire, data, cards, setCards, navigate }: 
     setCards(prev => [...prev, newCard]);
     setNewCardOpen(false);
     setNewCardName('');
-    setSel(cards.length); // show the new card in the carousel
-    fire('Card created', `Your new ${kind} card (${newCardName}) is ready.`, 'success');
+    setSel(cards.length); // Swaps carousel index to show the newly ordered card!
+    fire('Card created', `Your new ${newCardKind} card (${newCardName}) is ready.`, 'success');
   };
 
   const handleSaveLimits = () => {

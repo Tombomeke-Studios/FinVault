@@ -34,12 +34,13 @@ interface Props {
   apiUrl: string;
   fire: (t: string, b: string, type?: string) => void;
   onBack: () => void;
+  initialTab?: 'receipts' | 'requests';
   /** After a request is paid: the app reloads balances, which this screen does not hold (#107). */
   onPaid?: () => void;
 }
 
-export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid }: Props) {
-  const [tab, setTab] = useState<'receipts' | 'requests'>('receipts');
+export function ScreenInvoices({ token, apiUrl, fire, onBack, onPaid, initialTab = 'receipts' }: Props) {
+  const [tab, setTab] = useState<'receipts' | 'requests'>(initialTab);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
 

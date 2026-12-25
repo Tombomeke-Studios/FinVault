@@ -4,6 +4,7 @@ import { money, Ring, catColor, catSoft, PageHead, Sheet } from '../components/U
 
 import type { Goal, Transaction, Wallet } from '../types';
 
+// Demo only (#165): goals and their money live in this browser tab.
 interface SavingsProps {
   compact: boolean;
   fire: (t: string, b: string, type?: string) => void;
@@ -35,10 +36,10 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
     setEditHue(g.hue);
   };
 
-  // Demo only (#165): goals live in this browser tab.
   const handleEditGoal = () => {
     const tgt = parseFloat(editTarget);
     if (!editGoal || !editName || !tgt) return;
+
     setGoals(gs => gs.map(g => g.id === editGoal.id ? {
       ...g, name: editName, target: tgt, icon: editIcon, hue: editHue,
       due: editDue || 'No date',
@@ -58,11 +59,6 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
   const [newTarget, setNewTarget] = useState('');
   const [newIcon, setNewIcon] = useState('plane');
   const [newHue, setNewHue] = useState(12);
-
-  // Auto-save state
-  const [autoSave, setAutoSave] = useState(250);
-  const [autoSaveOpen, setAutoSaveOpen] = useState(false);
-  const [autoSaveInput, setAutoSaveInput] = useState('');
 
   const totalSaved = goals.reduce((s, g) => s + g.saved, 0);
   const totalTarget = goals.reduce((s, g) => s + g.target, 0);
@@ -92,8 +88,6 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
       type: 'transfer',
       description: `To goal: ${add.name}`,
       createdAt: new Date().toISOString(),
-      category: 'transfer',
-      merchant: 'Savings',
     }, ...prev]);
     fire('Added to ' + add.name, money(v) + ' moved from Everyday', 'success');
     setAdd(null); setAddAmt('');
@@ -102,7 +96,18 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
   const handleCreateGoal = () => {
     const tgt = parseFloat(newTarget);
     if (!newName || !tgt) return;
-    setGoals(prev => [...prev, { id: 'demo-goal-' + Date.now(), name: newName, target: tgt, saved: 0, hue: newHue, icon: newIcon, due: 'No date' }]);
+
+    // offline fallback
+    const newG = {
+      id: 'demo-goal-' + Date.now(),
+      name: newName,
+      target: tgt,
+      saved: 0,
+      hue: newHue,
+      icon: newIcon,
+      due: 'No date',
+    };
+    setGoals(prev => [...prev, newG]);
     setNewGoalOpen(false);
     setNewName('');
     setNewTarget('');
@@ -111,7 +116,7 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)' }}>
-      <PageHead title="Goals" subtitle="Stash, automate and reach your targets." action={
+      <PageHead title="Goals" subtitle="Set money aside for what matters." action={
         <button className="btn btn-primary" onClick={() => setNewGoalOpen(true)}>
           <Icon name="plus" size={17} /> {compact ? '' : 'New goal'}
         </button>
@@ -127,20 +132,10 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
               </div>
             </Ring>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="eyebrow">Total saved · {goals.length} goals</div>
+              <div className="eyebrow">Total saved · {goals.length} {goals.length === 1 ? "goal" : "goals"}</div>
               <div className="num display" style={{ fontSize: '1.85rem', fontWeight: 700, marginTop: 3, letterSpacing: '-0.03em' }}>{money(totalSaved)}</div>
               <div className="num" style={{ color: 'var(--text-2)', fontSize: '0.86rem' }}>of {money(totalTarget)} target</div>
             </div>
-          </div>
-          <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 36, height: 36, borderRadius: 'var(--r-sm)', background: 'var(--accent-soft)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Icon name="repeat" size={17} />
-            </span>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-3)', fontWeight: 600 }}>Auto-save active</div>
-              <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{money(autoSave)} / month — split across goals</div>
-            </div>
-            <button className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: '0.82rem' }} onClick={() => { setAutoSaveInput(String(autoSave)); setAutoSaveOpen(true); }}>Edit</button>
           </div>
         </div>
       )}
@@ -158,9 +153,9 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="display" style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                  {g.due && g.due !== 'No date' && <div style={{ fontSize: '0.75rem', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 1 }}>
                     <Icon name="clock" size={11} /> {g.due}
-                  </div>
+                  </div>}
                 </div>
                 {done
                   ? <span className="chip" style={{ background: 'color-mix(in oklab, var(--pos) 14%, transparent)', color: 'var(--pos)', border: 'none', fontSize: '0.72rem', flexShrink: 0 }}>✓ Done</span>
@@ -213,30 +208,6 @@ export function ScreenSavings({ compact, fire, goals, setGoals, wallets, setWall
             </button>
           </div>
         )}
-      </Sheet>
-
-      {/* Auto-save editor sheet */}
-      <Sheet open={autoSaveOpen} onClose={() => setAutoSaveOpen(false)} title="Edit Auto-Save" mobile={compact}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
-          <p style={{ color: 'var(--text-2)', fontSize: '0.92rem' }}>Set a monthly amount to automatically split across your active goals.</p>
-          <label className="label">Monthly amount (€)</label>
-          <input className="field num" autoFocus value={autoSaveInput} onChange={e => setAutoSaveInput(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00" style={{ fontSize: '1.1rem' }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            {[50, 100, 250, 500].map(v => (
-              <button key={v} onClick={() => setAutoSaveInput(String(v))} className="chip" style={{ flex: 1, justifyContent: 'center', cursor: 'pointer', padding: '9px 0' }}>€{v}</button>
-            ))}
-          </div>
-          <button className="btn btn-primary btn-block" disabled={!(parseFloat(autoSaveInput) > 0)} style={{ opacity: parseFloat(autoSaveInput) > 0 ? 1 : 0.5 }} onClick={() => {
-            const v = parseFloat(autoSaveInput);
-            if (v > 0) {
-              setAutoSave(v);
-              setAutoSaveOpen(false);
-              fire('Auto-save updated', `${money(v)} / month will be split across your goals.`, 'success');
-            }
-          }}>
-            Save changes
-          </button>
-        </div>
       </Sheet>
 
       {/* Edit goal sheet */}

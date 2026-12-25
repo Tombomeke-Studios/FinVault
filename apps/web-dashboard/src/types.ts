@@ -1,11 +1,29 @@
-// Shapes the demo screens render (#165). The web app no longer talks to the
+// Shapes the demo screens render (#165). The website no longer talks to the
 // API, so these describe the built-in demo data in src/demo/demoData.ts.
 
 export interface ToastData {
   title: string;
   body?: string;
-  type: 'success' | 'warn' | 'info';
+  type: 'success' | 'warn' | 'info' | 'error';
   id?: number;
+}
+
+export interface AppData {
+  user: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    initials: string;
+    plan: string;
+    memberSince: string;
+  };
+  wallets: Wallet[];
+  transactions: Transaction[];
+  cards: CardItem[];
+  goals: Goal[];
+  spendByCat: SpendCat[];
+  monthly: MonthlyBar[];
+  balanceTrend: number[];
 }
 
 export interface Wallet {
@@ -18,6 +36,7 @@ export interface Wallet {
   name?: string;
   reservedBalance?: number;
   status?: string;
+  walletId?: string;
 }
 
 export interface Transaction {
@@ -31,10 +50,6 @@ export interface Transaction {
   type: string;
   description: string;
   createdAt: string;
-  /** Spending category key (see CATS_META in components/UI.tsx). */
-  category?: string;
-  /** Display name of the merchant or counterparty. */
-  merchant?: string;
 }
 
 export interface CardItem {
@@ -83,32 +98,4 @@ export interface MonthlyBar {
   m: string;
   in: number;
   out: number;
-}
-
-export interface Merchant {
-  name: string;
-  cat: string;
-  amount: number;
-}
-
-export interface AppData {
-  user: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    initials: string;
-    plan: string;
-    memberSince: string;
-  };
-  wallets: Wallet[];
-  transactions: Transaction[];
-  cards: CardItem[];
-  goals: Goal[];
-  /** This month's spending per category. */
-  spendByCat: SpendCat[];
-  /** Money in/out per month, oldest first, moves between own accounts excluded. */
-  monthly: MonthlyBar[];
-  balanceTrend: number[];
-  /** This month's biggest merchants, largest first. */
-  topMerchants: Merchant[];
 }

@@ -1,12 +1,16 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  Animated, TextInput, ActivityIndicator,
+  TextInput, ActivityIndicator,
 } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, relTime, CategoryIcon, walletColor, EmptyState } from '../components/UI';
+import { money, walletColor, walletIcon, EmptyState, ScreenHeader } from '../components/UI';
+import * as Clipboard from 'expo-clipboard';
+import { TxRow } from '../components/TxRow';
+import { BalanceChart } from '../components/Charts';
+import { dailyBalances, receivedAmount } from '../lib/chart';
 import { MobileSheet } from '../components/MobileExtras';
-import { PressableScale, Tappable } from '../components/Motion';
+import { BalanceDisplay, PressableScale, Tappable } from '../components/Motion';
 import { sanitizeAmountInput } from '../lib/validate';
 import { THEME, themedSheet, tint } from '../theme';
 import type { AppData } from '../../App';
@@ -16,7 +20,9 @@ interface AccountDashboardProps {
   walletId: string;
   data: AppData;
   navigate: (r: string) => void;
-  onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<void>;
+  onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<boolean>;
+  onBack: () => void;
+  onTopup: () => void;
   fire: (title: string, body?: string, type?: 'success' | 'info' | 'warn' | 'error') => void;
 }
 
@@ -26,24 +32,19 @@ function walletAccent(type: string): { main: string; soft: string; line: string 
   return { main, soft: tint(main, 0.1), line: tint(main, 0.27) };
 }
 
-function walletIcon(type: string): string {
-  if (type === 'savings') return 'targetRing';
-  if (type === 'travel')  return 'plane';
-  return 'card';
-}
-
-export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer, fire }: AccountDashboardProps) {
+export function ScreenAccountDashboard({ walletId, data, navigate, onBack, onTopup, onOwnTransfer, fire }: AccountDashboardProps) {
   const { wallets, transactions } = data;
   const wallet = wallets.find(w => w.id === walletId);
 
-  const entrance = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(entrance, { toValue: 1, tension: 55, friction: 9, useNativeDriver: true }).start();
-  }, [walletId]);
+  const mine = useMemo(() => new Set(wallets.map(w => w.id)), [wallets]);
+  const points = useMemo(
+    () => (wallet ? dailyBalances(wallet.balance, transactions, new Set([wallet.id]), new Date(), 30, wallet.currency) : []),
+    [wallet, transactions],
+  );
 
   const [transferOpen, setTransferOpen] = useState(false);
   const [fromWalletId, setFromWalletId] = useState(
-    wallets.find(w => w.id !== walletId)?.id || ''
+    wallets.find(w => w.id !== walletId && w.currency === wallet?.currency)?.id || ''
   );
   const [transferAmt, setTransferAmt]   = useState('');
   const [transferDesc, setTransferDesc] = useState('');
@@ -52,25 +53,27 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   if (!wallet) {
     return (
       <View style={styles.container}>
-        <Tappable onPress={() => navigate('overview')} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back to accounts">
-          <View style={styles.backIcon}>
-            <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
-          </View>
-          <Text style={styles.backLabel}>Accounts</Text>
-        </Tappable>
-        <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={() => navigate('overview')} />
+        <ScreenHeader title="Account" onBack={onBack} />
+        <EmptyState icon="alertTriangle" title="Account not found" body="It may have been closed. Go back to see your accounts." actionLabel="Back to accounts" onAction={onBack} />
       </View>
     );
   }
 
   const ac = walletAccent(wallet.type);
   const otherWallets = wallets.filter(w => w.id !== walletId);
-  const fromWallet   = otherWallets.find(w => w.id === fromWalletId) || otherWallets[0];
+  // Only the same currency can be moved over directly; the rest goes through Exchange.
+  const sources      = otherWallets.filter(w => w.currency === wallet.currency);
+  const fromWallet   = sources.find(w => w.id === fromWalletId) || sources[0];
+  const pocket       = wallet.type === 'pocket';
+  const copyIban = async () => {
+    await Clipboard.setStringAsync(wallet.iban.replace(/\s/g, ''));
+    fire('IBAN copied', wallet.iban, 'success');
+  };
 
   const walletTxs = transactions.filter(
     t => t.senderWalletId === walletId || t.receiverWalletId === walletId
   );
-  const moneyIn  = walletTxs.filter(t => t.receiverWalletId === walletId).reduce((s, t) => s + t.amount, 0);
+  const moneyIn  = walletTxs.filter(t => t.receiverWalletId === walletId).reduce((s, t) => s + receivedAmount(t, wallet.currency), 0);
   const moneyOut = walletTxs.filter(t => t.senderWalletId   === walletId).reduce((s, t) => s + t.amount, 0);
 
   const doTransfer = async () => {
@@ -83,7 +86,8 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
     }
     setTransferring(true);
     try {
-      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${walletLabel(wallet)}`);
+      const ok = await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${walletLabel(wallet)}`);
+      if (!ok) return; // the sheet stays open to correct and retry
       setTransferAmt('');
       setTransferDesc('');
       setTransferOpen(false);
@@ -95,115 +99,72 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
   return (
     <View style={styles.container}>
 
-      {/* ── Back nav ── */}
-      <Tappable onPress={() => navigate('overview')} style={styles.backRow} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back to accounts">
-        <View style={styles.backIcon}>
-          <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
-        </View>
-        <Text style={styles.backLabel}>Accounts</Text>
-      </Tappable>
+      <ScreenHeader title={walletLabel(wallet)} onBack={onBack} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-
-        {/* ── Hero balance card ── */}
-        <Animated.View style={[
-          styles.heroCard,
-          {
-            borderColor: ac.line,
-            opacity: entrance,
-            transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
-          },
-        ]}>
-          {/* Glow blobs */}
-          <View style={[styles.glowBlob1, { backgroundColor: ac.soft }]} />
-          <View style={[styles.glowBlob2, { backgroundColor: ac.soft }]} />
-
-          {/* Top row */}
-          <View style={styles.heroTopRow}>
-            <View style={[styles.heroIconWrap, { backgroundColor: ac.soft, borderColor: ac.line }]}>
-              <Icon name={walletIcon(wallet.type)} size={20} color={ac.main} />
-            </View>
-            <View style={[styles.typePill, { backgroundColor: ac.soft, borderColor: ac.line }]}>
-              <Text style={[styles.typePillText, { color: ac.main }]}>
-                {wallet.type.charAt(0).toUpperCase() + wallet.type.slice(1)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Account name */}
-          <Text style={styles.heroName} numberOfLines={1}>
-            {walletLabel(wallet)}
-          </Text>
-
-          {/* Big balance */}
-          <Text style={[styles.heroBalance, { color: ac.main }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-            {money(wallet.balance, wallet.currency)}
-          </Text>
-
-          {/* IBAN */}
-          {wallet.iban ? <Text style={styles.heroIban}>{wallet.iban}</Text> : null}
-
-          {/* APY badge */}
+        {/* ── Balance ── */}
+        <View style={styles.hero}>
+          <BalanceDisplay value={wallet.balance} formatter={v => money(v, wallet.currency)} size={Math.abs(wallet.balance) >= 1e6 ? 36 : 44} />
           {(wallet.interestRate || 0) > 0 && (
-            <View style={[styles.apyBadge, { backgroundColor: ac.soft, borderColor: ac.line }]}>
-              <Icon name="bolt" size={10} color={ac.main} />
-              <Text style={[styles.apyText, { color: ac.main }]}>
-                {((wallet.interestRate || 0) * 100).toFixed(1)}% APY
-              </Text>
+            <View style={[styles.apyBadge, { backgroundColor: ac.soft }]}>
+              <Text style={[styles.apyText, { color: ac.main }]}>{((wallet.interestRate || 0) * 100).toFixed(1)}% interest a year</Text>
             </View>
           )}
+          {wallet.iban ? (
+            <Tappable style={styles.iban} onPress={copyIban} accessibilityRole="button" accessibilityLabel={`Copy IBAN ${wallet.iban}`}>
+              <Text style={styles.ibanText}>{wallet.iban.replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ')}</Text>
+              <Icon name="copy" size={14} color={THEME.colors.text2} />
+            </Tappable>
+          ) : null}
+        </View>
 
-          {/* Divider */}
-          <View style={[styles.heroDivider, { backgroundColor: ac.line }]} />
+        {/* ── Actions ── */}
+        <View style={styles.actionsRow}>
+          {(pocket ? [
+            { icon: 'repeat', label: 'Exchange', onPress: () => navigate(`fx-exchange:${wallet.id}`) },
+            { icon: 'list', label: 'Activity', onPress: () => navigate(`transactions:${wallet.id}`) },
+          ] : [
+            { icon: 'plus', label: 'Top up', onPress: onTopup },
+            { icon: 'send', label: 'Send', onPress: () => navigate(`transfer:from=${wallet.id}`) },
+            ...(sources.length ? [{ icon: 'repeat', label: 'Move in', onPress: () => { setFromWalletId(sources[0].id); setTransferOpen(true); } }] : []),
+            { icon: 'list', label: 'Activity', onPress: () => navigate(`transactions:${wallet.id}`) },
+          ]).map((a, i) => (
+            <PressableScale key={a.label} onPress={a.onPress} scaleTo={0.9} haptics={false} innerStyle={styles.action} accessibilityLabel={a.label === 'Move in' ? 'Move money in from another account' : a.label}>
+              <View style={[styles.actionIcon, i === 0 && { backgroundColor: ac.main, borderColor: ac.main }]}>
+                <Icon name={a.icon} size={21} color={i === 0 ? THEME.colors.onAccent : THEME.colors.text} />
+              </View>
+              <Text style={styles.actionLabel}>{a.label}</Text>
+            </PressableScale>
+          ))}
+        </View>
 
-          {/* Stats row */}
-          <View style={styles.heroStats}>
+        {/* ── Last 30 days ── */}
+        <View style={styles.card}>
+          <BalanceChart points={points} color={ac.main} currency={wallet.currency} height={110} />
+          <Text style={styles.chartNote}>Past 30 days</Text>
+          <View style={styles.stats}>
             {[
-              { label: 'Money In',  value: money(moneyIn,  wallet.currency), color: THEME.colors.pos },
-              { label: 'Money Out', value: money(moneyOut, wallet.currency), color: THEME.colors.neg },
-              { label: 'Activity',  value: String(walletTxs.length),          color: THEME.colors.text },
-            ].map((s, i) => (
-              <View key={s.label} style={[styles.heroStat, i > 0 && { borderLeftWidth: 1, borderLeftColor: ac.line }]}>
-                <Text style={styles.heroStatLabel}>{s.label}</Text>
-                <Text style={[styles.heroStatValue, { color: s.color }]}>{s.value}</Text>
+              { label: 'All money in',  value: money(moneyIn,  wallet.currency), color: THEME.colors.pos },
+              { label: 'All money out', value: money(moneyOut, wallet.currency), color: THEME.colors.text },
+            ].map(x => (
+              <View key={x.label} style={{ flex: 1, gap: 3 }}>
+                <Text style={styles.statLabel}>{x.label}</Text>
+                <Text style={[styles.statValue, { color: x.color }]} numberOfLines={1} adjustsFontSizeToFit>{x.value}</Text>
               </View>
             ))}
           </View>
-        </Animated.View>
-
-        {/* ── Action buttons ── */}
-        <View style={styles.actionsRow}>
-          <PressableScale
-            onPress={() => { setFromWalletId(otherWallets[0]?.id || ''); setTransferOpen(true); }}
-            style={{ flex: 1 }}
-            innerStyle={[styles.actionBtn, styles.actionBtnPrimary, { backgroundColor: ac.main, shadowColor: ac.main }]}
-            accessibilityLabel="Add money to this account"
-          >
-            <Icon name="arrowDownLeft" size={17} color={THEME.colors.onAccent} />
-            <Text style={[styles.actionBtnText, { color: THEME.colors.onAccent }]}>Add Money</Text>
-          </PressableScale>
-
-          <PressableScale onPress={() => navigate('transfer')} style={{ flex: 1 }} innerStyle={[styles.actionBtn, styles.actionBtnGhost]} accessibilityLabel="Send money">
-            <Icon name="send" size={17} color={THEME.colors.text} />
-            <Text style={styles.actionBtnTextGhost}>Send</Text>
-          </PressableScale>
-
-          <PressableScale onPress={() => navigate('transactions')} style={{ flex: 1 }} innerStyle={[styles.actionBtn, styles.actionBtnGhost]} accessibilityLabel="View account activity">
-            <Icon name="list" size={17} color={THEME.colors.text} />
-            <Text style={styles.actionBtnTextGhost}>Activity</Text>
-          </PressableScale>
         </View>
 
         {/* ── Transaction feed ── */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Account Activity</Text>
+            <Text style={styles.cardTitle}>Activity</Text>
             {walletTxs.length > 6 && (
-              <Tappable onPress={() => navigate('transactions')} activeOpacity={0.7}>
-                <Text style={[styles.seeAll, { color: ac.main }]}>See all →</Text>
+              <Tappable onPress={() => navigate(`transactions:${wallet.id}`)} hitSlop={14} accessibilityRole="button" accessibilityLabel="See all activity in this account">
+                <Text style={[styles.seeAll, { color: ac.main }]}>See all</Text>
               </Tappable>
             )}
           </View>
@@ -212,30 +173,9 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
             <EmptyState icon="list" title="No transactions yet" body="Money in and out of this account will appear here." framed={false} />
           )}
 
-          {walletTxs.slice(0, 10).map((t, idx) => {
-            const isIn = t.receiverWalletId === walletId;
-            const displayAmt = isIn ? t.amount : -t.amount;
-            const cat = t.type === 'deposit' ? 'deposit' : 'transfer';
-            return (
-              <View key={t.id} style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}>
-                <CategoryIcon cat={cat} size={40} />
-                <View style={styles.txMeta}>
-                  <Text style={styles.txDesc} numberOfLines={1}>{t.description || 'Transaction'}</Text>
-                  <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : THEME.colors.text }]}>
-                    {money(displayAmt, t.currency || 'EUR', { signed: true })}
-                  </Text>
-                  <View style={[styles.txBadge, { backgroundColor: isIn ? `${THEME.colors.pos}18` : `${THEME.colors.neg}14` }]}>
-                    <Text style={[styles.txBadgeText, { color: isIn ? THEME.colors.pos : THEME.colors.neg }]}>
-                      {isIn ? '↓ received' : '↑ sent'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            );
-          })}
+          {walletTxs.slice(0, 6).map((t, idx) => (
+            <TxRow key={t.id} tx={t} mine={mine} wallet={wallet} first={idx === 0} onPress={() => navigate(`tx:${t.id}`)} />
+          ))}
         </View>
 
         {/* ── Other accounts ── */}
@@ -273,18 +213,18 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
       </ScrollView>
 
       {/* ── Add Money sheet ── */}
-      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money · ${walletLabel(wallet)}`}>
+      <MobileSheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Move money to ${walletLabel(wallet)}`}>
         <View style={styles.sheetBody}>
           <Text style={styles.sheetDesc}>
-            Move funds from another account — instant, zero fees.
+            Instant and free.
           </Text>
 
           {/* Source picker */}
           <Text style={styles.fieldLabel}>From</Text>
           <View style={styles.sourceList}>
-            {otherWallets.map(w => {
+            {sources.map(w => {
               const a = walletAccent(w.type);
-              const sel = (fromWalletId || otherWallets[0]?.id) === w.id;
+              const sel = fromWallet?.id === w.id;
               return (
                 <Tappable
                   key={w.id}
@@ -366,7 +306,7 @@ export function ScreenAccountDashboard({ walletId, data, navigate, onOwnTransfer
               : <>
                   <Icon name="arrowDownLeft" size={16} color={THEME.colors.onAccent} />
                   <Text style={styles.submitText}>
-                    {transferAmt ? `Transfer ${money(parseFloat(transferAmt) || 0)}` : 'Transfer'}
+                    {transferAmt ? `Transfer ${money(parseFloat(transferAmt) || 0, wallet.currency)}` : 'Transfer'}
                   </Text>
                 </>
             }
@@ -381,57 +321,25 @@ const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100, gap: 14 },
 
-  /* back nav */
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, alignSelf: 'flex-start' },
-  backIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, alignItems: 'center', justifyContent: 'center' },
-  backLabel: { fontSize: 14, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.1 },
-
-  /* ── hero card ── */
-  heroCard: {
-    backgroundColor: THEME.colors.surface, borderRadius: 24, borderWidth: 1.5,
-    padding: 22, overflow: 'hidden', position: 'relative',
-  },
-  glowBlob1: { position: 'absolute', top: -60, right: -60, width: 200, height: 200, borderRadius: 100 },
-  glowBlob2: { position: 'absolute', bottom: -40, left: -40, width: 140, height: 140, borderRadius: 70 },
-  heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  heroIconWrap: { width: 46, height: 46, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
-  typePill: { borderRadius: 99, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5 },
-  typePillText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
-  heroName: { fontSize: 17, fontWeight: '700', color: THEME.colors.text2, letterSpacing: -0.2, marginBottom: 6 },
-  heroBalance: { fontSize: 44, fontWeight: '800', letterSpacing: -2, lineHeight: 50 },
-  heroIban: { fontSize: 11, color: THEME.colors.text3, letterSpacing: 0.6, marginTop: 6, fontVariant: ['tabular-nums'] as any },
-  apyBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, alignSelf: 'flex-start', borderRadius: 99, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
-  apyText: { fontSize: 11, fontWeight: '700' },
-  heroDivider: { height: 1, marginVertical: 16 },
-  heroStats: { flexDirection: 'row' },
-  heroStat: { flex: 1, paddingHorizontal: 12, gap: 3, alignItems: 'center' },
-  heroStatLabel: { fontSize: 10, fontWeight: '700', color: THEME.colors.text3, textTransform: 'uppercase', letterSpacing: 0.8 },
-  heroStatValue: { fontSize: 14, fontWeight: '800', color: THEME.colors.text },
-
-  /* ── actions ── */
-  actionsRow: { flexDirection: 'row', gap: 10 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 13, borderRadius: 16 },
-  actionBtnPrimary: { shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.38, shadowRadius: 14, elevation: 8 },
-  actionBtnGhost: { backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line },
-  actionBtnText: { fontSize: 13, fontWeight: '700' },
-  actionBtnTextGhost: { fontSize: 13, fontWeight: '600', color: THEME.colors.text2 },
+  hero: { alignItems: 'center', gap: 12, paddingBottom: 6 },
+  apyBadge: { borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5 },
+  apyText: { fontSize: 12.5, fontWeight: '700' },
+  iban: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: THEME.colors.surface },
+  ibanText: { fontSize: 13, fontWeight: '600', color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
+  actionsRow: { flexDirection: 'row', justifyContent: 'space-evenly', marginBottom: 6 },
+  action: { alignItems: 'center', gap: 8, minWidth: 68 },
+  actionIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.surface2, borderWidth: 1, borderColor: THEME.colors.line },
+  actionLabel: { fontSize: 12.5, fontWeight: '600', color: THEME.colors.text },
+  chartNote: { fontSize: 12, color: THEME.colors.text3, textAlign: 'center', marginTop: 6 },
+  stats: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  statLabel: { fontSize: 12, color: THEME.colors.text3 },
+  statValue: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
 
   /* ── card container ── */
   card: { backgroundColor: THEME.colors.surface, borderRadius: 20, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 16, paddingVertical: 16 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.2 },
   seeAll: { fontSize: 13, fontWeight: '700' },
-
-  /* empty */
-
-  /* tx rows */
-  txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: THEME.colors.line },
-  txMeta: { flex: 1 },
-  txDesc: { fontSize: 13, fontWeight: '600', color: THEME.colors.text },
-  txTime: { fontSize: 11, color: THEME.colors.text3, marginTop: 2 },
-  txAmt: { fontSize: 14, fontWeight: '700' },
-  txBadge: { borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2, marginTop: 3 },
-  txBadgeText: { fontSize: 10, fontWeight: '700' },
 
   /* other accounts */
   otherRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: THEME.colors.line },

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type NativeSyntheticEvent, type NativeScrollEvent, type PressableProps, type StyleProp, type LayoutChangeEvent, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, View, Text, Easing, StyleSheet, type ViewStyle, type TextStyle, type PressableProps, type StyleProp, type LayoutChangeEvent, type GestureResponderEvent } from 'react-native';
 import { THEME } from '../theme';
 import { haptic } from '../haptics';
 import { Icon } from './Icon';
@@ -22,6 +22,19 @@ export function useReducedMotion(): boolean {
     return () => { mounted = false; sub.remove(); };
   }, []);
   return reduced;
+}
+
+// ── Page entrance (#153) ────────────────────────────────────────────
+// A pushed page slides in whole (ScreenStack). Its content is then already in
+// place: blocks that mount with the page skip their own entrance, so nothing
+// fades and rises inside a page that is itself still moving. Rows that arrive
+// later, once their data has loaded, still animate in.
+export const PageOpenedAt = React.createContext<number | null>(null);
+
+function useEntersWithPage(): boolean {
+  const openedAt = React.useContext(PageOpenedAt);
+  const [still] = useState(() => openedAt !== null && Date.now() - openedAt < 120);
+  return still;
 }
 
 // ── PressableScale — springy tap feedback ───────────────────────────
@@ -160,11 +173,12 @@ export function FadeSlideIn({
   style?: any;
   children: React.ReactNode;
 }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const still = useEntersWithPage();
+  const progress = useRef(new Animated.Value(still ? 1 : 0)).current;
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    if (reduced) { progress.setValue(1); return; }
+    if (reduced || still) { progress.setValue(1); return; }
     const anim = Animated.spring(progress, {
       toValue: 1, tension: 60, friction: 11, delay, useNativeDriver: true,
     });
@@ -245,8 +259,9 @@ export function StaggerIn({ index, openedAt, style, children }: {
   children: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
+  const still = useEntersWithPage();
   // Decided once, at mount: a row never restarts its entrance on re-render.
-  const [delay] = useState(() => (openedAt === null ? null : entranceDelay(index, Date.now() - openedAt)));
+  const [delay] = useState(() => (openedAt === null || still ? null : entranceDelay(index, Date.now() - openedAt)));
   const progress = useRef(new Animated.Value(delay === null ? 1 : 0)).current;
 
   useEffect(() => {
@@ -480,82 +495,6 @@ export function ScaleIn({
   );
 }
 
-// ── SlideInFromRight — screen transition feel ──────────────────────
-export function SlideInFromRight({
-  delay = 0,
-  style,
-  children,
-}: {
-  delay?: number;
-  style?: any;
-  children: React.ReactNode;
-}) {
-  const progress = useRef(new Animated.Value(0)).current;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (reduced) { progress.setValue(1); return; }
-    const anim = Animated.spring(progress, {
-      toValue: 1, tension: 50, friction: 10, delay, useNativeDriver: true,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [reduced]);
-
-  return (
-    <Animated.View
-      style={[style, {
-        opacity: progress,
-        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }],
-      }]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
-// ── AnimatedCard — glass surface + entrance + press feedback ────────
-export function AnimatedCard({
-  children,
-  delay = 0,
-  glass = false,
-  onPress,
-  style,
-}: {
-  children: React.ReactNode;
-  delay?: number;
-  glass?: boolean;
-  onPress?: () => void;
-  style?: ViewStyle;
-}) {
-  const cardStyle = useMemo<ViewStyle>(() => ({
-    backgroundColor: glass ? THEME.colors.glassBg : THEME.colors.surface,
-    borderRadius: glass ? (THEME.radius as any)['2xl'] ?? 28 : THEME.radius.xl,
-    borderWidth: 1,
-    borderColor: glass ? THEME.colors.line2 : THEME.colors.line,
-    padding: THEME.spacing.gap,
-    overflow: 'hidden' as const,
-    ...THEME.shadow[glass ? 'cardLg' : 'card'],
-    ...style,
-  }), [glass, style]);
-
-  const content = (
-    <FadeSlideIn delay={delay}>
-      <View style={cardStyle}>{children}</View>
-    </FadeSlideIn>
-  );
-
-  if (!onPress) return content;
-
-  return (
-    <FadeSlideIn delay={delay}>
-      <PressableScale onPress={onPress} scaleTo={0.97}>
-        <View style={cardStyle}>{children}</View>
-      </PressableScale>
-    </FadeSlideIn>
-  );
-}
-
 // ── BalanceDisplay — consistent money typography ────────────────────
 export function BalanceDisplay({
   value,
@@ -617,76 +556,6 @@ export function RollingNumber({ value, formatter, style }: { value: number; form
         ? <Text key={c.key} style={[style, { lineHeight }]} importantForAccessibility="no">{c.char}</Text>
         : <DigitColumn key={c.key} digit={c.digit} lineHeight={lineHeight} delay={(cells.length - 1 - i) * 28} textStyle={style} />)}
     </View>
-  );
-}
-
-// ── useParallax — scroll-driven parallax for hero cards ────────────
-export function useParallax(factor = 0.4) {
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const reduced = useReducedMotion();
-
-  const onScroll = useMemo(() =>
-    Animated.event(
-      [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-      { useNativeDriver: true }
-    ),
-    []
-  );
-
-  const heroStyle = useMemo(() => {
-    if (reduced) return {};
-    return {
-      transform: [{
-        translateY: scrollY.interpolate({
-          inputRange: [-100, 0, 200],
-          outputRange: [100 * factor, 0, -200 * factor],
-          extrapolate: 'clamp',
-        }),
-      }, {
-        scale: scrollY.interpolate({
-          inputRange: [-200, 0],
-          outputRange: [1.1, 1],
-          extrapolate: 'clamp',
-        }),
-      }],
-    };
-  }, [reduced, factor]);
-
-  return { onScroll, heroStyle, scrollY };
-}
-
-// ── RouteTransition — screen changes glide in (#125) ────────────────
-// Keyed on the route: the new screen fades in while sliding 28px from the
-// side it comes from (`direction`, see lib/routes.ts). useLayoutEffect resets
-// the value before the first paint, so the new screen never flashes at rest.
-export function RouteTransition({ routeKey, direction, children }: {
-  routeKey: string;
-  direction: 1 | -1 | 0;
-  children: React.ReactNode;
-}) {
-  const progress = useRef(new Animated.Value(1)).current;
-  const reduced = useReducedMotion();
-  const first = useRef(true);
-  const dir = useRef(direction);
-  dir.current = direction;
-
-  React.useLayoutEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (reduced || direction === 0) { progress.setValue(1); return; }
-    progress.setValue(0);
-    Animated.spring(progress, { toValue: 1, tension: 120, friction: 18, useNativeDriver: true }).start();
-  }, [routeKey]);
-
-  return (
-    <Animated.View
-      style={{
-        flex: 1,
-        opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
-        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [28 * (dir.current || 1), 0] }) }],
-      }}
-    >
-      {children}
-    </Animated.View>
   );
 }
 

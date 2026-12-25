@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { QRCodeSVG as _QRCodeSVG } from 'qrcode.react';
 const QRCodeSVG = _QRCodeSVG as React.ComponentType<{ size: number; value: string }>;
+import { walletLabel } from '../lib/wallets';
 import { Icon } from '../components/Icon';
 import { money, Avatar, Segmented, PageHead } from '../components/UI';
+import { payeeVerdict, type PayeeCheck } from '../lib/payee';
 import { classifyRecipient, normalizeIban } from '../lib/validate';
 import { buildEpcQr } from '../lib/epc';
 import type { AppData, Beneficiary } from '../types';
@@ -13,8 +15,11 @@ interface TransferProps {
   fire: (title: string, body: string, type?: string) => void;
   data: AppData;
   beneficiaries?: Beneficiary[];
-  onTransfer: (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string) => Promise<void>;
-  onRequest: (email: string, amount: number, desc: string) => Promise<void>;
+  onTransfer: (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string, name?: string) => Promise<void>;
+  onRequest: (email: string, amount: number, desc: string) => Promise<boolean>;
+  checkPayee: (target: { email?: string; iban?: string }, name: string) => Promise<PayeeCheck | null>;
+  /** The route's arguments: `request=1`, `from=<walletId>`, `to=<payeeId>`. */
+  query?: string;
 }
 
 interface Recipient {
@@ -23,25 +28,32 @@ interface Recipient {
   initials: string;
   hue: number;
   kind: 'email' | 'iban';
+  /** The holder's name as the customer knows it; empty when they gave none. */
+  holder: string;
 }
 
-
-export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, onTransfer, onRequest }: TransferProps) {
-  const [tab, setTab] = useState<'send' | 'request'>('send');
+export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, onTransfer, onRequest, checkPayee, query: args = '' }: TransferProps) {
+  // `?request=1`, `?from=<walletId>` and `?to=<payeeId>` open Send ready to go.
+  const params = new URLSearchParams(args);
+  const [tab, setTab] = useState<'send' | 'request'>(params.get('request') ? 'request' : 'send');
+  // Payments leave in euro; other currencies go through Exchange first.
+  const sources = data.wallets.filter(w => w.currency === 'EUR');
   const [step, setStep] = useState(0);
   const [to, setTo] = useState<Recipient | null>(null);
   const [query, setQuery] = useState('');
   const [customName, setCustomName] = useState('');
   const [amt, setAmt] = useState('');
   const [note, setNote] = useState('');
-  const [fromIdx, setFromIdx] = useState(0);
+  const [fromId, setFromId] = useState(params.get('from') ?? '');
+  const [check, setCheck] = useState<PayeeCheck | null>(null);
+  const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [reqEmail, setReqEmail] = useState('');
   const [reqAmt, setReqAmt] = useState('');
   const [reqDesc, setReqDesc] = useState('');
 
-  const wallet = data.wallets[fromIdx] || data.wallets[0];
+  const wallet = sources.find(w => w.id === fromId) || sources[0];
   const reset = () => { setStep(0); setTo(null); setAmt(''); setNote(''); setQuery(''); setCustomName(''); };
 
   // Saved beneficiaries replace the demo contacts when available (#25).
@@ -52,13 +64,32 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
     initials: (b.name.split(' ').map(p => p[0]).join('').slice(0, 2) || '??').toUpperCase(),
     hue: HUES[i % HUES.length],
     kind: b.iban ? 'iban' as const : 'email' as const,
+    holder: b.name,
   }));
-  const contactList = saved;
+
+  // From search: straight to the amount for this person.
+  const wanted = params.get('to');
+  const wantedIdx = (beneficiaries || []).findIndex(b => b.id === wanted);
+  useEffect(() => {
+    if (params.get('request')) setTab('request');
+    if (wantedIdx >= 0) { setTab('send'); setTo(saved[wantedIdx]); setStep(1); }
+  }, [args, wantedIdx]);
+
+  // Verification of Payee, once the review opens or the name is corrected (#147).
+  useEffect(() => {
+    if (step !== 2 || !to?.holder.trim()) { setCheck(null); return; }
+    let live = true;
+    setCheck(null); setChecking(true);
+    checkPayee(to.kind === 'iban' ? { iban: to.handle } : { email: to.handle }, to.holder)
+      .then(c => { if (live) setCheck(c); })
+      .finally(() => { if (live) setChecking(false); });
+    return () => { live = false; };
+  }, [step, to?.handle, to?.holder]);
 
   // Recipient validation (#9/#10): the input accepts an email or IBAN; names
   // match the contact list. Anything else gets an inline error.
   const q = query.trim();
-  const matchedContacts = q === '' ? contactList : contactList.filter(c =>
+  const matchedContacts = q === '' ? saved : saved.filter(c =>
     c.name.toLowerCase().includes(q.toLowerCase()) || c.handle.toLowerCase().includes(q.toLowerCase()));
   const queryKind = classifyRecipient(q);
   const queryInvalid = q !== '' && queryKind === 'invalid' && matchedContacts.length === 0;
@@ -67,7 +98,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
     if (queryKind === 'invalid') return;
     const handle = queryKind === 'iban' ? normalizeIban(q) : q.toLowerCase();
     const name = customName.trim() || (queryKind === 'iban' ? 'IBAN recipient' : handle.split('@')[0]);
-    setTo({ name, handle, initials: name.slice(0, 2).toUpperCase(), hue: 200, kind: queryKind });
+    setTo({ name, handle, initials: name.slice(0, 2).toUpperCase(), hue: 200, kind: queryKind, holder: customName.trim() });
     setStep(1);
   };
 
@@ -84,12 +115,11 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
     setLoading(true);
     try {
       const target = to.kind === 'iban' ? { iban: to.handle } : { email: to.handle };
-      await onTransfer(target, amtNum, note || `To ${to.name}`, wallet.id);
-      setStep(3);
-      fire('Payment sent', `${money(amtNum)} to ${to.name}`, 'success');
+      await onTransfer(target, amtNum, note || `To ${to.name}`, wallet.id, to.holder);
+      setStep(3); // the success step says it; no toast on top
     } catch (err: any) {
       // Honest failure (#11): no success step, surface the real reason.
-      fire('Transfer failed', err?.message || 'Please try again.', 'warn');
+      fire('Payment not sent', err?.message || 'Please try again.', 'error');
     } finally {
       setLoading(false);
     }
@@ -99,9 +129,9 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
     e.preventDefault();
     setLoading(true);
     try {
-      await onRequest(reqEmail, parseFloat(reqAmt), reqDesc);
-      fire('Request sent', `They'll get a notification to pay you.`, 'success');
-      setReqEmail(''); setReqAmt(''); setReqDesc('');
+      const amount = parseFloat(reqAmt.replace(',', '.'));
+      if (!(amount > 0)) { fire('Check the amount', 'Enter an amount above zero.', 'warn'); return; }
+      if (await onRequest(reqEmail.trim(), amount, reqDesc)) { setReqEmail(''); setReqAmt(''); setReqDesc(''); }
     } finally {
       setLoading(false);
     }
@@ -110,7 +140,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
   if (tab === 'request') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)', maxWidth: 640, margin: '0 auto', width: '100%' }}>
-        <PageHead title="Money" subtitle="Send or request — instantly, between FinVault accounts." />
+        <PageHead title="Money" subtitle="Instant and free between FinVault accounts." />
         <Segmented value={tab} full options={[{ value: 'send', label: 'Send' }, { value: 'request', label: 'Request' }]} onChange={v => { setTab(v as 'send' | 'request'); reset(); }} />
         <div className="card" style={{ padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
           <form onSubmit={submitRequest} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
@@ -124,7 +154,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
         </div>
 
         {/* Receive via QR (#55): EPC code others can scan to pay you */}
-        {data.wallets[0] && (
+        {sources[0] && (
           <div className="card" style={{ padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)' }}>
             <div className="eyebrow">Or let them scan your QR</div>
             <div style={{ background: '#ffffff', padding: 16, borderRadius: 'var(--r-lg)', display: 'inline-flex' }}>
@@ -132,14 +162,14 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
                 size={200}
                 value={buildEpcQr({
                   name: `${data.user.firstName} ${data.user.lastName}`,
-                  iban: data.wallets[0].iban,
+                  iban: sources[0].iban,
                   amount: parseFloat(reqAmt) > 0 ? parseFloat(reqAmt) : undefined,
                   description: reqDesc || undefined,
                 })}
               />
             </div>
             <div style={{ color: 'var(--text-3)', fontSize: '0.82rem', textAlign: 'center' }}>
-              SEPA QR for {data.wallets[0].iban}{parseFloat(reqAmt) > 0 ? ` · ${money(parseFloat(reqAmt))}` : ''}
+              SEPA QR for {sources[0].iban}{parseFloat(reqAmt) > 0 ? ` · ${money(parseFloat(reqAmt))}` : ''}
             </div>
           </div>
         )}
@@ -149,7 +179,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)', maxWidth: 640, margin: '0 auto', width: '100%' }}>
-      <PageHead title="Money" subtitle="Send or request — instantly, between FinVault accounts." />
+      <PageHead title="Money" subtitle="Instant and free between FinVault accounts." />
       {step < 3 && <Segmented value={tab} full options={[{ value: 'send', label: 'Send' }, { value: 'request', label: 'Request' }]} onChange={v => { setTab(v as 'send' | 'request'); reset(); }} />}
 
       {/* stepper */}
@@ -198,14 +228,16 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
                   className="field"
                   value={customName}
                   onChange={e => setCustomName(e.target.value)}
-                  placeholder="Recipient name (used in the description)"
+                  placeholder="Account holder's name, to check it"
+                  aria-label="Account holder's name"
                   style={{ background: 'var(--surface)' }}
                 />
                 <button className="btn btn-primary" onClick={selectCustom}>Continue <Icon name="arrowRight" size={16} /></button>
               </div>
             )}
             <div className="eyebrow" style={{ marginTop: 4 }}>Saved payees</div>
-            {matchedContacts.length === 0 && q !== '' && (
+            {saved.length === 0 && <div style={{ color: 'var(--text-2)', fontSize: '0.88rem' }}>People you pay are saved here for next time.</div>}
+            {saved.length > 0 && matchedContacts.length === 0 && q !== '' && (
               <div style={{ color: 'var(--text-3)', fontSize: '0.86rem' }}>No contacts match "{q}".</div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 'var(--gap)' }}>
@@ -230,21 +262,21 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
               €{amt || '0'}
             </div>
             <div className="num" style={{ fontSize: '0.84rem', color: amtNum > (wallet?.balance || 0) ? 'var(--neg)' : 'var(--text-3)' }}>
-              From {wallet?.name || (wallet?.type === 'savings' ? 'Savings' : wallet?.type === 'travel' ? 'Travel' : 'Everyday')} · {money(wallet?.balance || 0, wallet?.currency || 'EUR')} available
+              From {walletLabel(wallet)} · {money(wallet?.balance || 0, wallet?.currency || 'EUR')} available
             </div>
             {/* wallet selector if multiple */}
-            {data.wallets.length > 1 && (
-              <div style={{ display: 'flex', gap: 8 }}>
-                {data.wallets.map((w, i) => (
-                  <button key={w.id} onClick={() => setFromIdx(i)} className={fromIdx === i ? 'chip chip-accent' : 'chip'} style={{ cursor: 'pointer' }}>
-                    {w.name || (w.type === 'savings' ? 'Savings' : w.type === 'travel' ? 'Travel' : 'Everyday')}
+            {sources.length > 1 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                {sources.map(w => (
+                  <button key={w.id} onClick={() => setFromId(w.id)} aria-pressed={wallet?.id === w.id} className={wallet?.id === w.id ? 'chip chip-accent' : 'chip'} style={{ cursor: 'pointer' }}>
+                    {walletLabel(w)}
                   </button>
                 ))}
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, width: '100%', maxWidth: 320, marginTop: 8 }}>
               {['1','2','3','4','5','6','7','8','9','.','0','del'].map(k => (
-                <button key={k} onClick={() => press(k)} style={{ aspectRatio: '1.7', border: '1px solid var(--line)', background: 'var(--surface-2)', borderRadius: 'var(--r)', cursor: 'pointer', fontSize: '1.25rem', fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-num)' }}>
+                <button key={k} className="keypad" onClick={() => press(k)} aria-label={k === 'del' ? 'Delete last digit' : k} style={{ aspectRatio: '1.7', border: '1px solid var(--line)', background: 'var(--surface-2)', borderRadius: 'var(--r)', cursor: 'pointer', fontSize: '1.25rem', fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-num)' }}>
                   {k === 'del' ? <Icon name="chevLeft" size={20} /> : k}
                 </button>
               ))}
@@ -264,16 +296,32 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
               <div className="eyebrow">You're sending</div>
               <div className="num display" style={{ fontSize: '2.8rem', fontWeight: 700, marginTop: 4 }}>{money(amtNum)}</div>
             </div>
-            {[['To', to.name], ['Account', to.handle], ['From', `${wallet.name || 'Everyday'} · ${wallet.iban}`], ['Note', note || '—'], ['Fee', 'Free · instant'], ['Arrives', 'Instantly']].map(([k, v]) => (
+            {[['To', to.name], ['Account', to.handle], ['From', `${walletLabel(wallet)} · ${wallet.iban}`], ['Note', note || '—'], ['Fee', 'Free · instant'], ['Arrives', 'Instantly']].map(([k, v]) => (
               <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '11px 0', borderBottom: '1px solid var(--line)' }}>
                 <span style={{ color: 'var(--text-3)', fontSize: '0.88rem' }}>{k}</span>
                 <span className="num" style={{ fontWeight: 600, fontSize: '0.9rem', textAlign: 'right' }}>{v}</span>
               </div>
             ))}
+            {(() => {
+              const v = payeeVerdict(check, to.holder, checking);
+              const tone = { ok: 'var(--pos)', warn: 'var(--warn)', bad: 'var(--neg)', muted: 'var(--text-3)' }[v.tone];
+              return (
+                <div role="status" style={{ display: 'flex', gap: 12, padding: '14px 16px', borderRadius: 'var(--r)', background: `color-mix(in oklab, ${tone} 12%, transparent)` }}>
+                  <Icon name={v.tone === 'ok' ? 'checkCircle' : v.tone === 'muted' ? 'user' : 'alert'} size={20} style={{ color: tone, flexShrink: 0, marginTop: 1 }} />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{v.title}</div>
+                    <div style={{ color: 'var(--text-2)', fontSize: '0.85rem', marginTop: 2 }}>{v.body}</div>
+                    {v.suggestion && (
+                      <button className="btn btn-ghost" style={{ marginTop: 10, padding: '7px 14px', fontSize: '0.84rem' }} onClick={() => setTo({ ...to, name: v.suggestion!, holder: v.suggestion! })}>Use {v.suggestion}</button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', gap: 'var(--gap)', marginTop: 4 }}>
               <button className="btn btn-ghost" onClick={() => setStep(1)}><Icon name="arrowLeft" size={18} /></button>
               <button className="btn btn-primary btn-block" onClick={confirm} disabled={loading}>
-                <Icon name="lock" size={16} /> {loading ? 'Sending…' : 'Confirm & send'}
+                <Icon name="lock" size={16} /> {loading ? 'Sending…' : check?.result === 'none' ? 'Send anyway' : `Send ${money(amtNum)}`}
               </button>
             </div>
           </div>

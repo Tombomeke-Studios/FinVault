@@ -136,7 +136,8 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Progress | `AnimatedProgressBar` (spring translateX, starting once the track is measured so it is seen filling from empty) | CSS `transition: width .6s ease` |
 | Goal reached | `CelebratePop`: when a savings goal goes from unfinished to done (`lib/goals.ts` `reachesGoal`, the same rounding as the card's "Done"), its card swells to 1.045 and springs back, 260 ms after the funding sheet starts closing; "Done" pops in (`ScaleIn`); the "Goal reached" success toast replaces "Savings updated" and brings the haptic | — |
 | Sheets/modals | `MobileSheet`: near-critically-damped spring slide-up (tension 100, friction 19: quick, no bounce past its edge), accelerating 200 ms exit, fading scrim, drag-to-dismiss. While any sheet is open the app behind recedes to 0.94 and drops 8 px (`useSheetDepth` + `SheetDepthView` around the main content in `App.tsx`; one shared, counted value, still under reduced motion) | `fvSheetUp` keyframes |
-| Screen change | `RouteTransition` in `Shell`: fade + 28px slide from the side you head to (`lib/routes.ts` `routeDirection`: tabs left/right by tab order, deeper pages from the right) | `.page-enter` |
+| Screen change | `ScreenStack` (#153): the tabs stay mounted (scroll and filters survive) and glide left/right like a pager; every other page slides over the page below, which shifts a third and dims. On iOS a drag from the left edge follows the finger back. Pages below the top one are frozen, not re-rendered. Which move to make: `lib/routes.ts` `planTransition`. Entrances (`FadeSlideIn`, `StaggerIn`) skip themselves when they mount with a sliding page, so nothing moves twice | `.page-enter` |
+| Balance chart | `BalanceChart` (`Charts.tsx`): the line draws itself in, and a finger on it scrubs through the days with a tick per day (#154). `Ring` and `Donut` sweep in, `CashflowBars` grow from the baseline and show a month's figures when tapped | — |
 | Tab bar | One `accentSoft` pill springs between tabs; the newly active icon springs from 0.78 (`TabIcon`) | — |
 | First load | `OverviewSkeleton`: `Shimmer` shapes in the real layout until the first wallet fetch settles, so the screen never shows €0 first | `.shimmer` |
 | Card stack | `CardStackItem` (`ScreenCards.tsx`): the selected card eases up 4 px to full size on a slightly underdamped spring; the others recede to 0.94 and 50 % opacity; every card gives to 0.97 under the finger before the selection moves. `FlipCard` inside keeps its own transform | — |
@@ -149,6 +150,14 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Money moved | `SuccessOverlay`: ring bursts out, check springs in, amount counts up, details rise, then Done. After Send, a top-up and a transfer between own accounts (#127); opened ~320 ms after a sheet closes, because iOS drops a modal opened while another is dismissing | — |
 | Balance | `RollingNumber` (via `BalanceDisplay`): odometer digits, each a 0–9 column springing to its value right-to-left with a 28 ms stagger; separators and currency stay still (`lib/odometer.ts`) (#127) | — |
 | Feedback | `Toast.tsx` — drops 24 px and grows from 0.96 on a soft spring, auto-dismiss 3.5 s. Swipe up to dismiss: follows the finger up, rubber-bands down, flies off past 28 px or on a quick flick (`lib/motion.ts` `shouldDismissToast`), otherwise springs back; the timer pauses while it is held | `Toast` in `UI.tsx` |
+| Launch | `LaunchSplash` (`Moments.tsx`, #162): the logo breathes while the session is restored, dips, then flies at you and fades onto the app. Mounted once in `App.tsx`, outside the keyed tree | — |
+| Scrolling Home | The balance sinks, shrinks and fades as it scrolls away, and swells when pulled down (`ScreenOverview.tsx` `hero`, #162). The round buttons pop in one by one, once per launch | — |
+| Money arrives | `useArrivals` + `ArriveRow`: a payment that was not in the list before drops in and glows for about a second, together with the rolling balance and the chart (#162) | — |
+| Freeze a card | `Frost` (`BankCard.tsx`): ice spreads from the corner, snowflakes turn into place, the badge pops; thawing runs it back (#162) | `.frost` (clip-path circle) |
+| Pick a card | `Shine` (`BankCard.tsx`): a band of light crosses it (#162) | — |
+| New notification | `RingBell`: the bell swings and the badge pops when there is more unread than before (#162) | `.ring` |
+| Refused sign-in | `Shake`: the message shakes once (#162) | `.shake` |
+| Segmented control | `SlidingPill`: the highlight glides to the chosen segment: Send/Request and the chart range (#162) | — |
 | Reduced motion | `useReducedMotion()` (AccessibilityInfo) skips all of the above | `prefers-reduced-motion` kill-switch in `index.css` |
 
 Rules of thumb: micro-interactions 150–300 ms; animate transform/opacity only;
@@ -212,7 +221,54 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   Show it while the list is empty and `status !== 'ready'`, so the empty state only ever
   means "you really have none".
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
-  `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
+  `CategoryIcon`, `walletIcon`/`walletColor`, `Delta`. A minus sign goes in front of the
+  currency (`−€ 5,00`), so it lines up with `+€ 5,00`.
+- **Charts.tsx** — `BalanceChart`, `Ring`, `Donut`, `CashflowBars`. In/out is accent plus a
+  neutral, not green/red; values and labels stay in text colours, a dot carries the hue.
+- **TxRow** (`TxRow.tsx`) — one transaction in a list. `txCategory`, `txTitle` and `txAmount`
+  decide its icon, name and amount everywhere, so lists never disagree. Seen from a
+  currency pocket, an exchange shows what arrived.
+- **SearchOverlay** — the search pill in the top bar: screens, people, accounts and payments
+  in one list (`lib/search.ts`; screens come from `lib/destinations.ts`).
+
+### Finding a screen (mobile, #153)
+
+Five tabs: Home, Cards, Send, Activity, Hub. The Hub lists every other screen, grouped, from
+`lib/destinations.ts`; the same list feeds search. **A new screen gets an entry there**, and
+is then one tap from the Hub and findable by name. Settings lives behind the avatar,
+notifications behind the bell.
+
+### Home-screen widgets (#160, #161)
+
+| Widget | Android | iPhone |
+|---|---|---|
+| Balance | Resizable. Small: total only. From 230 × 160 dp: shortcuts too. Taller: up to 4 payments | Small (total), medium (+ shortcuts), large (+ 4 payments) |
+| Quick actions | One row: Send, Request, Scan, Top up; labels from 78 dp high | – |
+| Scan to pay | – | Round lock-screen button |
+
+- One snapshot feeds them all: `buildSnapshot` in `src/lib/widget.ts`. The app writes it when a
+  balance, payment, privacy mode or the theme changes; the widgets follow the app's mode and accent.
+  They do not fetch, so they show the time of the last update.
+- Android widgets are drawn from JS with the primitives of `react-native-android-widget`: no hooks, no
+  React Native views, plain hex colours. The picker images are `assets/widget-*.png`.
+- The iPhone widget is SwiftUI: `targets/widget/FinVaultWidget.swift`. A snapshot field changes in both places.
+- Android widgets cannot animate: the system shows them as still pictures. On iPhone the balance rolls to its
+  new value (`contentTransition(.numericText())`).
+- Settings → *Add a home-screen widget* opens Android's own dialog; on iPhone it says how to add one.
+- Expo Go and the web have no widgets.
+
+### Finding a screen (web, #157)
+
+⌘K / Ctrl K, `/` or the search field opens the command palette (`CommandPalette.tsx`): screens, saved
+payees, accounts and payments, with arrow keys and Enter. On narrow screens the search button in the top
+bar opens it, which is also the way to the screens the bottom bar has no room for. A new screen needs an
+entry in `DESTINATIONS` (`src/lib/search.ts`).
+
+Links can carry what to open: `transfer?to=<payeeId>`, `transfer?from=<walletId>`, `transfer?request=1`,
+`transactions?walletId=<id>`, `transactions?tx=<id>`.
+
+**Claims:** landing, sign-in and footer copy states only what the demo does. No invented customers, ratings,
+licences or certificates.
 
 ## SEPA QR codes (EPC069-12)
 

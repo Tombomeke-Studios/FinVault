@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from './Icon';
 import { Avatar, Sheet, Toast } from './UI';
+import { CommandPalette } from './CommandPalette';
+import type { Searchable } from '../lib/search';
 import type { ToastData } from '../types';
 
 // ---- Logo ----
@@ -51,7 +53,6 @@ function Notifs({ open, onClose, items }: { open: boolean; onClose: () => void; 
       <div onClick={e => e.stopPropagation()} className="card slide-down" style={{ position: 'absolute', top: 64, right: 18, width: 'min(340px, calc(100% - 36px))', padding: 'var(--pad)', boxShadow: 'var(--shadow)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontWeight: 700 }}>Notifications</span>
-          <button className="btn btn-quiet" onClick={onClose} style={{ padding: 4, fontSize: '0.78rem', color: 'var(--accent)' }}>Mark all read</button>
         </div>
         {items.length === 0 && <p style={{ color: 'var(--text-3)', fontSize: '0.84rem', textAlign: 'center', padding: '12px 0' }}>No new notifications</p>}
         {items.slice(0, 5).map((n, i) => (
@@ -137,9 +138,11 @@ export interface ShellProps {
   notifications: NotifItem[];
   embedded?: boolean;
   onUpgrade?: (plan: string) => void;
+  /** What the command palette searches besides the screens. */
+  searchable: Searchable;
 }
 
-export function Shell({ route, setRoute, compact, children, onLogout, fire, toast, upgradeOpen, openUpgrade, closeUpgrade, user, notifications, embedded, onUpgrade }: ShellProps) {
+export function Shell({ route, setRoute, compact, children, onLogout, fire, toast, upgradeOpen, openUpgrade, closeUpgrade, user, notifications, embedded, onUpgrade, searchable }: ShellProps) {
   const [notif, setNotif] = useState(false);
   const prevRoute = useRef(route);
   const [transDir, setTransDir] = useState<'forward' | 'back'>('forward');
@@ -151,21 +154,37 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
     prevRoute.current = route;
   }, [route]);
 
-  const unread = notifications.some(n => !(n as any).read);
+  const [palette, setPalette] = useState(false);
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); }
+      else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setPalette(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Unread = something newer than what was there when the list was last opened.
+  const [lastSeen, setLastSeen] = useState<NotifItem | undefined>(undefined);
+  const unread = !!notifications[0] && notifications[0] !== lastSeen;
 
   const TopBar = (
     <header style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)', padding: compact ? `${embedded ? 46 : 14}px 18px 14px` : '18px 28px', position: 'sticky', top: 0, zIndex: 50, background: 'color-mix(in oklab, var(--bg) 82%, transparent)', backdropFilter: 'blur(12px)', borderBottom: '1px solid var(--line)' }}>
       {compact && <FVLogo size={26} />}
       {!compact && (
-        <div style={{ position: 'relative', flex: '0 1 380px' }}>
-          <Icon name="search" size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)' }} />
-          <input className="field" placeholder="Search anything…" aria-label="Search transactions, accounts and contacts" style={{ paddingLeft: 42, background: 'var(--surface)' }} />
-        </div>
+        <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search" aria-keyshortcuts="Meta+K Control+K">
+          <Icon name="search" size={18} /> Search <kbd aria-hidden="true">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+        </button>
       )}
       <div style={{ flex: 1 }} />
-      <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)', position: 'relative' }} onClick={() => setNotif(true)} aria-label={unread ? 'Notifications — unread alerts' : 'Notifications'}>
-        <Icon name="bell" size={19} />
-        {unread && <span aria-hidden="true" style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', border: '2px solid var(--surface-2)' }} />}
+      {compact && (
+        <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)' }} onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" size={19} /></button>
+      )}
+      <button className="btn btn-ghost" style={{ padding: 11, borderRadius: 'var(--r-pill)', position: 'relative' }} onClick={() => { setNotif(true); setLastSeen(notifications[0]); }} aria-label={unread ? 'Notifications — unread alerts' : 'Notifications'}>
+        <span key={notifications.length} className={unread ? 'ring' : undefined} style={{ display: 'inline-flex' }}><Icon name="bell" size={19} /></span>
+        {unread && <span aria-hidden="true" className="bounce-in" style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', border: '2px solid var(--surface-2)' }} />}
       </button>
       {!compact ? (
         <button onClick={() => setRoute('settings')} className="btn btn-ghost" style={{ padding: '7px 7px 7px 12px', borderRadius: 'var(--r-pill)', gap: 10, borderColor: route === 'settings' ? 'var(--accent-line)' : 'var(--line)' }}>
@@ -185,37 +204,87 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
 
   const overlays = (
     <>
+      {palette && <CommandPalette onClose={() => setPalette(false)} data={searchable} navigate={setRoute} />}
       <Notifs open={notif} onClose={() => setNotif(false)} items={notifications} />
       <UpgradeSheet open={upgradeOpen} onClose={closeUpgrade} compact={compact} fire={fire} currentPlan={user?.plan} onUpgrade={onUpgrade} />
-      <Toast toast={toast} embedded={embedded || compact} />
+      <Toast toast={toast} embedded={embedded} compact={compact} />
     </>
   );
 
-  // The web app is only the marketing site's demo now (#165), so the Shell is
-  // always the phone layout: top bar, screen, bottom tab bar.
+  if (compact) {
+    return (
+      <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        {TopBar}
+        <main style={{ flex: 1, overflow: 'visible' }}>
+          <div key={route} className={transDir === 'forward' ? 'slide-right' : 'slide-left'} style={{ padding: '18px 18px 96px' }}>{children}</div>
+        </main>
+        <nav style={{ position: 'sticky', bottom: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: embedded ? '8px 8px 26px' : '8px 8px calc(8px + env(safe-area-inset-bottom))', background: 'color-mix(in oklab, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)', borderTop: '1px solid var(--line)' }}>
+          {BOTTOM.map(id => {
+            const n = NAV.find(x => x.id === id)!;
+            const active = route === id || (id === 'overview' && route.startsWith('account:'));
+            if (id === 'transfer') return (
+              <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', cursor: 'pointer', width: 54, height: 54, borderRadius: 'var(--r-pill)', background: 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px -6px var(--accent-line)', transform: 'translateY(-10px)' }} aria-label="Send money">
+                <Icon name="send" size={24} />
+              </button>
+            );
+            return (
+              <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 10px', color: active ? 'var(--accent)' : 'var(--text-3)', flex: 1 }}>
+                <Icon name={n.icon} size={22} stroke={active ? 2.4 : 2} />
+                <span style={{ fontSize: '0.66rem', fontWeight: 600 }}>{n.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+        {overlays}
+      </div>
+    );
+  }
+
+  // ---- WEB layout ----
+  const navBtn = (id: string, label: string, icon: string) => {
+    const active = route === id || (id === 'overview' && route.startsWith('account:'));
+    return (
+      <button key={id} onClick={() => setRoute(id)} role="menuitem" aria-current={active ? 'page' : undefined}
+        className={`nav-item${active ? ' active' : ''}`}>
+        <Icon name={icon} size={20} stroke={active ? 2.3 : 2} />
+        {label}
+      </button>
+    );
+  };
+
   return (
-    <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-      {TopBar}
-      <main style={{ flex: 1, overflow: 'visible' }}>
-        <div key={route} className={transDir === 'forward' ? 'slide-right' : 'slide-left'} style={{ padding: '18px 18px 96px' }}>{children}</div>
-      </main>
-      <nav style={{ position: 'sticky', bottom: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: embedded ? '8px 8px 26px' : '8px 8px calc(8px + env(safe-area-inset-bottom))', background: 'color-mix(in oklab, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)', borderTop: '1px solid var(--line)' }}>
-        {BOTTOM.map(id => {
-          const n = NAV.find(x => x.id === id)!;
-          const active = route === id || (id === 'overview' && route.startsWith('account:'));
-          if (id === 'transfer') return (
-            <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', cursor: 'pointer', width: 54, height: 54, borderRadius: 'var(--r-pill)', background: 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px -6px var(--accent-line)', transform: 'translateY(-10px)' }} aria-label="Send money">
-              <Icon name="send" size={24} />
-            </button>
-          );
-          return (
-            <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 10px', color: active ? 'var(--accent)' : 'var(--text-3)', flex: 1 }}>
-              <Icon name={n.icon} size={22} stroke={active ? 2.4 : 2} />
-              <span style={{ fontSize: '0.66rem', fontWeight: 600 }}>{n.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+    <div style={{ display: 'grid', gridTemplateColumns: '244px 1fr', minHeight: '100%', position: 'relative' }}>
+      <aside style={{ borderRight: '1px solid var(--line)', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 6, position: 'sticky', top: 0, height: '100vh', background: 'var(--bg)', overflowY: 'auto' }}>
+        <div style={{ padding: '4px 10px 22px' }}><FVLogo size={28} /></div>
+        <nav role="menu" aria-label="Main navigation" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {NAV.map(n => navBtn(n.id, n.label, n.icon))}
+        </nav>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {(!user?.plan || user.plan === 'FinVault Standard') && (
+            <div style={{ padding: '14px 16px', borderRadius: 'var(--r-lg)', background: 'linear-gradient(145deg, var(--accent-soft), color-mix(in oklab, var(--surface-2) 70%, var(--accent-soft)))', border: '1px solid var(--accent-line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ width: 28, height: 28, borderRadius: 'var(--r-sm)', background: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon name="sparkle" size={14} style={{ color: 'var(--on-accent)' }} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Go Metal+</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>€16.99 / month</div>
+                </div>
+              </div>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Unlimited cards · Lounge access · 3% savings rate</p>
+              <button className="btn btn-primary" style={{ padding: '8px', fontSize: '0.82rem' }} onClick={openUpgrade}>Upgrade plan</button>
+            </div>
+          )}
+          {navBtn('settings', 'Settings', 'settings')}
+          <button onClick={onLogout} className="nav-item" style={{ color: 'var(--text-3)', justifyContent: 'flex-start', fontFamily: 'var(--font-body)', fontSize: '0.95rem', fontWeight: 600, width: '100%' }}>
+            <Icon name="repeat" size={20} /> Restart the demo
+          </button>
+        </div>
+      </aside>
+      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        {TopBar}
+        <main style={{ flex: 1, padding: '28px clamp(20px, 3vw, 40px) 48px', maxWidth: 1180, width: '100%', margin: '0 auto' }} key={route} className="page-enter">{children}</main>
+      </div>
       {overlays}
     </div>
   );

@@ -42,9 +42,15 @@ export function BankCard({ card, width = 340, onClick, selected }: BankCardProps
       background: sc.bg, color: 'oklch(0.99 0 0)', cursor: onClick ? 'pointer' : 'default',
       padding: width * 0.066, display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
       boxShadow: selected ? '0 0 0 2px var(--accent), 0 18px 40px -16px oklch(0 0 0 / 0.6)' : '0 18px 40px -18px oklch(0 0 0 / 0.55)',
-      transition: 'transform .25s ease, box-shadow .25s ease', flexShrink: 0,
-      filter: card.frozen ? 'saturate(0.4) brightness(0.85)' : 'none',
+      transition: 'transform .25s ease, box-shadow .25s ease, filter .6s ease', flexShrink: 0,
+      filter: card.frozen ? 'saturate(0.6) brightness(0.92)' : 'none',
     }}>
+      {/* frost spreads from the corner when the card is frozen, and back */}
+      <div aria-hidden="true" className="frost" style={{ clipPath: `circle(${card.frozen ? 150 : 0}% at 100% 0%)` }}>
+        <Icon name="snow" size={width * 0.17} style={{ position: 'absolute', top: '12%', left: '44%' }} />
+        <Icon name="snow" size={width * 0.26} style={{ position: 'absolute', top: '46%', left: '64%' }} />
+        <Icon name="snow" size={width * 0.11} style={{ position: 'absolute', top: '58%', left: '32%' }} />
+      </div>
       {/* sheen */}
       <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(120% 80% at 85% -10%, oklch(1 0 0 / 0.18), transparent 50%)' }} />
       <div style={{ position: 'absolute', right: -width * 0.1, bottom: -width * 0.1, width: width * 0.5, height: width * 0.5, borderRadius: '50%', border: '1px solid oklch(1 0 0 / 0.1)' }} />
@@ -54,14 +60,14 @@ export function BankCard({ card, width = 340, onClick, selected }: BankCardProps
           <div className="display" style={{ fontSize: width * 0.052, fontWeight: 700, marginTop: 2 }}>{card.name}</div>
         </div>
         {card.frozen
-          ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: width * 0.036, fontWeight: 700, background: 'oklch(1 0 0 / 0.18)', padding: '4px 9px', borderRadius: 99 }}><Icon name="snow" size={width * 0.04} /> Frozen</span>
+          ? <span className="bounce-in" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: width * 0.036, fontWeight: 700, background: 'oklch(1 0 0 / 0.18)', padding: '4px 9px', borderRadius: 99 }}><Icon name="snow" size={width * 0.04} /> Frozen</span>
           : <Icon name="wallet" size={width * 0.08} stroke={1.6} style={{ opacity: 0.85 }} />}
       </div>
       <div style={{ position: 'relative' }}>
         {/* chip */}
         <div style={{ width: width * 0.1, height: width * 0.075, borderRadius: width * 0.014, background: 'linear-gradient(135deg, oklch(0.92 0.06 90), oklch(0.78 0.08 85))', marginBottom: width * 0.03 }} />
-        <div className="num" style={{ fontSize: width * 0.062, letterSpacing: '0.12em', fontWeight: 500 }}>
-          ●●●●&nbsp;&nbsp;●●●●&nbsp;&nbsp;●●●●&nbsp;&nbsp;{card.last4}
+        <div className="num" style={{ fontSize: width * 0.062, letterSpacing: '0.1em', fontWeight: 500, whiteSpace: 'nowrap' }} aria-label={`Card ending in ${card.last4}`}>
+          ••••&nbsp;&nbsp;••••&nbsp;&nbsp;••••&nbsp;&nbsp;{card.last4}
         </div>
       </div>
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>

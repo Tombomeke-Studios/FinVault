@@ -16,7 +16,7 @@ import { ScreenSavings } from '../screens/ScreenSavings';
 import { ScreenSettings } from '../screens/ScreenSettings';
 import { ScreenAccountDashboard } from '../screens/ScreenAccountDashboard';
 import { applyTheme, type ThemeConfig } from '../theme';
-import { buildDemoData, createDemoState, CHECKING_ID, DEMO_USER, type DemoState } from './demoData';
+import { buildDemoData, createDemoState, CHECKING_ID, DEMO_USER, demoBudgets, demoPayeeCheck, type DemoState } from './demoData';
 import type { ToastData, Transaction } from '../types';
 
 const NOTIFICATIONS = [
@@ -41,13 +41,14 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
   const [state, setState] = useState<DemoState>(() => createDemoState());
   const [plan, setPlan] = useState(DEMO_USER.plan);
   const [history, setHistory] = useState<string[]>(['overview']);
-  const route = history[history.length - 1];
+  // A route can carry arguments, like the app's: `transfer?to=<payeeId>`, `transactions?tx=<id>`.
+  const [route, query = ''] = history[history.length - 1].split('?');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [toast, setToast] = useState<ToastData | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fire = useCallback((title: string, body: string, type: string = 'info') => {
-    setToast({ title, body, type: (type === 'error' ? 'warn' : type) as ToastData['type'], id: Date.now() });
+    setToast({ title, body, type: type as ToastData['type'], id: Date.now() });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }, []);
@@ -60,18 +61,23 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
   // Tabs start a fresh history; account pages push onto it (mirrors mobile, #144).
   const TABS = ['overview', 'transactions', 'transfer', 'cards', 'savings', 'analytics', 'settings'];
   const setRoute = useCallback((r: string) => {
-    setHistory(h => (TABS.includes(r) ? [r] : [...h, r]));
+    const base = r.split('?')[0];
+    if (!TABS.includes(base) && !base.startsWith('account:')) {
+      // A screen the demo doesn't have (Exchange, …): it's in the app.
+      fire('Only in the app', 'This screen needs a real account. Get the app to try it.', 'info');
+      return;
+    }
+    setHistory(h => (TABS.includes(base) ? [r] : [...h, r]));
     scrollRef.current?.scrollTo({ top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fire]);
 
   const set = <K extends keyof DemoState>(key: K) => (v: React.SetStateAction<DemoState[K]>) =>
     setState(s => ({ ...s, [key]: typeof v === 'function' ? (v as (p: DemoState[K]) => DemoState[K])(s[key]) : v }));
 
-  const data = useMemo(() => {
-    const d = buildDemoData(state);
-    return { ...d, user: { ...d.user, plan: `FinVault ${plan}` } };
-  }, [state, plan]);
+  const data = useMemo(() => buildDemoData(state, new Date(), plan), [state, plan]);
+  const budgets = useMemo(() => demoBudgets(state), [state]);
+  const searchable = useMemo(() => ({ payees: state.beneficiaries, wallets: state.wallets, transactions: state.transactions }), [state]);
 
   const restart = () => {
     setState(createDemoState());
@@ -80,33 +86,41 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
     fire('Demo restarted', 'Back to the starting balances.', 'info');
   };
 
+  // Same contract as the app's handlers: a transfer throws with the reason it
+  // failed; the others resolve true once the money moved.
   const handleTransfer = async (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string) => {
     const wallet = state.wallets.find(w => w.id === walletId) ?? state.wallets[0];
     if (!(amount > 0)) throw new Error('Amount must be greater than zero.');
     if (amount > wallet.balance) throw new Error(`Not enough money: your balance is ${money(wallet.balance)}.`);
     await new Promise(r => setTimeout(r, 450)); // feels like a real request
-    const payee = state.beneficiaries.find(b => b.email === target.email || b.iban === target.iban);
     setState(s => ({
       ...s,
       wallets: s.wallets.map(w => (w.id === wallet.id ? { ...w, balance: w.balance - amount } : w)),
-      transactions: [newTx({ senderWalletId: wallet.id, amount, description: desc || `To ${payee?.name ?? target.email ?? target.iban}`, merchant: payee?.name ?? target.email ?? target.iban, category: 'other' }), ...s.transactions],
+      transactions: [newTx({ senderWalletId: wallet.id, amount, description: desc || `To ${target.email ?? target.iban}` }), ...s.transactions],
     }));
+  };
+
+  const checkPayee = async (target: { email?: string; iban?: string }, name: string) => {
+    await new Promise(r => setTimeout(r, 300));
+    return demoPayeeCheck(state, target, name);
   };
 
   const handleRequest = async (email: string, amount: number) => {
     fire('Request sent (demo)', `In the app, ${email} would get a link to pay you ${money(amount)}.`, 'success');
+    return true;
   };
 
   const handleOwnTransfer = async (fromId: string, toId: string, amount: number, description: string) => {
     const from = state.wallets.find(w => w.id === fromId);
-    if (!from || !(amount > 0)) return;
-    if (amount > from.balance) { fire('Not enough money', `Your balance is ${money(from.balance)}.`, 'warn'); return; }
+    if (!from || !(amount > 0)) return false;
+    if (amount > from.balance) { fire('Not enough money', `Your balance is ${money(from.balance)}.`, 'warn'); return false; }
     setState(s => ({
       ...s,
       wallets: s.wallets.map(w => (w.id === fromId ? { ...w, balance: w.balance - amount } : w.id === toId ? { ...w, balance: w.balance + amount } : w)),
-      transactions: [newTx({ senderWalletId: fromId, receiverWalletId: toId, amount, description, category: 'transfer', merchant: 'Own account' }), ...s.transactions],
+      transactions: [newTx({ senderWalletId: fromId, receiverWalletId: toId, amount, description }), ...s.transactions],
     }));
     fire('Transfer complete', `${money(amount)} moved between your accounts.`, 'success');
+    return true;
   };
 
   const handleTopup = () => {
@@ -115,7 +129,7 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
     setState(s => ({
       ...s,
       wallets: s.wallets.map(w => (w.id === CHECKING_ID ? { ...w, balance: w.balance + amt } : w)),
-      transactions: [newTx({ receiverWalletId: CHECKING_ID, amount: amt, type: 'deposit', description: 'Top-up', category: 'income', merchant: 'Top-up' }), ...s.transactions],
+      transactions: [newTx({ receiverWalletId: CHECKING_ID, amount: amt, type: 'deposit', description: 'Top-up' }), ...s.transactions],
     }));
     setTopupOpen(false);
     setTopupAmt('');
@@ -127,15 +141,17 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
     fire(`Welcome to FinVault ${p}`, 'In the demo nothing is charged.', 'success');
   };
 
+  const back = () => setHistory(h => (h.length > 1 ? h.slice(0, -1) : ['overview']));
+
   const screen = (() => {
     if (route.startsWith('account:')) {
-      return <ScreenAccountDashboard walletId={route.slice('account:'.length)} compact navigate={r => (r === 'overview' ? setHistory(h => (h.length > 1 ? h.slice(0, -1) : ['overview'])) : setRoute(r))} data={data} onOwnTransfer={handleOwnTransfer} fire={fire} />;
+      return <ScreenAccountDashboard walletId={route.slice('account:'.length)} compact navigate={r => (r === 'overview' ? back() : setRoute(r))} data={data} onOwnTransfer={handleOwnTransfer} fire={fire} />;
     }
     switch (route) {
-      case 'transactions': return <ScreenTransactions compact data={data} onExport={() => fire('Export', 'The app exports your activity as a CSV file.', 'info')} />;
-      case 'transfer':     return <ScreenTransfer compact navigate={setRoute} fire={fire} data={data} beneficiaries={state.beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} />;
+      case 'transactions': return <ScreenTransactions compact data={data} query={query} navigate={setRoute} onExport={() => fire('Export', 'The app exports your activity as a CSV file.', 'info')} />;
+      case 'transfer':     return <ScreenTransfer key={query} compact navigate={setRoute} fire={fire} data={data} beneficiaries={state.beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} checkPayee={checkPayee} query={query} />;
       case 'cards':        return <ScreenCards compact data={data} fire={fire} cards={data.cards} setCards={set('cards')} navigate={setRoute} />;
-      case 'analytics':    return <ScreenAnalytics compact data={data} />;
+      case 'analytics':    return <ScreenAnalytics compact data={data} budgets={budgets} onEditBudgets={() => fire('Budgets', 'In the app you set a monthly limit per category.', 'info')} />;
       case 'savings':      return <ScreenSavings compact fire={fire} goals={state.goals} setGoals={set('goals')} wallets={state.wallets} setWallets={set('wallets')} setTransactions={set('transactions')} />;
       case 'settings':     return <ScreenSettings compact theme={theme} setTheme={t => { if (typeof t === 'object') setTheme(t); }} fire={fire} openUpgrade={() => setUpgradeOpen(true)} onLogout={restart} data={data} />;
       default:             return <ScreenOverview compact navigate={setRoute} data={data} onTopup={() => setTopupOpen(true)} />;
@@ -158,6 +174,7 @@ export function DemoApp({ theme, setTheme, embedded = true }: { theme: ThemeConf
         notifications={NOTIFICATIONS}
         embedded={embedded}
         onUpgrade={handleUpgrade}
+        searchable={searchable}
       >
         {screen}
       </Shell>

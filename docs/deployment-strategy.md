@@ -547,6 +547,12 @@ Only Android has been built and installed so far. The iOS basics are in place, s
 | `eas.json` | `preview` → `ios.simulator: true` (a `.app` for the iOS Simulator). `development` → internal ad-hoc device build. `production` → App Store build. Android settings are unchanged |
 | Code | `Platform.OS` branches already handle iOS for biometrics/SecureStore (`src/accounts.ts`) and keyboards in sheets (`MobileSheet`, Auth). Monospaced text uses Menlo on iOS; screen-level inputs keep above the keyboard via `automaticallyAdjustKeyboardInsets`. `BackHandler` is Android-only and harmless on iOS |
 
+**Widget extension (#161).** `@bacons/apple-targets` adds `targets/widget` to the Xcode project at
+prebuild, as `com.tombomekestudio.finvault.widget` (iOS 17+; the app itself still runs on older versions).
+It has its own provisioning profile and shares the App Group `group.com.tombomekestudio.finvault` with the
+app, so run the first iOS build after adding it interactively and let EAS create both. Prebuild warns that
+`ios.appleTeamId` is missing: EAS fills in the team when it signs; add the ID to `app.json` if a build complains.
+
 `userInterfaceStyle` stays `"dark"`: the app picks its own theme and defaults to dark, so
 system UI (alerts, keyboards) is dark too instead of following the phone's setting.
 

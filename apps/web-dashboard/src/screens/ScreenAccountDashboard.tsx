@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { walletIcon, walletLabel } from '../lib/wallets';
+import { receivedAmount, txAmount, txCategory, txTitle } from '../lib/transactions';
 import { Icon } from '../components/Icon';
 import { money, relTime, CategoryIcon, Sparkline } from '../components/UI';
 import { Sheet } from '../components/UI';
@@ -9,20 +11,14 @@ interface AccountDashboardProps {
   compact: boolean;
   navigate: (r: string) => void;
   data: AppData;
-  onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<void>;
+  onOwnTransfer: (fromWalletId: string, toWalletId: string, amount: number, description: string) => Promise<boolean>;
   fire: (title: string, body: string, type?: string) => void;
 }
 
 function walletAccentVars(type: string): { color: string; soft: string; line: string } {
   if (type === 'savings') return { color: 'oklch(0.68 0.17 300)', soft: 'oklch(0.68 0.17 300 / 0.13)', line: 'oklch(0.68 0.17 300 / 0.30)' };
-  if (type === 'travel')  return { color: 'oklch(0.70 0.14 220)', soft: 'oklch(0.70 0.14 220 / 0.13)', line: 'oklch(0.70 0.14 220 / 0.30)' };
+  if (type === 'travel' || type === 'pocket')  return { color: 'oklch(0.70 0.14 220)', soft: 'oklch(0.70 0.14 220 / 0.13)', line: 'oklch(0.70 0.14 220 / 0.30)' };
   return { color: 'var(--accent)', soft: 'var(--accent-soft)', line: 'var(--accent-line)' };
-}
-
-function walletIconName(type: string): string {
-  if (type === 'savings') return 'targetRing';
-  if (type === 'travel')  return 'globe';
-  return 'wallet';
 }
 
 export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOwnTransfer, fire }: AccountDashboardProps) {
@@ -48,11 +44,14 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
 
   const ac = walletAccentVars(wallet.type);
   const otherWallets = wallets.filter(w => w.id !== walletId);
-  const fromWallet = otherWallets.find(w => w.id === fromWalletId) || otherWallets[0];
+  // Only the same currency can be moved over directly; the rest goes through Exchange.
+  const sources = otherWallets.filter(w => w.currency === wallet.currency);
+  const fromWallet = sources.find(w => w.id === fromWalletId) || sources[0];
+  const mine = new Set(wallets.map(w => w.id));
 
   // Wallet-filtered transactions
   const walletTxs = transactions.filter(t => t.senderWalletId === walletId || t.receiverWalletId === walletId);
-  const moneyIn  = walletTxs.filter(t => t.receiverWalletId === walletId).reduce((s, t) => s + t.amount, 0);
+  const moneyIn  = walletTxs.filter(t => t.receiverWalletId === walletId).reduce((s, t) => s + receivedAmount(t, wallet.currency), 0);
   const moneyOut = walletTxs.filter(t => t.senderWalletId   === walletId).reduce((s, t) => s + t.amount, 0);
 
   // Simple balance trend for sparkline (reconstruct from filtered txs)
@@ -61,7 +60,7 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
   const sorted = [...walletTxs].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   trendPoints.push(Math.round(running));
   sorted.slice(0, 6).forEach(t => {
-    if (t.receiverWalletId === walletId) running -= t.amount;
+    if (t.receiverWalletId === walletId) running -= receivedAmount(t, wallet.currency);
     else running += t.amount;
     trendPoints.unshift(Math.max(0, Math.round(running)));
   });
@@ -71,12 +70,12 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
     if (!val || val <= 0) { fire('Invalid amount', 'Please enter a valid amount.', 'warn'); return; }
     if (!fromWallet)       { fire('No source', 'No other account to transfer from.', 'warn'); return; }
     if (fromWallet.balance < val) {
-      fire('Insufficient funds', `${fromWallet.name || fromWallet.type} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
+      fire('Insufficient funds', `${walletLabel(fromWallet)} only has ${money(fromWallet.balance, fromWallet.currency)}.`, 'warn');
       return;
     }
     setTransferring(true);
     try {
-      await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${wallet.name || wallet.type}`);
+      if (!(await onOwnTransfer(fromWallet.id, walletId, val, transferDesc || `Transfer to ${walletLabel(wallet)}`))) return; // stays open to correct and retry
       setTransferAmt('');
       setTransferDesc('');
       setTransferOpen(false);
@@ -99,7 +98,7 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
         </button>
         <span style={{ color: 'var(--text-3)', fontSize: '0.8rem' }}>/</span>
         <span style={{ fontSize: '0.82rem', color: 'var(--text-2)', fontWeight: 600 }}>
-          {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+          {walletLabel(wallet)}
         </span>
       </div>
 
@@ -130,11 +129,11 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
               width: 48, height: 48, borderRadius: 'var(--r)', display: 'flex', alignItems: 'center', justifyContent: 'center',
               background: ac.soft, border: `1px solid ${ac.line}`,
             }}>
-              <Icon name={walletIconName(wallet.type)} size={22} style={{ color: ac.color }} />
+              <Icon name={walletIcon(wallet.type)} size={22} style={{ color: ac.color }} />
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                {walletLabel(wallet)}
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: 2, fontFamily: 'var(--font-num)' }}>
                 {wallet.iban} &nbsp;·&nbsp; {wallet.currency}
@@ -183,17 +182,17 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
       {/* ── Action buttons ── */}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <button
-          onClick={() => { setFromWalletId(otherWallets[0]?.id || ''); setTransferOpen(true); }}
+          onClick={() => { if (!sources.length) { navigate('fx-exchange'); return; } setFromWalletId(sources[0].id); setTransferOpen(true); }}
           className="btn"
           style={{ background: ac.color, color: 'var(--on-accent)', border: 'none', boxShadow: `0 8px 24px -8px ${ac.color}`, gap: 8, display: 'flex', alignItems: 'center', fontWeight: 700, padding: '10px 20px' }}
         >
-          <Icon name="arrowDownLeft" size={16} style={{ color: 'var(--on-accent)' }} /> Add Money
+          <Icon name="arrowDownLeft" size={16} style={{ color: 'var(--on-accent)' }} /> {sources.length ? 'Add money' : 'Exchange'}
         </button>
-        <button onClick={() => navigate('transfer')} className="btn btn-quiet" style={{ gap: 8, display: 'flex', alignItems: 'center', padding: '10px 18px' }}>
-          <Icon name="send" size={15} /> Send Money
-        </button>
-        <button onClick={() => navigate('transactions')} className="btn btn-quiet" style={{ gap: 8, display: 'flex', alignItems: 'center', padding: '10px 18px' }}>
-          <Icon name="list" size={15} /> All Activity
+        {wallet.currency === 'EUR' && <button onClick={() => navigate(`transfer?from=${wallet.id}`)} className="btn btn-quiet" style={{ gap: 8, display: 'flex', alignItems: 'center', padding: '10px 18px' }}>
+          <Icon name="send" size={15} /> Send
+        </button>}
+        <button onClick={() => navigate(`transactions?walletId=${wallet.id}`)} className="btn btn-quiet" style={{ gap: 8, display: 'flex', alignItems: 'center', padding: '10px 18px' }}>
+          <Icon name="list" size={15} /> Activity
         </button>
       </div>
 
@@ -205,7 +204,7 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--gap)', padding: '0 4px' }}>
             <h2 className="display" style={{ fontSize: '1.05rem', fontWeight: 700 }}>Account Activity</h2>
             {walletTxs.length > 8 && (
-              <button onClick={() => navigate('transactions')} className="btn btn-quiet" style={{ padding: '4px 8px', fontSize: '0.8rem', color: ac.color }}>
+              <button onClick={() => navigate(`transactions?walletId=${wallet.id}`)} className="btn btn-quiet" style={{ padding: '4px 8px', fontSize: '0.8rem', color: ac.color }}>
                 See all <Icon name="chevRight" size={13} />
               </button>
             )}
@@ -220,23 +219,20 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {walletTxs.slice(0, 12).map((t, idx) => {
-              const isIn = t.receiverWalletId === walletId;
-              const displayAmt = isIn ? t.amount : -t.amount;
-              const cat = t.type === 'deposit' ? 'deposit' : 'transfer';
+              const { flow, value, currency } = txAmount(t, mine, wallet);
               return (
                 <div key={t.id} className={`tx-row rise rise-d${Math.min(idx + 1, 6)}`}>
-                  <CategoryIcon cat={cat} size={42} />
+                  <CategoryIcon cat={txCategory(t, mine)} size={42} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.description || 'Transaction'}
+                      {txTitle(t.description)}
                     </div>
                     <div style={{ color: 'var(--text-3)', fontSize: '0.75rem', marginTop: 2 }}>{relTime(new Date(t.createdAt).getTime())}</div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div className="num" style={{ fontWeight: 700, fontSize: '0.96rem', color: displayAmt > 0 ? 'var(--pos)' : 'var(--text)' }}>
-                      {money(displayAmt, t.currency || 'EUR', { signed: true })}
+                    <div className="num" style={{ fontWeight: 700, fontSize: '0.96rem', color: flow === 'in' ? 'var(--pos)' : 'var(--text)' }}>
+                      {money(value, currency, { signed: true })}
                     </div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-3)', marginTop: 1 }}>{isIn ? '↓ received' : '↑ sent'}</div>
                   </div>
                 </div>
               );
@@ -282,11 +278,11 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
                       className="btn btn-quiet"
                     >
                       <div style={{ width: 36, height: 36, borderRadius: 'var(--r)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: a.soft, border: `1px solid ${a.line}`, flexShrink: 0 }}>
-                        <Icon name={walletIconName(w.type)} size={15} style={{ color: a.color }} />
+                        <Icon name={walletIcon(w.type)} size={15} style={{ color: a.color }} />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                          {walletLabel(w)}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginTop: 1 }}>{w.iban || w.currency}</div>
                       </div>
@@ -304,19 +300,19 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
       </div>
 
       {/* ── Add Money transfer sheet ── */}
-      <Sheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money to ${wallet.name || wallet.type}`}>
+      <Sheet open={transferOpen} onClose={() => setTransferOpen(false)} title={`Add money to ${walletLabel(wallet)}`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <p style={{ color: 'var(--text-2)', fontSize: '0.88rem', lineHeight: 1.55, margin: 0 }}>
-            Instantly move funds from one of your other accounts — zero fees, zero delays.
+            From one of your other accounts, instant and free.
           </p>
 
           {/* Source picker */}
           <div>
             <div className="eyebrow" style={{ marginBottom: 10 }}>From account</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {otherWallets.map(w => {
+              {sources.map(w => {
                 const a = walletAccentVars(w.type);
-                const sel = (fromWalletId || otherWallets[0]?.id) === w.id;
+                const sel = fromWallet?.id === w.id;
                 return (
                   <button
                     key={w.id}
@@ -331,11 +327,11 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
                     className="btn"
                   >
                     <div style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: a.soft, flexShrink: 0 }}>
-                      <Icon name={walletIconName(w.type)} size={14} style={{ color: a.color }} />
+                      <Icon name={walletIcon(w.type)} size={14} style={{ color: a.color }} />
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, fontSize: '0.9rem', color: sel ? a.color : 'var(--text)' }}>
-                        {w.name || (w.type === 'savings' ? 'Savings Vault' : w.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                        {walletLabel(w)}
                       </div>
                       <div className="num" style={{ fontSize: '0.78rem', color: 'var(--text-3)', marginTop: 2 }}>{money(w.balance, w.currency)} available</div>
                     </div>
@@ -349,12 +345,12 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
           {/* Destination */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: ac.soft, border: `1px solid ${ac.line}`, borderRadius: 'var(--r)', padding: '12px 14px' }}>
             <div style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: ac.soft }}>
-              <Icon name={walletIconName(wallet.type)} size={14} style={{ color: ac.color }} />
+              <Icon name={walletIcon(wallet.type)} size={14} style={{ color: ac.color }} />
             </div>
             <div>
               <div style={{ fontSize: '0.7rem', color: ac.color, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>To</div>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', color: ac.color }}>
-                {wallet.name || (wallet.type === 'savings' ? 'Savings Vault' : wallet.type === 'travel' ? 'Travel Multi-Currency' : 'Everyday Checking')}
+                {walletLabel(wallet)}
               </div>
               <div className="num" style={{ fontSize: '0.76rem', color: 'var(--text-3)', marginTop: 1 }}>Current: {money(wallet.balance, wallet.currency)}</div>
             </div>
@@ -418,7 +414,7 @@ export function ScreenAccountDashboard({ walletId, compact, navigate, data, onOw
             }}
           >
             <Icon name="arrowDownLeft" size={16} style={{ color: 'var(--on-accent)' }} />
-            {transferring ? 'Processing…' : `Transfer ${transferAmt ? money(parseFloat(transferAmt) || 0) : 'Funds'}`}
+            {transferring ? 'Processing…' : transferAmt ? `Move ${money(parseFloat(transferAmt) || 0, wallet.currency)}` : 'Enter an amount'}
           </button>
         </div>
       </Sheet>

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
 // ---- helpers ----
@@ -7,7 +8,7 @@ const CUR: Record<string, string> = { EUR: '€', USD: '$', GBP: '£' };
 export function money(n: number, cur = 'EUR', opts: { signed?: boolean } = {}): string {
   const sign = n < 0 ? '-' : (opts.signed && n > 0 ? '+' : '');
   const v = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return sign + (CUR[cur] || '') + v;
+  return sign + (CUR[cur] ?? cur + ' ') + v;
 }
 
 export function relTime(ts: number): string {
@@ -57,6 +58,8 @@ const CATS_META: Record<string, { hue: number; icon: string; label: string }> = 
   health:    { label: 'Health',           hue: 12,  icon: 'heart' },
   travel:    { label: 'Travel',           hue: 195, icon: 'plane' },
   deposit:   { label: 'Deposit',          hue: 158, icon: 'arrowDownLeft' },
+  internal:  { label: 'Own accounts',     hue: 265, icon: 'repeat' },
+  exchange:  { label: 'Exchange',         hue: 230, icon: 'globe' },
 };
 
 export function CategoryIcon({ cat, size = 42 }: { cat: string; size?: number }) {
@@ -85,6 +88,7 @@ export function Sparkline({ data, w = 240, h = 64, color = 'var(--accent)', fill
   const area = line + ` L${w} ${h} L0 ${h} Z`;
   const gid = 'sp' + Math.round(min + max + data.length);
   return (
+    <div style={{ position: 'relative' }}>
     <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: 'block', overflow: 'visible' }}>
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
@@ -93,9 +97,11 @@ export function Sparkline({ data, w = 240, h = 64, color = 'var(--accent)', fill
         </linearGradient>
       </defs>
       {fill && <path d={area} fill={`url(#${gid})`} />}
-      <path d={line} fill="none" stroke={color} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="3.5" fill={color} />
+      <path d={line} fill="none" stroke={color} strokeWidth={strokeW} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
+    {/* Outside the stretched drawing, so it stays round. */}
+    <span style={{ position: 'absolute', right: -4, top: pts[pts.length - 1][1] - 4, width: 8, height: 8, borderRadius: '50%', background: color }} />
+    </div>
   );
 }
 
@@ -113,12 +119,12 @@ export function Donut({ segments, size = 180, thickness = 22, gap = 0.02, childr
         <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke="var(--surface-2)" strokeWidth={thickness} />
         {segments.map((s, i) => {
           const frac = s.value / total;
-          const len = Math.max(0, (frac - gap) * C);
+          const len = Math.max(1, (frac - (segments.length > 1 ? gap / 2 : 0)) * C);
           const dash = `${len} ${C - len}`;
           const el = (
             <circle key={i} cx={size / 2} cy={size / 2} r={R} fill="none"
               stroke={s.color} strokeWidth={thickness} strokeDasharray={dash}
-              strokeDashoffset={-off * C} strokeLinecap="round"
+              strokeDashoffset={-off * C}
               style={{ transition: 'stroke-dasharray .6s ease' }} />
           );
           off += frac;
@@ -141,8 +147,8 @@ export function Bars({ data, h = 150 }: { data: BarData[]; h?: number }) {
       {data.map((d, i) => (
         <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, height: '100%', justifyContent: 'flex-end' }}>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: '100%', width: '100%', justifyContent: 'center' }}>
-            <div title={'In ' + d.in} style={{ width: '34%', height: `${(d.in / max) * 100}%`, background: 'var(--accent)', borderRadius: 'var(--r-xs) var(--r-xs) 2px 2px', minHeight: 4, transition: 'height .5s ease' }} />
-            <div title={'Out ' + d.out} style={{ width: '34%', height: `${(d.out / max) * 100}%`, background: 'var(--surface-hi)', borderRadius: 'var(--r-xs) var(--r-xs) 2px 2px', minHeight: 4, transition: 'height .5s ease' }} />
+            <div title={`${d.m}: ${money(d.in)} in`} style={{ width: '34%', height: `${(d.in / max) * 100}%`, background: 'var(--accent)', borderRadius: 'var(--r-xs) var(--r-xs) 2px 2px', minHeight: 4, transition: 'height .5s ease' }} />
+            <div title={`${d.m}: ${money(d.out)} out`} style={{ width: '34%', height: `${(d.out / max) * 100}%`, background: 'var(--text-3)', borderRadius: 'var(--r-xs) var(--r-xs) 2px 2px', minHeight: 4, transition: 'height .5s ease' }} />
           </div>
           <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: 600 }}>{d.m}</span>
         </div>
@@ -195,6 +201,11 @@ export function Segmented({ value, options, onChange, full }: SegmentedProps) {
 
 // ---- Sheet / Modal ----
 interface SheetProps { open: boolean; onClose: () => void; title?: string; mobile?: boolean; children?: React.ReactNode; }
+/** Renders outside the page, in <body>. The cast bridges react-dom's own copy of the React types (19 at the root, 18 here). */
+function InBody({ children }: { children: React.ReactNode }) {
+  return createPortal(children as never, document.body) as unknown as React.ReactElement;
+}
+
 export function Sheet({ open, onClose, children, title, mobile }: SheetProps) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -202,14 +213,16 @@ export function Sheet({ open, onClose, children, title, mobile }: SheetProps) {
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
+  // Rendered in <body>: inside a page, whose entrance animation keeps a transform,
+  // `fixed` is measured from the page and the sheet lands below the fold.
   return (
-    <div onClick={onClose} style={{
+    <InBody><div onClick={onClose} style={{
       position: 'fixed', inset: 0, zIndex: 60, background: 'oklch(0 0 0 / 0.5)',
       backdropFilter: 'blur(3px)', display: 'flex',
       alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center',
       padding: mobile ? 0 : 24, animation: 'fvFade .2s ease',
     }}>
-      <div onClick={e => e.stopPropagation()} className="card" style={{
+      <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} className="card" style={{
         width: mobile ? '100%' : 'min(460px, 100%)', maxHeight: '92%', overflowY: 'auto',
         padding: 'var(--pad-lg)', boxShadow: 'var(--shadow)',
         borderRadius: mobile ? 'var(--r-xl) var(--r-xl) 0 0' : 'var(--r-xl)',
@@ -218,30 +231,30 @@ export function Sheet({ open, onClose, children, title, mobile }: SheetProps) {
         {title && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--gap-lg)' }}>
             <h3 className="display" style={{ fontSize: '1.3rem', fontWeight: 700 }}>{title}</h3>
-            <button className="btn btn-quiet" onClick={onClose} style={{ padding: 8, borderRadius: 'var(--r-pill)' }}><Icon name="x" size={20} /></button>
+            <button className="btn btn-quiet" onClick={onClose} aria-label="Close" style={{ padding: 8, borderRadius: 'var(--r-pill)' }}><Icon name="x" size={20} /></button>
           </div>
         )}
         {children}
       </div>
-    </div>
+    </div></InBody>
   );
 }
 
 // ---- Toast ----
-interface ToastData { title: string; body?: string; type: 'success' | 'warn' | 'info'; id?: number; }
-export function Toast({ toast, embedded }: { toast: ToastData | null; embedded?: boolean }) {
+interface ToastData { title: string; body?: string; type: 'success' | 'warn' | 'info' | 'error'; id?: number; }
+export function Toast({ toast, embedded, compact }: { toast: ToastData | null; embedded?: boolean; compact?: boolean }) {
   if (!toast) return null;
-  const map: Record<string, string> = { success: 'var(--pos)', warn: 'var(--warn)', info: 'var(--accent-ink)' };
-  return (
-    <div style={{
-      position: embedded ? 'absolute' : 'fixed', bottom: embedded ? 78 : 24, left: '50%', transform: 'translateX(-50%)', zIndex: 90,
+  const map: Record<string, string> = { success: 'var(--pos)', warn: 'var(--warn)', error: 'var(--neg)', info: 'var(--accent-ink)' };
+  const body = (
+    <div role={toast.type === 'error' ? 'alert' : 'status'} style={{
+      position: embedded ? 'absolute' : 'fixed', bottom: embedded ? 78 : compact ? 96 : 24, left: '50%', transform: 'translateX(-50%)', zIndex: 90,
       display: 'flex', alignItems: 'center', gap: 12, padding: '13px 18px',
       background: 'var(--surface)', border: '1px solid var(--line-2)', borderRadius: 'var(--r-pill)',
       boxShadow: 'var(--shadow)', animation: 'fvRise .3s cubic-bezier(.22,.9,.3,1)', maxWidth: '90%',
       width: 'max-content',
     }}>
       <span style={{ width: 26, height: 26, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: map[toast.type] || map.info, background: 'color-mix(in oklab, currentColor 16%, transparent)' }}>
-        <Icon name={toast.type === 'success' ? 'check' : toast.type === 'warn' ? 'bell' : 'sparkle'} size={15} />
+        <Icon name={toast.type === 'success' ? 'check' : toast.type === 'warn' ? 'bell' : toast.type === 'error' ? 'x' : 'sparkle'} size={15} />
       </span>
       <div>
         <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{toast.title}</div>
@@ -249,6 +262,8 @@ export function Toast({ toast, embedded }: { toast: ToastData | null; embedded?:
       </div>
     </div>
   );
+  // Above any open sheet, which is in <body> too; the phone mockup keeps it in its frame.
+  return embedded ? body : <InBody>{body}</InBody>;
 }
 
 // ---- Delta (stat pill) ----
