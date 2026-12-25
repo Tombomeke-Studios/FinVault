@@ -6,7 +6,8 @@ import { MobileCardDetail, LimitsSheet, MobileSheet } from '../components/Mobile
 import { useReducedMotion, Tappable } from '../components/Motion';
 import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
-import { money, Ring } from '../components/UI';
+import { money, ScreenHeader, HeaderAction } from '../components/UI';
+import { Ring } from '../components/Charts';
 import type { AppData } from '../../App';
 import { authFetch } from '../api';
 import { errorText } from '../lib/apiError';
@@ -255,16 +256,7 @@ export function ScreenCards({ data, fire, cards, setCards, token, apiUrl, naviga
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Header with New Card button */}
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Cards</Text>
-            <Text style={styles.subtitle}>Physical and virtual vault cards.</Text>
-          </View>
-          <Tappable style={styles.newCardBtn} onPress={() => setNewCardOpen(true)} accessibilityRole="button" accessibilityLabel="Order a new card">
-            <Icon name="plus" size={15} color={THEME.colors.onAccent} />
-            <Text style={styles.newCardBtnText}>New Card</Text>
-          </Tappable>
-        </View>
+        <ScreenHeader title="Cards" flush right={<HeaderAction icon="plus" label="Order a new card" onPress={() => setNewCardOpen(true)} />} />
 
         {/* Card visual stack */}
         <View style={styles.cardContainer}>
@@ -493,35 +485,6 @@ const styles = themedSheet(() => StyleSheet.create({
     padding: 16,
     gap: 16,
     paddingBottom: 88,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 4,
-  },
-  title: {
-    ...THEME.type.title,
-    color: THEME.colors.text,
-  },
-  subtitle: {
-    ...THEME.type.caption,
-    color: THEME.colors.text3,
-    marginTop: 2,
-  },
-  newCardBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.accent,
-    borderRadius: THEME.radius.regular,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-  },
-  newCardBtnText: {
-    color: THEME.colors.onAccent,
-    fontSize: 12.5,
-    fontWeight: 'bold',
   },
   cardContainer: {
     gap: 12,

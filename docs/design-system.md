@@ -136,7 +136,8 @@ One rhythm everywhere — spring physics, enter slower than exit, reduced-motion
 | Progress | `AnimatedProgressBar` (spring translateX, starting once the track is measured so it is seen filling from empty) | CSS `transition: width .6s ease` |
 | Goal reached | `CelebratePop`: when a savings goal goes from unfinished to done (`lib/goals.ts` `reachesGoal`, the same rounding as the card's "Done"), its card swells to 1.045 and springs back, 260 ms after the funding sheet starts closing; "Done" pops in (`ScaleIn`); the "Goal reached" success toast replaces "Savings updated" and brings the haptic | — |
 | Sheets/modals | `MobileSheet`: near-critically-damped spring slide-up (tension 100, friction 19: quick, no bounce past its edge), accelerating 200 ms exit, fading scrim, drag-to-dismiss. While any sheet is open the app behind recedes to 0.94 and drops 8 px (`useSheetDepth` + `SheetDepthView` around the main content in `App.tsx`; one shared, counted value, still under reduced motion) | `fvSheetUp` keyframes |
-| Screen change | `RouteTransition` in `Shell`: fade + 28px slide from the side you head to (`lib/routes.ts` `routeDirection`: tabs left/right by tab order, deeper pages from the right) | `.page-enter` |
+| Screen change | `ScreenStack` (#153): the tabs stay mounted (scroll and filters survive) and glide left/right like a pager; every other page slides over the page below, which shifts a third and dims. On iOS a drag from the left edge follows the finger back. Pages below the top one are frozen, not re-rendered. Which move to make: `lib/routes.ts` `planTransition`. Entrances (`FadeSlideIn`, `StaggerIn`) skip themselves when they mount with a sliding page, so nothing moves twice | `.page-enter` |
+| Balance chart | `BalanceChart` (`Charts.tsx`): the line draws itself in, and a finger on it scrubs through the days with a tick per day (#154). `Ring` and `Donut` sweep in, `CashflowBars` grow from the baseline and show a month's figures when tapped | — |
 | Tab bar | One `accentSoft` pill springs between tabs; the newly active icon springs from 0.78 (`TabIcon`) | — |
 | First load | `OverviewSkeleton`: `Shimmer` shapes in the real layout until the first wallet fetch settles, so the screen never shows €0 first | `.shimmer` |
 | Card stack | `CardStackItem` (`ScreenCards.tsx`): the selected card eases up 4 px to full size on a slightly underdamped spring; the others recede to 0.94 and 50 % opacity; every card gives to 0.97 under the finger before the selection moves. `FlipCard` inside keeps its own transform | — |
@@ -212,7 +213,22 @@ The runtime theme switch cross-fades colors (`html.theme-anim`); the
   Show it while the list is empty and `status !== 'ready'`, so the empty state only ever
   means "you really have none".
 - **UI.tsx** — `money()` (nl-NL; `{ whole: true }` for round amounts — never string-strip),
-  `Ring`, `Donut`, `Sparkline` (measures its container), `Bars`, `CategoryIcon`, `Delta`.
+  `CategoryIcon`, `walletIcon`/`walletColor`, `Delta`. A minus sign goes in front of the
+  currency (`−€ 5,00`), so it lines up with `+€ 5,00`.
+- **Charts.tsx** — `BalanceChart`, `Ring`, `Donut`, `CashflowBars`. In/out is accent plus a
+  neutral, not green/red; values and labels stay in text colours, a dot carries the hue.
+- **TxRow** (`TxRow.tsx`) — one transaction in a list. `txCategory`, `txTitle` and `txAmount`
+  decide its icon, name and amount everywhere, so lists never disagree. Seen from a
+  currency pocket, an exchange shows what arrived.
+- **SearchOverlay** — the search pill in the top bar: screens, people, accounts and payments
+  in one list (`lib/search.ts`; screens come from `lib/destinations.ts`).
+
+### Finding a screen (mobile, #153)
+
+Five tabs: Home, Cards, Send, Activity, Hub. The Hub lists every other screen, grouped, from
+`lib/destinations.ts`; the same list feeds search. **A new screen gets an entry there**, and
+is then one tap from the Hub and findable by name. Settings lives behind the avatar,
+notifications behind the bell.
 
 ## SEPA QR codes (EPC069-12)
 

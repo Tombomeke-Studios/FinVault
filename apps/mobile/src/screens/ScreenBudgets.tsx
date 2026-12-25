@@ -120,7 +120,7 @@ export function ScreenBudgets({ token, apiUrl, fire, onBack }: Props) {
                     <Icon name="trash" size={16} color={THEME.colors.text3} />
                   </Tappable>
                 </View>
-                <AnimatedProgressBar pct={pct * 100} color={over ? THEME.colors.neg : THEME.colors.accent} />
+                <AnimatedProgressBar pct={pct * 100} color={over ? THEME.colors.neg : pct >= (b.alertThreshold ?? 0.8) ? THEME.colors.warn : THEME.colors.accent} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
                   <Text style={[styles.cardSub, over && { color: THEME.colors.neg }]}>{money(b.currentSpend)} spent</Text>
                   <Text style={styles.cardSub}>{money(b.monthlyLimit)} limit</Text>

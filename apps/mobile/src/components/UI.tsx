@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Tappable, Shimmer } from './Motion';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 import { THEME, themedSheet, tint, hueColor } from '../theme';
 import { amountsHidden } from '../privacy';
@@ -12,12 +11,15 @@ import { maskAmount } from '../lib/privacy';
 // string: nl-NL uses "." as the thousands separator, so "€ 4.000,00" would
 // get mangled into "€ 40,00".
 export function money(val: number, currency = 'EUR', opts?: { signed?: boolean; whole?: boolean }) {
-  const formatted = val.toLocaleString('nl-NL', {
+  const formatted = Math.abs(val).toLocaleString('nl-NL', {
     style: 'currency',
     currency,
     ...(opts?.whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   });
-  const out = opts?.signed && val > 0 ? '+' + formatted : formatted;
+  // The sign goes in front of the currency, so −€ 5 lines up with +€ 5 (nl-NL
+  // itself writes "€ -5"). An amount that rounds to zero has no sign.
+  const zero = !/[1-9]/.test(formatted);
+  const out = zero ? formatted : val < 0 ? '−' + formatted : opts?.signed ? '+' + formatted : formatted;
   // Privacy mode (#129): every amount in the app hides at once.
   return amountsHidden() ? maskAmount(out) : out;
 }
@@ -41,8 +43,12 @@ export function catColor(hue: number) {
  *  travel = sky. Read at render time so it follows the theme. */
 export function walletColor(type: string | undefined) {
   if (type === 'savings') return THEME.colors.violet;
-  if (type === 'travel') return THEME.colors.sky;
+  if (type === 'travel' || type === 'pocket') return THEME.colors.sky;
   return THEME.colors.accent;
+}
+
+export function walletIcon(type: string | undefined) {
+  return type === 'savings' ? 'targetRing' : type === 'travel' ? 'plane' : type === 'pocket' ? 'globe' : 'card';
 }
 
 // ---- CategoryIcon ----
@@ -60,6 +66,8 @@ export function CategoryIcon({ cat, size = 36 }: { cat: string; size?: number })
     subs:      { color: c.pink,   icon: 'repeat' },
     health:    { color: c.neg,    icon: 'heart' },
     travel:    { color: c.cyan,   icon: 'plane' },
+    exchange:  { color: c.sky,    icon: 'globe' },
+    other:     { color: c.violet, icon: 'tag' },
   };
 
   const m = cats[cat] || cats.transfer;
@@ -84,153 +92,20 @@ export function Delta({ value }: { value: number }) {
   );
 }
 
-// ---- Progress Ring ----
-export function Ring({ pct, size = 52, thickness = 6, color = THEME.colors.accent, children }: {
-  pct: number;
-  size?: number;
-  thickness?: number;
-  color?: string;
-  children?: React.ReactNode;
-}) {
-  const r = (size - thickness) / 2;
-  const circ = 2 * Math.PI * r;
-  const strokeDashoffset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
-
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={THEME.colors.line} strokeWidth={thickness} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={thickness}
-          strokeDasharray={`${circ} ${circ}`}
-          strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round"
-          fill="none"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
-      {children}
-    </View>
-  );
-}
-
-// ---- Donut Chart ----
-export function Donut({ size = 100, thickness = 14, segments, children }: {
-  size?: number;
-  thickness?: number;
-  segments: Array<{ value: number; color: string }>;
-  children?: React.ReactNode;
-}) {
-  const r = (size - thickness) / 2;
-  const circ = 2 * Math.PI * r;
-  const total = segments.reduce((sum, s) => sum + s.value, 0);
-
-  let accumulatedPercent = 0;
-
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={THEME.colors.line} strokeWidth={thickness} fill="none" />
-        {segments.map((seg, i) => {
-          const valPct = total > 0 ? (seg.value / total) * 100 : 0;
-          const strokeDashoffset = circ - (valPct / 100) * circ;
-          const rotation = (accumulatedPercent / 100) * 360 - 90;
-          accumulatedPercent += valPct;
-
-          return (
-            <Circle
-              key={i}
-              cx={size / 2}
-              cy={size / 2}
-              r={r}
-              stroke={seg.color}
-              strokeWidth={thickness}
-              strokeDasharray={`${circ} ${circ}`}
-              strokeDashoffset={strokeDashoffset}
-              fill="none"
-              transform={`rotate(${rotation} ${size / 2} ${size / 2})`}
-            />
-          );
-        })}
-      </Svg>
-      <View style={{ alignItems: 'center' }}>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-// ---- Sparkline Trend Chart ----
-export function Sparkline({ data, h = 60 }: { data: number[]; h?: number }) {
-  const [width, setWidth] = React.useState(0);
-  if (!data || data.length < 2) return null;
-
-  const min = Math.min(...data);
-  const max = Math.max(...data);
-  const range = max - min || 1;
-
-  const dx = width > 0 ? width / (data.length - 1) : 0;
-
-  const points = data.map((val, idx) => {
-    const x = idx * dx;
-    const y = h - ((val - min) / range) * (h - 8) - 4;
-    return `${x},${y}`;
-  });
-
-  const path = `M ${points.map(p => p.replace(',', ' ')).join(' L ')}`;
-
-  return (
-    <View
-      style={{ height: h, width: '100%', overflow: 'hidden' }}
-      onLayout={e => setWidth(e.nativeEvent.layout.width)}
-    >
-      {width > 0 && (
-        <Svg height={h} width={width}>
-          <Path d={path} fill="none" stroke={THEME.colors.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </Svg>
-      )}
-    </View>
-  );
-}
-
-// ---- Cash Flow Bar Chart ----
-export function Bars({ data, h = 140 }: { data: { m: string; in: number; out: number }[]; h?: number }) {
-  if (!data || data.length === 0) return null;
-  const maxVal = Math.max(...data.flatMap(d => [d.in, d.out]), 1);
-  const barW = 10;
-  const gap = 4;
-  const groupW = barW * 2 + gap + 14;
-  return (
-    <View style={{ height: h + 20, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
-      {data.map((d, i) => (
-        <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: h }}>
-            <View style={{ width: barW, height: Math.max(4, (d.in / maxVal) * h), backgroundColor: THEME.colors.accent, borderRadius: 3 }} />
-            <View style={{ width: barW, height: Math.max(4, (d.out / maxVal) * h), backgroundColor: THEME.colors.neg, opacity: 0.6, borderRadius: 3 }} />
-          </View>
-          <Text style={{ fontSize: 9, color: THEME.colors.text3, fontWeight: 'bold' }}>{d.m}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 // ---- Screen header ----
 // One header for every screen: optional round back button (40 dp, 48 dp
 // touch target), title from the type scale, optional subtitle and a slot
 // on the right for a HeaderAction or text button.
-export function ScreenHeader({ title, subtitle, onBack, right }: {
+export function ScreenHeader({ title, subtitle, onBack, right, flush }: {
+  /** For a parent that already has side padding and a gap. */
+  flush?: boolean;
   title: string;
   subtitle?: string;
   onBack?: () => void;
   right?: React.ReactNode;
 }) {
   return (
-    <View style={styles.screenHeader}>
+    <View style={[styles.screenHeader, flush && { paddingHorizontal: 0, marginBottom: 0, paddingTop: 0 }]}>
       {onBack && (
         <Tappable onPress={onBack} style={styles.backBtn} hitSlop={4} accessibilityRole="button" accessibilityLabel="Go back">
           <Icon name="arrowLeft" size={20} color={THEME.colors.text} />
@@ -400,6 +275,7 @@ const styles = themedSheet(() => StyleSheet.create({
     alignItems: 'center',
   },
   delta: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

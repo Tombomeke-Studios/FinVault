@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, Ring, catColor, EmptyState } from '../components/UI';
+import { money, catColor, EmptyState, ScreenHeader, HeaderAction } from '../components/UI';
+import { Ring } from '../components/Charts';
 import { MobileSheet } from '../components/MobileExtras';
 import { AnimatedProgressBar, Tappable, StaggerIn, useListEntrance, CelebratePop, ScaleIn } from '../components/Motion';
 import { goalPct, reachesGoal } from '../lib/goals';
@@ -14,6 +15,7 @@ import { errorText } from '../lib/apiError';
 interface Goal { id: string; name: string; target: number; saved: number; hue: number; icon: string; due: string; }
 
 interface SavingsProps {
+  onBack: () => void;
   data: AppData;
   fire: (t: string, b: string, type?: string) => void;
   goals: Goal[];
@@ -25,7 +27,7 @@ interface SavingsProps {
   apiUrl?: string;
 }
 
-export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets, setTransactions, token, apiUrl }: SavingsProps) {
+export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets, setTransactions, token, apiUrl, onBack }: SavingsProps) {
   const [activeGoalId, setActiveGoalId] = useState<string | null>(null);
   const [addAmt, setAddAmt] = useState('');
   const [loading, setLoading] = useState(false);
@@ -271,16 +273,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Header with New Goal button */}
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Goals</Text>
-            <Text style={styles.subtitle}>Savings vaults and milestones.</Text>
-          </View>
-          <Tappable style={styles.newGoalBtn} onPress={() => setNewGoalOpen(true)} accessibilityRole="button" accessibilityLabel="Create a new goal">
-            <Icon name="plus" size={15} color={THEME.colors.onAccent} />
-            <Text style={styles.newGoalBtnText}>New Goal</Text>
-          </Tappable>
-        </View>
+        <ScreenHeader title="Goals" onBack={onBack} flush right={<HeaderAction icon="plus" label="Create a new goal" onPress={() => setNewGoalOpen(true)} />} />
 
         {/* Goals Grid */}
         <View style={styles.goalsContainer}>
@@ -306,7 +299,7 @@ export function ScreenSavings({ data, fire, goals, setGoals, wallets, setWallets
                     <Text style={styles.goalValues}>
                       {money(g.saved, 'EUR', { whole: true })} of {money(g.target, 'EUR', { whole: true })}
                     </Text>
-                    <Text style={styles.goalDate}>Due {g.due}</Text>
+                    {g.due && g.due !== 'No date' ? <Text style={styles.goalDate}>Due {g.due}</Text> : null}
                   </View>
                 </View>
                 {/* Progress bar */}
@@ -505,35 +498,6 @@ const styles = themedSheet(() => StyleSheet.create({
     padding: 16,
     gap: 16,
     paddingBottom: 88,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 4,
-  },
-  title: {
-    ...THEME.type.title,
-    color: THEME.colors.text,
-  },
-  subtitle: {
-    ...THEME.type.caption,
-    color: THEME.colors.text3,
-    marginTop: 2,
-  },
-  newGoalBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.accent,
-    borderRadius: THEME.radius.regular,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-  },
-  newGoalBtnText: {
-    color: THEME.colors.onAccent,
-    fontSize: 12.5,
-    fontWeight: 'bold',
   },
   goalsContainer: {
     gap: 12,

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { Icon } from '../components/Icon';
 import { Tappable, StaggerChildren, useListEntrance } from '../components/Motion';
-import { Avatar, relTime, EmptyState } from '../components/UI';
+import { Avatar, relTime, EmptyState, ScreenHeader } from '../components/UI';
 import { DEMO_MODE_ENABLED } from '../config';
 import { loadPushEnabled, setPushEnabled } from '../push';
 import { MobileSheet } from '../components/MobileExtras';
@@ -21,6 +21,7 @@ interface SettingsProps {
   token?: string | null;
   apiUrl?: string;
   navigate?: (route: string) => void;
+  onBack: () => void;
   /** Biometric sign-in for the signed-in account on this phone (#121). */
   biometric?: { enabled: boolean; available: boolean; label: string };
   onToggleBiometric?: (enable: boolean) => Promise<void>;
@@ -65,7 +66,7 @@ const PRESETS: Record<string, ThemeConfig> = {
   Mint:     { mode: 'light', accent: 'emerald', font: 'grotesk',   radius: 'soft',  density: 'regular', card: 'elevated' },
 };
 
-export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgrade, token, apiUrl, navigate, biometric, onToggleBiometric, onSwitchAccount, savedAccountCount = 0 }: SettingsProps) {
+export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgrade, token, apiUrl, navigate, onBack, biometric, onToggleBiometric, onSwitchAccount, savedAccountCount = 0 }: SettingsProps) {
   // Linking runs the OS prompt and a server call; the switch waits for both.
   const [bioBusy, setBioBusy] = useState(false);
   const toggleBiometric = async (v: boolean) => {
@@ -131,10 +132,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
     <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <StaggerChildren openedAt={openedAt}>
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Settings</Text>
-        <Text style={styles.subtitle}>Customize your vault and profile.</Text>
-      </View>
+      <ScreenHeader title="Settings" onBack={onBack} flush />
 
       {/* User Card */}
       <View style={[styles.card, styles.profileCard]}>
@@ -263,6 +261,14 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           />
         </View>
 
+        <Tappable style={styles.optionRow} onPress={() => navigate?.('security')} accessibilityRole="button">
+          <View style={styles.optionInfo}>
+            <Icon name="shield" size={16} color={THEME.colors.text2} />
+            <Text style={styles.optionText}>Password, 2FA and devices</Text>
+          </View>
+          <Icon name="chevRight" size={16} color={THEME.colors.text3} />
+        </Tappable>
+
         <Tappable
           style={styles.optionRow}
           onPress={openSecurityActivity}
@@ -276,29 +282,6 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
           <Icon name="chevRight" size={16} color={THEME.colors.text3} />
         </Tappable>
 
-      </View>
-
-      {/* Services & Features */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>SERVICES</Text>
-        {[
-          { route: 'security', icon: 'lock', label: 'Security Center' },
-          { route: 'scheduled-payments', icon: 'calendar', label: 'Scheduled Payments' },
-          { route: 'budgets', icon: 'chart', label: 'Budgets' },
-          { route: 'mandates', icon: 'repeat', label: 'Direct Debits' },
-          { route: 'invoices', icon: 'file', label: 'Invoices & Receipts' },
-          { route: 'disputes', icon: 'alertTriangle', label: 'Disputes' },
-          { route: 'fx-exchange', icon: 'globe', label: 'Currency Exchange' },
-          { route: 'notifications', icon: 'bell', label: 'Notifications' },
-        ].map(item => (
-          <Tappable key={item.route} style={styles.optionRow} onPress={() => navigate?.(item.route)} accessibilityRole="button">
-            <View style={styles.optionInfo}>
-              <Icon name={item.icon} size={16} color={THEME.colors.text2} />
-              <Text style={styles.optionText}>{item.label}</Text>
-            </View>
-            <Icon name="chevRight" size={16} color={THEME.colors.text3} />
-          </Tappable>
-        ))}
       </View>
 
       </StaggerChildren>
@@ -335,7 +318,7 @@ export function ScreenSettings({ data, theme, setTheme, onLogout, fire, openUpgr
         </View>
       </MobileSheet>
 
-      <StaggerChildren openedAt={openedAt} from={7}>
+      <StaggerChildren openedAt={openedAt} from={6}>
       {/* Account switcher (#121) */}
       {onSwitchAccount && (
         <Tappable
@@ -373,34 +356,6 @@ const styles = themedSheet(() => StyleSheet.create({
     padding: 16,
     gap: 16,
     paddingBottom: 88,
-  },
-  section: {
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radius.regular,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    overflow: 'hidden' as const,
-  },
-  sectionLabel: {
-    color: THEME.colors.text3,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 6,
-  },
-  header: {
-    paddingBottom: 4,
-  },
-  title: {
-    ...THEME.type.title,
-    color: THEME.colors.text,
-  },
-  subtitle: {
-    ...THEME.type.caption,
-    color: THEME.colors.text3,
-    marginTop: 2,
   },
   card: {
     backgroundColor: THEME.colors.surface,

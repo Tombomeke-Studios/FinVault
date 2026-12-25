@@ -1,65 +1,99 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '../components/Icon';
-import { money, ScreenHeader } from '../components/UI';
-import { FadeSlideIn, Tappable } from '../components/Motion';
+import { EmptyState, ScreenHeader, money } from '../components/UI';
+import { PressableScale, Shimmer, Tappable, useReducedMotion } from '../components/Motion';
+import { SuccessOverlay } from '../components/SuccessOverlay';
+import { haptic } from '../haptics';
 import { sanitizeAmountInput } from '../lib/validate';
+import { errorText } from '../lib/apiError';
+import { walletLabel } from '../lib/wallets';
 import { THEME, themedSheet } from '../theme';
 import { authFetch } from '../api';
 
+interface Wallet { id: string; type: string; currency: string; balance: number }
 interface Props {
   token: string | null;
   apiUrl: string;
-  wallets: { id: string; type: string; currency: string; balance: number }[];
-  fire: (t: string, b: string, type?: string) => void;
+  wallets: Wallet[];
+  /** Opened from an account: sells that currency. */
+  initialWalletId?: string;
+  fire: (t: string, b: string, type?: any) => void;
   onBack: () => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
 }
 
-const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'SEK', 'NOK', 'DKK'];
+const NAMES: Record<string, string> = {
+  EUR: 'Euro', USD: 'US dollar', GBP: 'British pound', CHF: 'Swiss franc',
+  JPY: 'Japanese yen', SEK: 'Swedish krona', NOK: 'Norwegian krone', DKK: 'Danish krone',
+  PLN: 'Polish zloty', CZK: 'Czech koruna', TRY: 'Turkish lira',
+};
 
-export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefresh }: Props) {
-  const [rates, setRates] = useState<Record<string, Record<string, number>>>({});
-  const [fromCurrency, setFromCurrency] = useState('EUR');
-  const [toCurrency, setToCurrency] = useState('USD');
+export function ScreenFxExchange({ token, apiUrl, wallets, initialWalletId, fire, onBack, onRefresh }: Props) {
+  const reduced = useReducedMotion();
+  const [rates, setRates] = useState<Record<string, Record<string, number>> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [from, setFrom] = useState(() => wallets.find(w => w.id === initialWalletId)?.currency ?? 'EUR');
+  const [to, setTo] = useState(() => (from === 'EUR' ? wallets.find(w => w.currency !== 'EUR')?.currency ?? 'USD' : 'EUR'));
   const [amt, setAmt] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ amount: number; currency: string; detail: string } | null>(null);
+  const spin = useRef(new Animated.Value(0)).current;
 
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
   const fetchRates = useCallback(async () => {
-    if (!token) return;
+    setFailed(false);
     try {
       const res = await authFetch(`${apiUrl}/api/fx/rates`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setRates(await res.json());
-    } catch { /* offline */ }
+      if (res.ok) setRates(await res.json()); else setFailed(true);
+    } catch { setFailed(true); }
   }, [token, apiUrl]);
-
   useEffect(() => { fetchRates(); }, [fetchRates]);
 
-  const fromWallet = wallets.find(w => w.currency === fromCurrency);
-  const toWallet = wallets.find(w => w.currency === toCurrency);
-  const rate = rates[fromCurrency]?.[toCurrency] || 0;
+  // The Everyday account comes first for euro, not whichever wallet is listed first.
+  const walletFor = (c: string) =>
+    wallets.find(w => w.id === initialWalletId && w.currency === c)
+    ?? wallets.find(w => w.currency === c && w.type === 'checking')
+    ?? wallets.find(w => w.currency === c);
+  const source = walletFor(from), target = walletFor(to);
+  // From the euro table, like the server: the other pairs arrive rounded to six decimals.
+  const perEuro = (c: string) => (c === 'EUR' ? 1 : rates?.EUR?.[c] ?? 0);
+  const rate = perEuro(from) > 0 ? perEuro(to) / perEuro(from) : 0;
   const val = parseFloat(amt) || 0;
-  const converted = parseFloat((val * rate).toFixed(2));
+  // Rounded down, as the server does.
+  const gets = Math.floor(rate > 0 ? (val * perEuro(to)) / perEuro(from) * 100 + 1e-6 : 0) / 100;
+  const short = !!source && val > source.balance;
+  const ready = !!source && val > 0 && gets > 0 && !short && !busy;
+
+  // Buying a currency you hold sells the other; the two are never equal.
+  const pick = (c: string) => { haptic.select(); if (c === from) setFrom(to); setTo(c); };
+  const flip = () => {
+    // Only a currency that is held can be sold.
+    if (!target) { fire('Nothing to sell yet', `You don't have any ${NAMES[to] ?? to}.`, 'info'); return; }
+    haptic.select();
+    setFrom(to); setTo(from); setAmt('');
+    if (!reduced) { spin.setValue(0); Animated.spring(spin, { toValue: 1, tension: 120, friction: 12, useNativeDriver: true }).start(); }
+  };
 
   const exchange = async () => {
-    if (!fromWallet || !toWallet || val <= 0 || !rate) return;
-    setLoading(true);
+    if (!source || !ready) return;
+    setBusy(true);
     try {
-      const res = await authFetch(`${apiUrl}/api/fx/exchange`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ fromWalletId: fromWallet.id, toWalletId: toWallet.id, amount: val, fromCurrency, toCurrency }),
-      });
-      if (res.ok) {
-        fire('Exchange complete', `${val} ${fromCurrency} → ${converted} ${toCurrency}`, 'success');
-        setAmt('');
-        onRefresh();
-      } else {
-        const err = await res.json();
-        fire('Error', err.error || 'Exchange failed.', 'error');
+      let into: Wallet | undefined = target;
+      if (!into) {
+        // First time in this currency: open its pocket, then exchange into it.
+        const res = await authFetch(`${apiUrl}/api/wallets`, { method: 'POST', headers, body: JSON.stringify({ currency: to }) });
+        if (!res.ok) { fire("Couldn't open the pocket", await errorText(res, 'Please try again.'), 'error'); return; }
+        into = await res.json() as Wallet;
       }
-    } catch { fire('Error', 'Exchange failed.', 'error'); }
-    setLoading(false);
+      const res = await authFetch(`${apiUrl}/api/fx/exchange`, { method: 'POST', headers, body: JSON.stringify({ fromWalletId: source.id, toWalletId: into.id, amount: val }) });
+      if (!res.ok) { fire('Exchange failed', await errorText(res, 'Please try again.'), 'error'); await onRefresh(); return; }
+      setAmt('');
+      setDone({ amount: gets, currency: to, detail: `for ${money(val, from)}` });
+      await onRefresh();
+    } catch {
+      fire('Exchange not made', 'FinVault could not be reached. Check your balance before trying again.', 'error');
+    } finally { setBusy(false); }
   };
 
   return (
@@ -67,78 +101,108 @@ export function ScreenFxExchange({ token, apiUrl, wallets, fire, onBack, onRefre
       style={styles.container}
       contentContainerStyle={{ paddingBottom: 88 }}
       automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
-      <FadeSlideIn delay={0}>
-        <ScreenHeader title="Currency Exchange" onBack={onBack} />
-      </FadeSlideIn>
+      <ScreenHeader title="Exchange" onBack={onBack} />
 
-      <FadeSlideIn delay={60}>
-        <View style={styles.card}>
-          <Text style={styles.label}>From</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {CURRENCIES.filter(c => wallets.some(w => w.currency === c)).map(c => (
-              <Tappable key={c} style={[styles.chip, fromCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setFromCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: fromCurrency === c }} accessibilityLabel={`From ${c}`}>
-                <Text style={[styles.chipText, fromCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </Tappable>
-            ))}
-          </View>
-          {fromWallet && <Text style={styles.balance}>Balance: {money(fromWallet.balance, fromWallet.currency)}</Text>}
-
-          <TextInput
-            style={styles.input}
-            placeholder="Amount"
-            placeholderTextColor={THEME.colors.text3}
-            value={amt}
-            onChangeText={v => setAmt(sanitizeAmountInput(v))}
-            keyboardType="decimal-pad"
-          />
-
-          <View style={{ alignItems: 'center', marginVertical: 16 }}>
-            <Icon name="arrowDownLeft" size={24} color={THEME.colors.accent} />
-            {rate > 0 && <Text style={styles.rateText}>1 {fromCurrency} = {rate} {toCurrency}</Text>}
-          </View>
-
-          <Text style={styles.label}>To</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {CURRENCIES.filter(c => c !== fromCurrency).map(c => (
-              <Tappable key={c} style={[styles.chip, toCurrency === c && { backgroundColor: THEME.colors.accent }]} onPress={() => setToCurrency(c)} accessibilityRole="radio" accessibilityState={{ selected: toCurrency === c }} accessibilityLabel={`To ${c}`}>
-                <Text style={[styles.chipText, toCurrency === c && { color: THEME.colors.onAccent }]}>{c}</Text>
-              </Tappable>
-            ))}
-          </View>
-          {toWallet && <Text style={styles.balance}>Balance: {money(toWallet.balance, toWallet.currency)}</Text>}
-
-          {val > 0 && rate > 0 && (
-            <View style={styles.preview}>
-              <Text style={styles.previewText}>You'll receive: {converted} {toCurrency}</Text>
+      {failed ? (
+        <EmptyState icon="wifiOff" title="No rates right now" body="Check your connection, then try again." actionLabel="Retry" onAction={fetchRates} />
+      ) : !rates ? (
+        <View style={{ marginHorizontal: 16, gap: 8 }}><Shimmer width="100%" height={118} borderRadius={22} /><Shimmer width="100%" height={118} borderRadius={22} /></View>
+      ) : (
+        <View style={{ paddingHorizontal: 16, gap: 18 }}>
+          <View style={{ gap: 8 }}>
+            <View style={styles.side}>
+              <View style={{ flex: 1.3, minWidth: 0 }}>
+                <Text style={styles.sideLabel}>You sell</Text>
+                <Text style={styles.code}>{from}</Text>
+                <Text style={[styles.sideHint, short && { color: THEME.colors.neg }]} numberOfLines={1}>{source ? `${money(source.balance, from)} available` : NAMES[from]}</Text>
+              </View>
+              <TextInput
+                style={[styles.amount, short && { color: THEME.colors.neg }]}
+                placeholder="0" placeholderTextColor={THEME.colors.text3}
+                value={amt} onChangeText={v => setAmt(sanitizeAmountInput(v))}
+                keyboardType="decimal-pad" accessibilityLabel={`Amount in ${NAMES[from]} to sell`}
+              />
             </View>
-          )}
+            <View style={styles.side}>
+              <View style={{ flex: 1.3, minWidth: 0 }}>
+                <Text style={styles.sideLabel}>You get</Text>
+                <Text style={styles.code}>{to}</Text>
+                <Text style={styles.sideHint} numberOfLines={1}>{target ? `${money(target.balance, to)} in ${walletLabel(target)}` : `Opens your ${to} pocket`}</Text>
+              </View>
+              <Text style={[styles.amount, !gets && { color: THEME.colors.text3 }]} numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite">{gets ? gets.toFixed(2) : '0'}</Text>
+            </View>
+            <View style={styles.flipWrap} pointerEvents="box-none">
+              <PressableScale onPress={flip} haptics={false} innerStyle={styles.flip} accessibilityLabel={`Swap: sell ${NAMES[to]}, get ${NAMES[from]}`}>
+                <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
+                  <Icon name="swap" size={20} color={THEME.colors.accent} />
+                </Animated.View>
+              </PressableScale>
+            </View>
+          </View>
 
-          <Tappable
-            style={[styles.ctaBtn, { marginTop: 16 }, (!fromWallet || !toWallet || val <= 0 || !rate) && { opacity: 0.5 }]}
-            onPress={exchange}
-            disabled={loading || !fromWallet || !toWallet || val <= 0 || !rate}
-          >
-            <Text style={styles.ctaBtnText}>{loading ? 'Exchanging...' : 'Exchange'}</Text>
+          <View style={styles.rateRow}>
+            <Text style={styles.rate}>1 {from} = {rate < 0.1 ? rate.toFixed(6) : rate.toFixed(4)} {to}</Text>
+            {source && source.balance > 0 && (
+              <Tappable onPress={() => setAmt(source.balance.toFixed(2))} hitSlop={14} accessibilityRole="button" accessibilityLabel={`Sell all ${NAMES[from]}`}>
+                <Text style={styles.all}>Sell all</Text>
+              </Tappable>
+            )}
+          </View>
+
+          <Tappable style={[styles.cta, !ready && { opacity: 0.45 }]} onPress={exchange} disabled={!ready} accessibilityRole="button" accessibilityState={{ disabled: !ready, busy }}>
+            <Text style={styles.ctaText}>{busy ? 'Exchanging…' : short ? 'Not enough balance' : gets ? `Get ${money(gets, to)}` : 'Enter an amount'}</Text>
           </Tappable>
+
+          <View>
+            <Text style={styles.listTitle} accessibilityRole="header">Currencies</Text>
+            <View style={styles.list}>
+              {Object.keys(rates).filter(c => c !== 'EUR').map((c, i) => {
+                const held = wallets.find(w => w.currency === c);
+                const on = to === c || (from === c && to === 'EUR');
+                return (
+                  <Tappable key={c} haptics={false} style={[styles.row, i > 0 && styles.rowLine]} onPress={() => pick(c)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${NAMES[c] ?? c}, 1 euro is ${rates.EUR[c]} ${c}`}>
+                    <View style={[styles.disc, on && { backgroundColor: THEME.colors.accent }]}><Text style={[styles.discText, on && { color: THEME.colors.onAccent }]}>{c}</Text></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.name}>{NAMES[c] ?? c}</Text>
+                      <Text style={styles.sideHint}>{held ? money(held.balance, c) : 'No pocket yet'}</Text>
+                    </View>
+                    <Text style={styles.perEuro}>{rates.EUR[c]}</Text>
+                  </Tappable>
+                );
+              })}
+            </View>
+          </View>
         </View>
-      </FadeSlideIn>
+      )}
+
+      <SuccessOverlay open={!!done} title="Exchanged" amount={done?.amount ?? 0} currency={done?.currency} detail={done?.detail} onDone={() => setDone(null)} />
     </ScrollView>
   );
 }
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  card: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line, padding: 24, marginHorizontal: 16, elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.14, shadowRadius: 8 },
-  label: { color: THEME.colors.text3, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 10 },
-  balance: { color: THEME.colors.text3, fontSize: 12, marginBottom: 12 },
-  input: { backgroundColor: THEME.colors.bg, color: THEME.colors.text, borderRadius: THEME.radius.regular, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 14, paddingVertical: 14, fontSize: 22, fontWeight: '700', textAlign: 'center', letterSpacing: -0.5 },
-  chip: { backgroundColor: THEME.colors.bg, borderWidth: 1, borderColor: THEME.colors.line, paddingVertical: 8, paddingHorizontal: 14, borderRadius: THEME.radius.pill },
-  chipText: { color: THEME.colors.text2, fontSize: 14, fontWeight: '600' },
-  rateText: { color: THEME.colors.text3, fontSize: 13, marginTop: 4, letterSpacing: 0.1 },
-  preview: { backgroundColor: THEME.colors.accentSoft, borderWidth: 1, borderColor: THEME.colors.accentLine, borderRadius: THEME.radius.regular, padding: 14, alignItems: 'center', marginTop: 12 },
-  previewText: { color: THEME.colors.accent, fontWeight: '700', fontSize: 18, letterSpacing: -0.5 },
-  ctaBtn: { backgroundColor: THEME.colors.accent, paddingVertical: 16, borderRadius: THEME.radius.regular, alignItems: 'center', shadowColor: THEME.colors.accent, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8 },
-  ctaBtnText: { color: THEME.colors.onAccent, fontWeight: '700', fontSize: 16, letterSpacing: 0.3 },
+  side: { height: 118, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line },
+  sideLabel: { fontSize: 12.5, color: THEME.colors.text3 },
+  code: { fontSize: 24, fontWeight: '800', color: THEME.colors.text, letterSpacing: -0.5, marginVertical: 2 },
+  sideHint: { fontSize: 12.5, color: THEME.colors.text2 },
+  amount: { flex: 1, minWidth: 0, textAlign: 'right', fontSize: 30, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.8, fontVariant: ['tabular-nums'], paddingVertical: 8 },
+  flipWrap: { position: 'absolute', left: 0, right: 0, top: 99, alignItems: 'center' },
+  flip: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.surfaceHi, borderWidth: 4, borderColor: THEME.colors.bg },
+  rateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
+  rate: { fontSize: 13.5, fontWeight: '600', color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
+  all: { fontSize: 13.5, fontWeight: '700', color: THEME.colors.accent },
+  cta: { minHeight: 54, borderRadius: THEME.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.accent },
+  ctaText: { fontSize: 16, fontWeight: '700', color: THEME.colors.onAccent },
+  listTitle: { ...THEME.type.section, color: THEME.colors.text, marginBottom: 10 },
+  list: { backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: THEME.colors.line },
+  disc: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.surface2 },
+  discText: { fontSize: 12, fontWeight: '800', color: THEME.colors.text2 },
+  name: { fontSize: 15, fontWeight: '600', color: THEME.colors.text },
+  perEuro: { fontSize: 14, fontWeight: '600', color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
 }));

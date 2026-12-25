@@ -17,8 +17,10 @@ import { ScreenMandates } from './src/screens/ScreenMandates';
 import { ScreenFxExchange } from './src/screens/ScreenFxExchange';
 import { ScreenInvoices } from './src/screens/ScreenInvoices';
 import { ScreenDisputes } from './src/screens/ScreenDisputes';
+import { ScreenHub } from './src/screens/ScreenHub';
 import { ScreenTransactionDetail } from './src/screens/ScreenTransactionDetail';
 import { Shell } from './src/components/Shell';
+import { SearchOverlay } from './src/components/SearchOverlay';
 import { money, Avatar } from './src/components/UI';
 import { MobileSheet } from './src/components/MobileExtras';
 import { SheetDepthView } from './src/components/Motion';
@@ -42,7 +44,7 @@ import { API_URL, DEMO_MODE_ENABLED, UNREACHABLE_MESSAGE } from './src/config';
 import { liveAction, liveSocketUrl, reconnectDelayMs, withBalance } from './src/lib/live';
 import { monthKey, monthlyCashflow, txFlow } from './src/lib/flow';
 import { categorize } from './src/lib/categories';
-import { popRoute, pushRoute, routeBase } from './src/lib/routes';
+import { parseSendArg, popRoute, pushRoute, routeBase } from './src/lib/routes';
 import { authFetch, setAuthHandlers } from './src/api';
 import { errorText } from './src/lib/apiError';
 import { walletLabel } from './src/lib/wallets';
@@ -174,6 +176,12 @@ interface SpendCat {
   label: string;
   amount: number;
   hue: number;
+}
+
+export interface Agenda {
+  requests: { id: string; direction?: string; status: string; amount: number; currency?: string; description?: string; creatorEmail?: string }[];
+  scheduled: { id: string; status: string; nextRunAt: string; amount: number; currency?: string; targetName?: string; targetEmail?: string | null; targetIban?: string | null }[];
+  budgets: { id: string; category: string; monthlyLimit: number; currentSpend: number; alertThreshold?: number }[];
 }
 
 interface MonthlyBar {
@@ -473,6 +481,7 @@ function AppContent() {
   const route = history[history.length - 1];
   const setRoute = useCallback((next: string) => setHistory(h => pushRoute(h, next)), []);
   const goBack = useCallback(() => setHistory(h => popRoute(h) ?? h), []);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositWalletId, setDepositWalletId] = useState('');
   const [depositAmt, setDepositAmt] = useState('');
@@ -911,7 +920,11 @@ function AppContent() {
     setGoals([]);
     setWallets([]);
     setTransactions([]);
+    setAgenda({ requests: [], scheduled: [], budgets: [] });
+    setBeneficiaries([]);
+    setUnreadNotifications(0);
     setWalletsLoaded(false);
+    setSearchOpen(false);
     setRoute('overview');
     setAuthError('');
     setAuthSuccess('');
@@ -932,20 +945,26 @@ function AppContent() {
     });
   }, [fire]);
 
-  // Insights compares spending with the Budgets screen's limits, not a local
-  // number that reset to €2,000 on every visit (#140). null = no budgets set.
-  const [budgetTotal, setBudgetTotal] = useState<number | null>(null);
+  // What needs attention (#154) and the Budgets screen's limits (#140): loaded
+  // on Home, Hub and Insights, so a paid request or a new budget shows on return.
+  const [agenda, setAgenda] = useState<Agenda>({ requests: [], scheduled: [], budgets: [] });
+  const fetchAgenda = useCallback(async () => {
+    if (!token || token === 'mock-token') return;
+    const list = async (path: string) => {
+      try {
+        const res = await authFetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+        return res.ok ? await res.json() : null;
+      } catch { return null; }
+    };
+    const [requests, scheduled, budgets] = await Promise.all([
+      list('/api/invoices/payment-requests'), list('/api/scheduled-payments'), list(`/api/budgets?month=${monthKey(new Date())}`),
+    ]);
+    // A list that failed to load keeps what was known.
+    setAgenda(prev => ({ requests: requests ?? prev.requests, scheduled: scheduled ?? prev.scheduled, budgets: budgets ?? prev.budgets }));
+  }, [token]);
   useEffect(() => {
-    if (route !== 'analytics' || !token || token === 'mock-token') return;
-    authFetch(`${API_URL}/api/budgets?month=${monthKey(new Date())}`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => (r.ok ? r.json() : null))
-      .then((list: { monthlyLimit: number }[] | null) => {
-        if (!list) return;
-        const sum = list.reduce((s, b) => s + (Number(b.monthlyLimit) || 0), 0);
-        setBudgetTotal(sum > 0 ? sum : null);
-      })
-      .catch(() => {});
-  }, [route, token]);
+    if (route === 'overview' || route === 'hub' || route === 'analytics') fetchAgenda();
+  }, [route, fetchAgenda]);
 
   // Account switcher (#121): one active session at a time, so switching signs
   // out of the current account and into the other — with its own biometrics
@@ -1002,10 +1021,11 @@ function AppContent() {
 
   // Returns true on success so the screen only resets the form for real
   // transfers (#11); failures surface the backend reason as a warn toast.
-  const handleTransfer = async (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string): Promise<boolean> => {
+  const handleTransfer = async (target: { email?: string; iban?: string }, amount: number, desc: string, walletId: string, name = ''): Promise<boolean> => {
     const wallet = wallets.find(w => w.id === walletId) || wallets[0];
     if (!wallet) return false;
-    const label = target.email || target.iban || '';
+    const label = name || target.email || target.iban || '';
+    const cur = wallet.currency || 'EUR';
 
     const applyLocalDebit = () => {
       setWallets(prev => prev.map(w => w.id === walletId ? { ...w, balance: w.balance - amount } : w));
@@ -1019,12 +1039,12 @@ function AppContent() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
-          body: JSON.stringify({ receiverEmail: target.email, receiverIban: target.iban, amount, description: desc, senderWalletId: walletId })
+          body: JSON.stringify({ receiverEmail: target.email, receiverIban: target.iban, amount, description: desc, senderWalletId: walletId, receiverName: name || undefined })
         });
         if (res.ok) {
           // Immediate balance feedback, then reconcile with the server (#12).
           applyLocalDebit();
-          fire('Transfer completed', `${money(amount)} sent to ${label}.`, 'success');
+          fire('Transfer completed', `${money(amount, cur)} sent to ${label}.`, 'success');
           fetchBeneficiaries(); // backend auto-upserts the payee (#25)
           await Promise.all([fetchWallets(), fetchTransactions()]);
           return true;
@@ -1048,28 +1068,42 @@ function AppContent() {
       amount, currency: wallet.currency, status: 'confirmed', type: 'transfer',
       description: desc, createdAt: new Date().toISOString()
     }, ...prev]);
-    fire('Transfer completed (Demo)', `${money(amount)} sent to ${label}.`, 'success');
+    fire('Transfer completed (Demo)', `${money(amount, cur)} sent to ${label}.`, 'success');
     return true;
   };
 
-  const handleRequest = async (email: string, amount: number, desc: string) => {
-    try {
-      const res = await authFetch(`${API_URL}/api/invoices/payment-requests`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ recipientEmail: email, amount, description: desc || 'Payment request', currency: 'EUR' }),
-      });
-      if (res.ok) {
-        fire('Request sent', `Payment request of ${money(amount)} sent to ${email}.`, 'success');
-      } else {
-        const err = await res.json();
-        fire('Error', err.error || 'Failed to send request.', 'error');
-      }
-    } catch {
-      if (DEMO_MODE_ENABLED) fire('Request sent (Demo)', `Payment request of ${money(amount)} sent to ${email}.`, 'success');
-      else fire('Request not sent', UNREACHABLE_MESSAGE, 'error');
+  // True when the request went out. `quiet` leaves the toast to a caller that
+  // sends several at once (splitting a bill, #155).
+  const handleRequest = async (email: string, amount: number, desc: string, quiet = false): Promise<boolean> => {
+    const say = (title: string, body: string, type: 'success' | 'error') => { if (!quiet) fire(title, body, type); };
+    if (token && token !== 'mock-token') {
+      try {
+        const res = await authFetch(`${API_URL}/api/invoices/payment-requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ recipientEmail: email, amount, description: desc || 'Payment request', currency: 'EUR' }),
+        });
+        if (res.ok) { say('Request sent', `${email} was asked for ${money(amount)}.`, 'success'); return true; }
+        say('Request not sent', await errorText(res, 'Please try again.'), 'error');
+        return false;
+      } catch { /* unreachable */ }
     }
+    if (DEMO_MODE_ENABLED) { say('Request sent (Demo)', `${email} was asked for ${money(amount)}.`, 'success'); return true; }
+    say('Request not sent', UNREACHABLE_MESSAGE, 'error');
+    return false;
   };
+
+  // The saved payee a transfer went to, for "Send again" (#155). Null when it
+  // went to someone no longer saved, or the lookup failed.
+  const payeeOf = useCallback(async (txId: string): Promise<Beneficiary | null> => {
+    if (!token || token === 'mock-token') return null;
+    try {
+      const res = await authFetch(`${API_URL}/api/transactions/${encodeURIComponent(txId)}/payee`, { headers: { Authorization: `Bearer ${token}` } });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  }, [token]);
 
   // A scanned QR whose creditor reference names an open payment request — a
   // NexusInfra top-up — pays that request, not a plain transfer (#436). Never
@@ -1192,10 +1226,10 @@ function AppContent() {
     }, 800);
   };
 
-  const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<void> => {
+  const handleOwnTransfer = async (fromWalletId: string, toWalletId: string, amount: number, description: string): Promise<boolean> => {
     const fromWallet = wallets.find(w => w.id === fromWalletId);
     const toWallet   = wallets.find(w => w.id === toWalletId);
-    if (!fromWallet || !toWallet) { fire('Account not found', 'Refresh and try again.', 'error'); return; }
+    if (!fromWallet || !toWallet) { fire('Account not found', 'Refresh and try again.', 'error'); return false; }
 
     if (token && token !== 'mock-token') {
       try {
@@ -1212,17 +1246,17 @@ function AppContent() {
             return w;
           }));
           setTransactions(prev => [result.transaction, ...prev]);
-          fire('Transfer complete', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
+          fire('Transfer complete', `${money(amount, fromWallet.currency)} moved to ${walletLabel(toWallet)}.`, 'success');
           setTimeout(() => setSuccess({ title: 'Money moved', amount, currency: fromWallet.currency || 'EUR', detail: `to ${walletLabel(toWallet)}` }), 320);
-          return;
+          return true;
         } else {
           fire('Transfer failed', await errorText(res, 'Could not complete the transfer.'), 'error');
-          return;
+          return false;
         }
       } catch {
         if (!DEMO_MODE_ENABLED) {
           fire('Transfer not sent', UNREACHABLE_MESSAGE, 'error');
-          return;
+          return false;
         }
         /* demo mode: fall through to local simulation */
       }
@@ -1243,7 +1277,8 @@ function AppContent() {
       description: description || `Transfer: ${walletLabel(fromWallet)} → ${walletLabel(toWallet)}`,
       createdAt: new Date().toISOString()
     } as Transaction, ...prev]);
-    fire('Transfer complete (Demo)', `${money(amount)} moved to ${walletLabel(toWallet)}.`, 'success');
+    fire('Transfer complete (Demo)', `${money(amount, fromWallet.currency)} moved to ${walletLabel(toWallet)}.`, 'success');
+    return true;
   };
 
   // Never someone else's name: without a profile name, use the email's local part (#140).
@@ -1254,19 +1289,27 @@ function AppContent() {
   const memberSince = rawUser?.createdAt ? String(new Date(rawUser.createdAt).getFullYear()) : '';
   const appData   = buildMockData(firstName, lastName, email, wallets, transactions, cards, goals, rawUser?.plan || 'Standard', memberSince);
 
-  const renderScreen = () => {
+  const refreshHome = async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount(), fetchAgenda()]); };
+  const openTopup = (walletId?: string) => { if (walletId) setDepositWalletId(walletId); setDepositOpen(true); };
+
+  // Draws any entry of the history, not only the current one: the stack keeps
+  // the pages underneath mounted (#153).
+  const renderScreen = (route: string) => {
     // Transaction detail routing: 'tx:transactionId'
     if (route.startsWith('tx:')) {
       const txId = route.replace('tx:', '');
       const tx = transactions.find(t => t.id === txId);
       if (tx) {
-        const isIncoming = !!tx.receiverWalletId && wallets.some(w => w.id === tx.receiverWalletId);
         return (
           <ScreenTransactionDetail
             transaction={tx}
-            isIncoming={isIncoming}
+            wallets={wallets}
+            payees={beneficiaries}
             onBack={goBack}
-            onDispute={() => setRoute(`disputes:${tx.id}`)}
+            navigate={setRoute}
+            loadPayee={payeeOf}
+            onRequest={handleRequest}
+            fire={fire}
           />
         );
       }
@@ -1279,6 +1322,8 @@ function AppContent() {
           walletId={walletId}
           data={appData}
           navigate={setRoute}
+          onBack={goBack}
+          onTopup={() => openTopup(walletId)}
           onOwnTransfer={handleOwnTransfer}
           fire={fire}
         />
@@ -1288,20 +1333,32 @@ function AppContent() {
     // transaction, `transfer:request` opens Send on its Request tab.
     const routeArg = route.includes(':') ? route.slice(route.indexOf(':') + 1) : undefined;
     switch (routeBase(route)) {
-      case 'overview':
-        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+      case 'hub':
+        return <ScreenHub navigate={setRoute} badges={{ notifications: unreadNotifications, invoices: agenda.requests.filter(r => r.direction === 'incoming' && r.status === 'pending').length }} />;
       case 'transactions':
-        return <ScreenTransactions data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
-      case 'transfer':
-        return <ScreenTransfer key={route} initialMode={routeArg === 'request' ? 'request' : 'send'} data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} checkPayee={checkPayee} />;
+        return <ScreenTransactions key={route} walletId={routeArg} onBack={routeArg ? goBack : undefined} data={appData} onExport={() => fire('Export complete', 'Your transactions CSV was shared.', 'success')} navigate={setRoute} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
+      case 'transfer': {
+        const arg = parseSendArg(routeArg);
+        const payee = arg.to ? beneficiaries.find(b => b.id === arg.to) : undefined;
+        const again = arg.again ? transactions.find(t => t.id === arg.again) : undefined;
+        return <ScreenTransfer key={route} initialMode={arg.mode} openScanner={arg.scan} onBack={routeArg ? goBack : undefined}
+          prefill={{
+            walletId: arg.from || again?.senderWalletId || undefined,
+            recipient: payee?.email || payee?.iban || undefined,
+            name: payee?.name,
+            amount: again ? Number(again.amount) : undefined,
+            description: again?.description,
+          }}
+          data={appData} beneficiaries={beneficiaries} onTransfer={handleTransfer} onRequest={handleRequest} lookupReference={lookupReference} payReference={payReference} checkPayee={checkPayee} />;
+      }
       case 'cards':
         return <ScreenCards data={appData} fire={fire} cards={cards} setCards={setCards} token={token} apiUrl={API_URL} navigate={setRoute} />;
       case 'analytics':
-        return <ScreenAnalytics data={appData} monthlyBudget={budgetTotal} onOpenBudgets={() => setRoute('budgets')} />;
+        return <ScreenAnalytics data={appData} budgets={agenda.budgets} navigate={setRoute} onBack={goBack} />;
       case 'savings':
-        return <ScreenSavings data={appData} fire={fire} goals={goals} setGoals={setGoals} wallets={wallets} setWallets={setWallets} setTransactions={setTransactions} token={token} apiUrl={API_URL} />;
+        return <ScreenSavings onBack={goBack} data={appData} fire={fire} goals={goals} setGoals={setGoals} wallets={wallets} setWallets={setWallets} setTransactions={setTransactions} token={token} apiUrl={API_URL} />;
       case 'settings':
-        return <ScreenSettings data={appData} theme={theme} setTheme={applyAndSetTheme} onLogout={() => handleLogout()} fire={fire} openUpgrade={() => setUpgradeOpen(true)} token={token} apiUrl={API_URL} navigate={setRoute}
+        return <ScreenSettings onBack={goBack} data={appData} theme={theme} setTheme={applyAndSetTheme} onLogout={() => handleLogout()} fire={fire} openUpgrade={() => setUpgradeOpen(true)} token={token} apiUrl={API_URL} navigate={setRoute}
           biometric={{ enabled: !!activeAccount?.biometric, available: bioAvailable, label: bioLabel }}
           onToggleBiometric={handleToggleBiometric}
           onSwitchAccount={() => setSwitcherOpen(true)}
@@ -1318,13 +1375,13 @@ function AppContent() {
       case 'mandates':
         return <ScreenMandates token={token} apiUrl={API_URL} fire={fire} onBack={goBack} />;
       case 'fx-exchange':
-        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} fire={fire} onBack={goBack} onRefresh={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenFxExchange token={token} apiUrl={API_URL} wallets={wallets} initialWalletId={routeArg} fire={fire} onBack={goBack} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions()]); }} />;
       case 'invoices':
-        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={goBack} onPaid={() => { fetchWallets(); fetchTransactions(); }} />;
+        return <ScreenInvoices token={token} apiUrl={API_URL} fire={fire} onBack={goBack} initialTab={routeArg === 'requests' ? 'requests' : 'receipts'} onPaid={() => { fetchWallets(); fetchTransactions(); fetchAgenda(); }} />;
       case 'disputes':
         return <ScreenDisputes token={token} apiUrl={API_URL} transactions={transactions} fire={fire} onBack={goBack} reportTxId={routeArg} />;
       default:
-        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} onTopup={() => setDepositOpen(true)} onRefresh={async () => { await Promise.all([fetchWallets(), fetchTransactions(), fetchCards(), fetchGoals(), fetchNotificationCount()]); }} />;
+        return <ScreenOverview amountsHidden={hideAmounts} onToggleAmounts={toggleHideAmounts} loading={!walletsLoaded && !!token && token !== 'mock-token'} navigate={setRoute} data={appData} agenda={agenda} onTopup={openTopup} onRefresh={refreshHome} />;
     }
   };
 
@@ -1362,11 +1419,11 @@ function AppContent() {
           onCancel2FA={() => { setPending2FA(null); setAuthError(''); setAuthSuccess(''); }}
         />
       ) : (
-        <Shell route={route} setRoute={setRoute} user={appData.user} unreadNotifications={unreadNotifications}>
-          {renderScreen()}
-        </Shell>
+        <Shell history={history} setRoute={setRoute} onBack={goBack} onSearch={() => setSearchOpen(true)} user={appData.user} render={renderScreen} unreadNotifications={unreadNotifications} />
       )}
       </SheetDepthView>
+
+      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} navigate={setRoute} data={appData} payees={beneficiaries} />
 
       {/* Plan upgrade sheet */}
       <UpgradePlanSheet
@@ -1460,7 +1517,8 @@ function AppContent() {
           
           <Text style={styles.label}>Destination Account</Text>
           <View style={{ gap: 6, marginBottom: 12 }}>
-            {wallets.map(w => {
+            {/* Pockets are filled on the Exchange screen, at the day's rate. */}
+            {wallets.filter(w => w.currency === 'EUR').map(w => {
               const selected = (depositWalletId || wallets[0]?.id) === w.id;
               return (
                 <TouchableOpacity 

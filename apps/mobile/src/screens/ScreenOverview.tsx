@@ -1,18 +1,24 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Animated } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Animated, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../components/Icon';
-import { money, Sparkline, relTime, CategoryIcon, Ring, catColor, Delta, walletColor, EmptyState } from '../components/UI';
-import { BankCard } from '../components/BankCard';
-import { PressableScale, FadeSlideIn, AnimatedProgressBar, ScaleIn, AnimatedCard, BalanceDisplay, useParallax, Shimmer, Tappable } from '../components/Motion';
+import { CategoryIcon, EmptyState, catColor, money, walletColor, walletIcon } from '../components/UI';
+import { BalanceChart, Ring } from '../components/Charts';
+import { TxRow } from '../components/TxRow';
+import { AnimatedProgressBar, BalanceDisplay, FadeSlideIn, PressableScale, Shimmer, Tappable } from '../components/Motion';
+import { haptic } from '../haptics';
 import { THEME, themedSheet, tint } from '../theme';
-import type { AppData } from '../../App';
-import { signedAmount, txFlow } from '../lib/flow';
+import type { AppData, Agenda } from '../../App';
+import { attentionItems } from '../lib/attention';
+import { dailyBalances } from '../lib/chart';
+import { goalPct } from '../lib/goals';
 import { walletLabel } from '../lib/wallets';
 
 interface OverviewProps {
   navigate: (r: string) => void;
   data: AppData;
-  onTopup: () => void;
+  agenda: Agenda;
+  onTopup: (walletId?: string) => void;
   onRefresh?: () => Promise<void>;
   /** First load still running: show skeletons instead of zero balances (#125). */
   loading?: boolean;
@@ -21,465 +27,356 @@ interface OverviewProps {
   onToggleAmounts?: () => void;
 }
 
+const RANGES = [{ label: '1W', days: 7 }, { label: '1M', days: 30 }, { label: '3M', days: 90 }, { label: '1Y', days: 365 }];
+
 // Placeholder shapes in the layout of the real screen, so content settles in
 // place instead of popping in.
 function OverviewSkeleton() {
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} scrollEnabled={false}
-      accessibilityLabel="Loading your accounts" accessibilityState={{ busy: true }}>
-      <View style={{ gap: 8 }}>
-        <Shimmer width={110} height={13} />
-        <Shimmer width={160} height={24} />
+    <View style={[styles.container, { padding: 16, gap: 28 }]} accessibilityLabel="Loading your accounts" accessibilityState={{ busy: true }}>
+      <View style={{ alignItems: 'center', gap: 14, paddingTop: 24 }}>
+        <Shimmer width={110} height={14} />
+        <Shimmer width={210} height={46} borderRadius={12} />
+        <Shimmer width={150} height={14} />
       </View>
-      <View style={skel.hero}>
-        <Shimmer width={90} height={12} />
-        <Shimmer width={200} height={38} borderRadius={10} />
-        <Shimmer width={130} height={12} />
-      </View>
-      <View style={skel.actions}>
+      <View style={styles.actions}>
         {[0, 1, 2, 3].map(i => (
           <View key={i} style={{ alignItems: 'center', gap: 8 }}>
-            <Shimmer width={52} height={52} borderRadius={26} />
+            <Shimmer width={56} height={56} borderRadius={28} />
             <Shimmer width={44} height={10} />
           </View>
         ))}
       </View>
-      <View style={skel.list}>
-        {[0, 1, 2, 3].map(i => (
-          <View key={i} style={skel.row}>
-            <Shimmer width={40} height={40} borderRadius={20} />
-            <View style={{ flex: 1, gap: 7 }}>
-              <Shimmer width="62%" height={13} />
-              <Shimmer width="38%" height={11} />
-            </View>
-            <Shimmer width={64} height={14} />
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+      <Shimmer width="100%" height={120} borderRadius={THEME.radius.xl} />
+      <Shimmer width="100%" height={200} borderRadius={THEME.radius.xl} />
+    </View>
   );
 }
 
-const QUICK_ACTIONS = [
-  { icon: 'send',  label: 'Send',    primary: true,  route: 'transfer' },
-  { icon: 'qr',   label: 'Request', primary: false, route: 'transfer:request' },
-  { icon: 'plus', label: 'Top up',  primary: false, route: '' },
-  { icon: 'calendar', label: 'Bills', primary: false, route: 'scheduled-payments' },
-];
+/** A soft wash of the account's colour behind the balance. */
+function Glow({ color, width }: { color: string; width: number }) {
+  return (
+    <Svg width={width} height={380} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
+      <Defs>
+        <RadialGradient id="fvGlow" cx="50%" cy="42%" rx="70%" ry="42%" fx="50%" fy="42%">
+          <Stop offset="0" stopColor={color} stopOpacity={0.26} />
+          <Stop offset="0.5" stopColor={color} stopOpacity={0.09} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width={width} height={380} fill="url(#fvGlow)" />
+    </Svg>
+  );
+}
 
-// Account-card width + gap; keeps the horizontal carousel snapping exactly
-// one card per swipe.
-const ACCOUNT_CARD_W = 222;
-const ACCOUNT_CARD_GAP = 12;
-
-export function ScreenOverview({ navigate, data, onTopup, onRefresh, loading, amountsHidden, onToggleAmounts }: OverviewProps) {
+export function ScreenOverview({ navigate, data, agenda, onTopup, onRefresh, loading, amountsHidden, onToggleAmounts }: OverviewProps) {
+  const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await onRefresh?.();
-    setRefreshing(false);
+    try { await onRefresh?.(); } finally { setRefreshing(false); }
   }, [onRefresh]);
 
-  const { onScroll, heroStyle } = useParallax(0.35);
+  const { wallets, transactions, goals, spendByCat, cards } = data;
+  const mine = useMemo(() => new Set(wallets.map(w => w.id)), [wallets]);
+  const euro = useMemo(() => wallets.filter(w => w.currency === 'EUR'), [wallets]);
 
-  const { wallets, transactions, cards, goals, spendByCat, balanceTrend, monthly } = data;
-  const mine = new Set<string>(wallets.map((w: any) => w.id));
+  // The pager: everything in euro first, then each account.
+  const pages = useMemo(() => [
+    { id: 'all', label: 'Total balance', value: euro.reduce((s, w) => s + w.balance, 0), currency: 'EUR', color: THEME.colors.accent, ids: euro.map(w => w.id) },
+    ...wallets.map(w => ({ id: w.id, label: walletLabel(w), value: w.balance, currency: w.currency, color: walletColor(w.type), ids: [w.id] })),
+  ], [wallets, euro]);
+  const [page, setPage] = useState(0);
+  const cur = pages[Math.min(page, pages.length - 1)];
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const pagerRef = useRef<any>(null);
 
-  const totalEUR = wallets.filter((w: any) => w.currency === 'EUR').reduce((s: number, w: any) => s + w.balance, 0);
-  const recent = transactions.slice(0, 5);
-  const card = cards[0];
-  const goalsPreview = goals.slice(0, 2);
-  const topCats = [...spendByCat].sort((a, b) => b.amount - a.amount).slice(0, 4);
-  const totalSpend = topCats.reduce((s, c) => s + c.amount, 0);
+  const [range, setRange] = useState(30);
+  const points = useMemo(
+    () => dailyBalances(cur.value, transactions, new Set(cur.ids), new Date(), range, cur.currency),
+    [cur, transactions, range],
+  );
+  const change = points.length ? points[points.length - 1].value - points[0].value : 0;
 
-  const currentMonthFlow = monthly[monthly.length - 1] || { in: 0, out: 0 };
-  const prevBal = balanceTrend.length >= 2 ? balanceTrend[balanceTrend.length - 2] : balanceTrend[0] ?? 0;
-  const currBal = balanceTrend[balanceTrend.length - 1] ?? totalEUR;
-  const deltaBalance = prevBal > 0 ? parseFloat(((currBal - prevBal) / prevBal * 100).toFixed(1)) : 0;
+  const attention = useMemo(() => attentionItems(agenda, new Date(), (v, c) => money(v, c)), [agenda, amountsHidden]);
+  const recent = transactions.slice(0, 4);
+  const topCats = [...spendByCat].filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 3);
+  const totalSpend = spendByCat.reduce((s, c) => s + c.amount, 0);
 
   if (loading) return <OverviewSkeleton />;
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const account = cur.id === 'all' ? null : wallets.find(w => w.id === cur.id);
+  const actions = [
+    account?.type === 'pocket'
+      ? { icon: 'repeat', label: 'Exchange', onPress: () => navigate(`fx-exchange:${account.id}`) }
+      : { icon: 'plus', label: 'Top up', onPress: () => onTopup(account?.id) },
+    { icon: 'send', label: 'Send', onPress: () => navigate(account && account.type !== 'pocket' ? `transfer:from=${account.id}` : 'transfer') },
+    { icon: 'qr', label: 'Request', onPress: () => navigate('transfer:request') },
+    { icon: 'scan', label: 'Scan', onPress: () => navigate('transfer:scan') },
+  ];
 
   return (
-    <Animated.ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
-      onScroll={onScroll} scrollEventThrottle={16}
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={THEME.colors.accent} colors={[THEME.colors.accent]} />}
     >
+      <Glow color={cur.color} width={width} />
 
-      {/* ── Greeting ── */}
-      <FadeSlideIn style={styles.greeting} distance={10}>
-        <View>
-          <Text style={styles.greetingLabel}>{greeting}</Text>
-          <Text style={styles.greetingName}>{data.user.firstName}</Text>
-        </View>
-        <ScaleIn delay={200}>
-          <View style={styles.planBadge}>
-            <Icon name="sparkle" size={11} color={THEME.colors.accent} />
-            <Text style={styles.planText}>{data.user.plan.replace('FinVault ', '')}</Text>
-          </View>
-        </ScaleIn>
-      </FadeSlideIn>
-
-      {/* ── Hero balance card — parallax ── */}
-      <Animated.View style={heroStyle}>
-      <FadeSlideIn delay={40} style={styles.heroCard}>
-        {/* Glow overlay at top-right */}
-        <View style={styles.heroGlow} />
-
-        <View style={styles.heroTop}>
-          <View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.heroLabel}>Total balance</Text>
-              {onToggleAmounts && (
-                <PressableScale
-                  onPress={onToggleAmounts}
-                  haptics={false}
-                  hitSlop={14}
-                  accessibilityLabel={amountsHidden ? 'Show amounts' : 'Hide amounts'}
-                  accessibilityState={{ selected: !!amountsHidden }}
+      {/* ── Balance pager ── */}
+      <FadeSlideIn distance={10}>
+        <Animated.ScrollView
+          ref={pagerRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+            useNativeDriver: true,
+            listener: (e: any) => {
+              const i = Math.round(e.nativeEvent.contentOffset.x / width);
+              if (i !== page && i >= 0 && i < pages.length) { haptic.select(); setPage(i); }
+            },
+          })}
+        >
+          {pages.map((p, i) => {
+            // Neighbours shrink and fade as they leave, like a carousel.
+            const input = [(i - 1) * width, i * width, (i + 1) * width];
+            return (
+              <Animated.View key={p.id} style={{ width, opacity: scrollX.interpolate({ inputRange: input, outputRange: [0.2, 1, 0.2], extrapolate: 'clamp' }), transform: [{ scale: scrollX.interpolate({ inputRange: input, outputRange: [0.86, 1, 0.86], extrapolate: 'clamp' }) }] }}>
+                <Tappable
+                  style={styles.balancePage}
+                  onPress={p.id === 'all' ? undefined : () => navigate(`account:${p.id}`)}
+                  disabled={p.id === 'all'}
+                  accessibilityRole={p.id === 'all' ? 'text' : 'button'}
+                  accessibilityLabel={`${p.label}, ${amountsHidden ? 'amount hidden' : money(p.value, p.currency)}`}
                 >
-                  <Icon name={amountsHidden ? 'eyeOff' : 'eye'} size={15} color={THEME.colors.text2} />
-                </PressableScale>
-              )}
-            </View>
-            <BalanceDisplay value={totalEUR} formatter={(v) => money(v)} size={40} />
-            <View style={{ marginTop: 8 }}>
-              <Delta value={deltaBalance} />
-            </View>
-          </View>
-          <View style={styles.heroFlowCol}>
-            <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.pos, 0.18) }]}>
-                <Icon name="arrowDownLeft" size={14} color={THEME.colors.pos} />
-              </View>
-              <View>
-                <Text style={styles.heroFlowLabel}>In</Text>
-                <Text style={[styles.heroFlowValue, { color: THEME.colors.pos }]}>
-                  {money(currentMonthFlow.in, 'EUR', { signed: true })}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.heroFlowItem}>
-              <View style={[styles.heroFlowIcon, { backgroundColor: tint(THEME.colors.neg, 0.18) }]}>
-                <Icon name="arrowUpRight" size={14} color={THEME.colors.neg} />
-              </View>
-              <View>
-                <Text style={styles.heroFlowLabel}>Out</Text>
-                <Text style={styles.heroFlowValue}>
-                  {money(currentMonthFlow.out, 'EUR')}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
+                  <View style={styles.balanceLabelRow}>
+                    <Text style={styles.balanceLabel}>{p.label}</Text>
+                    {p.id !== 'all' && <Icon name="chevRight" size={14} color={THEME.colors.text2} />}
+                  </View>
+                  <BalanceDisplay value={p.value} formatter={v => money(v, p.currency)} size={width < 360 || Math.abs(p.value) >= 1e6 ? 36 : 46} />
+                </Tappable>
+              </Animated.View>
+            );
+          })}
+        </Animated.ScrollView>
 
-        {/* Sparkline */}
-        <View style={styles.sparkWrap}>
-          <Sparkline data={balanceTrend} h={72} />
+        <View style={styles.pagerFoot}>
+          <View style={styles.footSide} />
+          <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {pages.length > 1 && pages.map((p, i) => (
+              <Animated.View key={p.id} style={[styles.dot, {
+                opacity: scrollX.interpolate({ inputRange: [(i - 1) * width, i * width, (i + 1) * width], outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' }),
+                transform: [{ scale: scrollX.interpolate({ inputRange: [(i - 1) * width, i * width, (i + 1) * width], outputRange: [1, 1.35, 1], extrapolate: 'clamp' }) }],
+              }]} />
+            ))}
+          </View>
+          <View style={[styles.footSide, { alignItems: 'flex-end' }]}>
+            {onToggleAmounts && (
+              <Tappable onPress={onToggleAmounts} haptics={false} style={styles.eye} accessibilityRole="button" accessibilityLabel={amountsHidden ? 'Show amounts' : 'Hide amounts'} accessibilityState={{ selected: !!amountsHidden }}>
+                <Icon name={amountsHidden ? 'eyeOff' : 'eye'} size={18} color={THEME.colors.text2} />
+              </Tappable>
+            )}
+          </View>
         </View>
       </FadeSlideIn>
-      </Animated.View>
 
-      {/* ── Quick actions ── */}
-      <FadeSlideIn delay={80} style={styles.quickRow}>
-        {QUICK_ACTIONS.map(a => (
-          <PressableScale
-            key={a.label}
-            onPress={a.route ? () => navigate(a.route) : onTopup}
-            style={styles.qaction}
-            innerStyle={styles.qactionInner}
-            scaleTo={0.91}
-            accessibilityLabel={a.label}
-          >
-            <View style={[styles.qactionIcon, a.primary ? styles.qactionIconPrimary : styles.qactionIconGhost]}>
-              <Icon name={a.icon} size={21} color={a.primary ? THEME.colors.onAccent : THEME.colors.text} />
+      {/* ── Round actions ── */}
+      <FadeSlideIn delay={50} style={styles.actions}>
+        {actions.map((a, i) => (
+          <PressableScale key={a.label} onPress={a.onPress} scaleTo={0.9} innerStyle={styles.action} accessibilityLabel={a.label}>
+            <View style={[styles.actionIcon, i === 0 && { backgroundColor: THEME.colors.accent, borderColor: THEME.colors.accent }]}>
+              <Icon name={a.icon} size={22} color={i === 0 ? THEME.colors.onAccent : THEME.colors.text} />
             </View>
-            <Text style={styles.qactionLabel}>{a.label}</Text>
+            <Text style={styles.actionLabel}>{a.label}</Text>
           </PressableScale>
         ))}
       </FadeSlideIn>
 
-      {/* ── Services grid ── */}
-      <FadeSlideIn delay={100}>
-        <View style={styles.servicesGrid}>
-          {[
-            { icon: 'calendar', label: 'Payments', route: 'scheduled-payments', color: THEME.colors.info },
-            { icon: 'chart',    label: 'Budgets',  route: 'budgets',            color: THEME.colors.violet },
-            { icon: 'globe',    label: 'Exchange',  route: 'fx-exchange',        color: THEME.colors.sky },
-            { icon: 'file',     label: 'Invoices',  route: 'invoices',           color: THEME.colors.warn },
-          ].map(s => (
-            <PressableScale key={s.route} onPress={() => navigate(s.route)} style={styles.serviceItem} innerStyle={styles.serviceInner} scaleTo={0.93} accessibilityRole="button" accessibilityLabel={s.label}>
-              <View style={[styles.serviceIcon, { backgroundColor: tint(s.color, 0.12) }]}>
-                <Icon name={s.icon} size={18} color={s.color} />
-              </View>
-              <Text style={styles.serviceLabel}>{s.label}</Text>
-            </PressableScale>
+      {/* ── Balance over time ── */}
+      <FadeSlideIn delay={90} style={styles.chart}>
+        <View style={styles.chartHead}>
+          <Text style={styles.changeText}>
+            <Text style={{ color: change > 0 ? THEME.colors.pos : THEME.colors.text, fontWeight: '700' }}>{money(change, cur.currency, { signed: true })}</Text>
+            {`  past ${range === 7 ? 'week' : range === 30 ? 'month' : range === 90 ? '3 months' : 'year'}`}
+          </Text>
+        </View>
+        <BalanceChart points={points} color={cur.color} currency={cur.currency} />
+        <View style={styles.ranges} accessibilityRole="tablist">
+          {RANGES.map(r => (
+            <Tappable key={r.label} haptics={false} onPress={() => { haptic.select(); setRange(r.days); }} style={[styles.range, range === r.days && styles.rangeOn]} hitSlop={6} accessibilityRole="tab" accessibilityState={{ selected: range === r.days }} accessibilityLabel={`Last ${r.days} days`}>
+              <Text style={[styles.rangeText, range === r.days && { color: THEME.colors.text }]}>{r.label}</Text>
+            </Tappable>
           ))}
         </View>
       </FadeSlideIn>
 
-      {/* ── Accounts horizontal scroll ── */}
-      <FadeSlideIn delay={120} style={styles.section}>
-        <Text style={styles.sectionTitle}>Accounts</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hScroll} snapToInterval={ACCOUNT_CARD_W + ACCOUNT_CARD_GAP} decelerationRate="fast">
-          {wallets.map((wl: any) => {
-            const accentCol = walletColor(wl.type);
-            return (
-              <Tappable key={wl.id} activeOpacity={0.82} onPress={() => navigate(`account:${wl.id}`)}
-                style={[styles.accountCard, { borderTopColor: accentCol }]}
-                accessibilityRole="button"
-                accessibilityLabel={`${walletLabel(wl)}, balance ${money(wl.balance, wl.currency)}`}
-              >
-                <View style={styles.accTop}>
-                  <View style={styles.accNameRow}>
-                    <Icon name={wl.type === 'savings' ? 'targetRing' : wl.type === 'travel' ? 'plane' : 'card'} size={14} color={accentCol} />
-                    <Text style={styles.accName} numberOfLines={1}>{walletLabel(wl)}</Text>
+      {/* ── Needs you ── */}
+      {attention.length > 0 && (
+        <FadeSlideIn style={{ gap: 12 }}>
+          <Text style={[styles.sectionTitle, { paddingHorizontal: 16 }]} accessibilityRole="header">Needs your attention</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+            {attention.map(a => {
+              const color = THEME.colors[a.tone];
+              return (
+                <PressableScale key={a.id} onPress={() => navigate(a.route)} scaleTo={0.96} haptics={false} innerStyle={[styles.notice, attention.length === 1 && { width: width - 32 }]} accessibilityLabel={`${a.title}. ${a.body}`}>
+                  <View style={[styles.noticeIcon, { backgroundColor: tint(color, 0.14) }]}><Icon name={a.icon} size={18} color={color} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.noticeTitle} numberOfLines={1}>{a.title}</Text>
+                    <Text style={styles.noticeBody} numberOfLines={1}>{a.body}</Text>
                   </View>
-                  <Text style={styles.accCurrency}>{wl.currency}</Text>
-                </View>
-                <Text style={[styles.accBalance, { color: accentCol }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{money(wl.balance, wl.currency)}</Text>
-                <View style={styles.accBottom}>
-                  <Text style={styles.accIban} numberOfLines={1}>{wl.iban}</Text>
-                  {(wl.interestRate || 0) > 0 ? (
-                    <View style={styles.apyBadge}>
-                      <Text style={styles.apyText}>{((wl.interestRate || 0) * 100).toFixed(1)}% APY</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.viewLabel}>View →</Text>
-                  )}
-                </View>
-              </Tappable>
-            );
-          })}
-        </ScrollView>
-      </FadeSlideIn>
+                  <Icon name="chevRight" size={16} color={THEME.colors.text3} />
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+        </FadeSlideIn>
+      )}
 
       {/* ── Recent activity ── */}
-      <FadeSlideIn delay={160} style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.sectionTitle}>Recent activity</Text>
-          <Tappable onPress={() => navigate('transactions')} accessibilityRole="button" accessibilityLabel="See all transactions" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.seeAll}>See all</Text>
-          </Tappable>
-        </View>
-        <View>
-          {recent.map((t: any, idx: number) => {
-            const internal = txFlow(t, mine) === 'internal';
-            const cat = internal ? 'internal' : t.type === 'deposit' ? 'deposit' : 'transfer';
-            const displayAmt = signedAmount(t, mine);
-            return (
-              <Tappable
-                key={t.id}
-                style={[styles.txRow, idx === 0 && { borderTopWidth: 0 }]}
-                onPress={() => navigate(`tx:${t.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${t.description}, ${internal ? 'between your accounts, ' + money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}`}
-              >
-                <CategoryIcon cat={cat} size={42} />
-                <View style={styles.txMeta}>
-                  <Text style={styles.txDesc} numberOfLines={1}>{t.description}</Text>
-                  <Text style={styles.txTime}>{relTime(new Date(t.createdAt).getTime())}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.txAmt, { color: displayAmt > 0 ? THEME.colors.pos : internal ? THEME.colors.text2 : THEME.colors.text }]}>
-                    {internal ? money(t.amount, t.currency || 'EUR') : money(displayAmt, t.currency || 'EUR', { signed: true })}
-                  </Text>
-                  <Text style={styles.txCur}>{t.currency || 'EUR'}</Text>
-                </View>
-              </Tappable>
-            );
-          })}
-          {recent.length === 0 && (
-            <EmptyState icon="list" title="No activity yet" body="Add money to your account and your payments will show up here." actionLabel="Top up" onAction={onTopup} framed={false} />
-          )}
-        </View>
+      <FadeSlideIn delay={130} style={styles.card}>
+        <CardHead title="Recent activity" action="See all" onPress={() => navigate('transactions')} />
+        {recent.map((t, i) => <TxRow key={t.id} tx={t} mine={mine} first={i === 0} onPress={() => navigate(`tx:${t.id}`)} />)}
+        {recent.length === 0 && (
+          <EmptyState icon="list" title="No activity yet" body="Add money to your account and your payments will show up here." actionLabel="Top up" onAction={() => onTopup()} framed={false} />
+        )}
       </FadeSlideIn>
 
-      {/* ── Spending breakdown ── */}
+      {/* ── Accounts ── */}
+      <FadeSlideIn delay={160} style={styles.card}>
+        <CardHead title="Accounts" action="Exchange" onPress={() => navigate('fx-exchange')} />
+        {wallets.map((w, i) => {
+          const color = walletColor(w.type);
+          return (
+            <Tappable key={w.id} style={[styles.row, i === 0 && { borderTopWidth: 0 }]} onPress={() => navigate(`account:${w.id}`)} accessibilityRole="button" accessibilityLabel={`${walletLabel(w)}, balance ${amountsHidden ? 'hidden' : money(w.balance, w.currency)}`}>
+              <View style={[styles.rowIcon, { backgroundColor: tint(color, 0.14) }]}><Icon name={walletIcon(w.type)} size={19} color={color} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{walletLabel(w)}</Text>
+                <Text style={styles.rowSub}>{(w.interestRate || 0) > 0 ? `${((w.interestRate || 0) * 100).toFixed(1)}% interest a year` : w.currency}</Text>
+              </View>
+              <Text style={styles.rowAmount}>{money(w.balance, w.currency)}</Text>
+            </Tappable>
+          );
+        })}
+        {cards.length > 0 && (
+          <Tappable style={styles.row} onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel={`Cards, ${cards.length}`}>
+            <View style={[styles.rowIcon, { backgroundColor: THEME.colors.surface2 }]}><Icon name="card" size={19} color={THEME.colors.text2} /></View>
+            <Text style={[styles.rowTitle, { flex: 1 }]}>{cards.length === 1 ? '1 card' : `${cards.length} cards`}</Text>
+            <Icon name="chevRight" size={16} color={THEME.colors.text3} />
+          </Tappable>
+        )}
+      </FadeSlideIn>
+
+      {/* ── Spending this month ── */}
       {topCats.length > 0 && (
-        <FadeSlideIn delay={200} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>Spending</Text>
-            <Tappable onPress={() => navigate('analytics')} accessibilityRole="button" accessibilityLabel="Open analytics" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.seeAll}>Analytics</Text>
-            </Tappable>
-          </View>
-          <View style={{ gap: 10 }}>
-            {topCats.map(c => {
-              const pct = totalSpend > 0 ? Math.round((c.amount / totalSpend) * 100) : 0;
-              return (
-                <View key={c.cat}>
-                  <View style={styles.catRow}>
-                    <View style={styles.catDot}>
-                      <CategoryIcon cat={c.cat} size={32} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
-                        <Text style={styles.catName}>{c.label}</Text>
-                        <Text style={styles.catAmt}>{money(c.amount, 'EUR', { whole: true })}</Text>
-                      </View>
-                      <AnimatedProgressBar pct={pct} color={catColor(c.hue)} />
-                    </View>
+        <FadeSlideIn delay={190} style={styles.card}>
+          <CardHead title="Spent this month" action="Insights" onPress={() => navigate('analytics')} />
+          <Text style={styles.bigNumber}>{money(totalSpend)}</Text>
+          <View style={{ gap: 14, marginTop: 14, marginBottom: 10 }}>
+            {topCats.map(c => (
+              <View key={c.cat} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <CategoryIcon cat={c.cat} size={36} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={styles.catName}>{c.label}</Text>
+                    <Text style={styles.catAmt}>{money(c.amount, 'EUR', { whole: true })}</Text>
                   </View>
+                  <AnimatedProgressBar pct={(c.amount / totalSpend) * 100} color={catColor(c.hue)} height={6} />
                 </View>
-              );
-            })}
+              </View>
+            ))}
           </View>
         </FadeSlideIn>
       )}
 
-      {/* ── Bank card preview ── */}
-      {card && (
-        <FadeSlideIn delay={240} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>My card</Text>
-            <Tappable onPress={() => navigate('cards')} accessibilityRole="button" accessibilityLabel="Manage cards" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.seeAll}>Manage</Text>
+      {/* ── Goals ── */}
+      <FadeSlideIn delay={220} style={styles.card}>
+        <CardHead title="Goals" action={goals.length ? 'See all' : undefined} onPress={() => navigate('savings')} />
+        {goals.slice(0, 2).map((g, i) => {
+          const pct = goalPct(g.saved, g.target);
+          return (
+            <Tappable key={g.id} style={[styles.row, i === 0 && { borderTopWidth: 0 }]} onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel={`${g.name}, ${Math.round(pct)} percent`}>
+              <Ring pct={pct} size={46} thickness={5} color={catColor(g.hue)}><Icon name={g.icon} size={16} color={catColor(g.hue)} /></Ring>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{g.name}</Text>
+                <Text style={styles.rowSub}>{money(g.saved, 'EUR', { whole: true })} of {money(g.target, 'EUR', { whole: true })}</Text>
+              </View>
+              <Text style={styles.rowAmount}>{Math.round(pct)}%</Text>
             </Tappable>
-          </View>
-          <BankCard card={card} />
-        </FadeSlideIn>
-      )}
-
-      {/* ── Savings goals ── */}
-      {goalsPreview.length > 0 && (
-        <FadeSlideIn delay={280} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>Goals</Text>
-            <Tappable onPress={() => navigate('savings')} accessibilityRole="button" accessibilityLabel="See all goals" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.seeAll}>See all</Text>
-            </Tappable>
-          </View>
-          <View style={{ gap: 14 }}>
-            {goalsPreview.map((g: any) => {
-              const pct = Math.round((g.saved / g.target) * 100);
-              return (
-                <View key={g.id} style={styles.goalRow}>
-                  <Ring pct={pct} size={50} thickness={5} color={catColor(g.hue)}>
-                    <Icon name={g.icon} size={16} color={catColor(g.hue)} />
-                  </Ring>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={[styles.goalName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>{g.name}</Text>
-                      <Text style={[styles.goalPct, { color: catColor(g.hue) }]}>{pct}%</Text>
-                    </View>
-                    <AnimatedProgressBar pct={pct} color={catColor(g.hue)} style={{ marginTop: 6 }} />
-                    <Text style={styles.goalSub}>{money(g.saved, 'EUR', { whole: true })} of {money(g.target, 'EUR', { whole: true })}</Text>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        </FadeSlideIn>
-      )}
-    </Animated.ScrollView>
+          );
+        })}
+        {goals.length === 0 && (
+          <Tappable style={[styles.row, { borderTopWidth: 0 }]} onPress={() => navigate('savings')} accessibilityRole="button">
+            <View style={[styles.rowIcon, { backgroundColor: tint(THEME.colors.violet, 0.14) }]}><Icon name="targetRing" size={19} color={THEME.colors.violet} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Start a goal</Text>
+              <Text style={styles.rowSub}>Set money aside for something you want</Text>
+            </View>
+            <Icon name="chevRight" size={16} color={THEME.colors.text3} />
+          </Tappable>
+        )}
+      </FadeSlideIn>
+    </ScrollView>
   );
 }
 
-const S = THEME.spacing;
-const R = THEME.radius;
+function CardHead({ title, action, onPress }: { title: string; action?: string; onPress: () => void }) {
+  return (
+    <View style={styles.cardHead}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">{title}</Text>
+      {action && (
+        <Tappable onPress={onPress} hitSlop={14} accessibilityRole="button" accessibilityLabel={`${title}: ${action}`}>
+          <Text style={styles.link}>{action}</Text>
+        </Tappable>
+      )}
+    </View>
+  );
+}
 
 const styles = themedSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.bg },
-  content: { padding: S.gap, gap: S.gap, paddingBottom: 96 },
+  content: { paddingBottom: 88, gap: 22 },
 
-  /* ── greeting ── */
-  greeting: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingTop: S.sm },
-  greetingLabel: { fontSize: 13, color: THEME.colors.text3, fontWeight: '500', letterSpacing: 0.2 },
-  greetingName: { fontSize: 32, fontWeight: '800', color: THEME.colors.text, marginTop: 2, letterSpacing: -1 },
-  planBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: THEME.colors.accentSoft, borderColor: THEME.colors.accentLine, borderWidth: 1, borderRadius: R.pill, paddingVertical: 5, paddingHorizontal: 12 },
-  planText: { color: THEME.colors.accent, fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
+  balancePage: { alignItems: 'center', gap: 6, paddingTop: 26, paddingBottom: 12, paddingHorizontal: 16 },
+  balanceLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  balanceLabel: { fontSize: 14, fontWeight: '600', color: THEME.colors.text2 },
+  pagerFoot: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+  footSide: { width: 48 },
+  dots: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.colors.text },
+  eye: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
 
-  /* ── hero balance card ── glass morphism + accent glow */
-  heroCard: { backgroundColor: THEME.colors.glassBg, borderRadius: R['2xl'], borderWidth: 1, borderColor: THEME.colors.line2, padding: 24, gap: S.gap, overflow: 'hidden', position: 'relative', ...THEME.shadow.cardLg },
-  heroGlow: { position: 'absolute', top: -80, right: -80, width: 240, height: 240, borderRadius: 120, backgroundColor: THEME.colors.accentSoft, opacity: 0.6 },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  heroLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', color: THEME.colors.text3, letterSpacing: 1.4 },
-  heroBalance: { fontSize: 40, fontWeight: '800', color: THEME.colors.text, letterSpacing: -1.5, marginTop: 4 },
-  heroFlowCol: { gap: S.md, alignItems: 'flex-end' },
-  heroFlowItem: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
-  heroFlowIcon: { width: 32, height: 32, borderRadius: R.sm, justifyContent: 'center', alignItems: 'center' },
-  heroFlowLabel: { fontSize: 10, color: THEME.colors.text3, fontWeight: '600', letterSpacing: 0.3 },
-  heroFlowValue: { fontSize: 14, fontWeight: '700', color: THEME.colors.text, marginTop: 1 },
-  sparkWrap: { marginHorizontal: -4, marginTop: S.xs },
+  actions: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 12 },
+  action: { alignItems: 'center', gap: 8, minWidth: 68 },
+  actionIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.colors.surface2, borderWidth: 1, borderColor: THEME.colors.line },
+  actionLabel: { fontSize: 12.5, fontWeight: '600', color: THEME.colors.text },
 
-  /* ── quick actions ── */
-  quickRow: { flexDirection: 'row', backgroundColor: THEME.colors.surface, borderRadius: R.xl, borderWidth: 1, borderColor: THEME.colors.line, padding: S.sm },
-  qaction: { flex: 1, paddingVertical: S.md },
-  qactionInner: { alignItems: 'center', gap: S.sm },
-  qactionIcon: { width: 56, height: 56, borderRadius: R.lg, justifyContent: 'center', alignItems: 'center' },
-  qactionIconPrimary: { backgroundColor: THEME.colors.accent, ...THEME.shadow.glow(THEME.colors.accent) },
-  qactionIconGhost: { backgroundColor: THEME.colors.surface2, borderWidth: 1, borderColor: THEME.colors.line },
-  qactionLabel: { fontSize: 12, fontWeight: '600', color: THEME.colors.text2, letterSpacing: 0.1 },
+  chart: { paddingHorizontal: 16, gap: 10 },
+  chartHead: { alignItems: 'center' },
+  changeText: { fontSize: 13, color: THEME.colors.text2, fontVariant: ['tabular-nums'] },
+  ranges: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  range: { minWidth: 52, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  rangeOn: { backgroundColor: THEME.colors.surface2 },
+  rangeText: { fontSize: 12.5, fontWeight: '700', color: THEME.colors.text3 },
 
-  /* ── services grid ── */
-  servicesGrid: { flexDirection: 'row', gap: S.md },
-  serviceItem: { flex: 1 },
-  serviceInner: { backgroundColor: THEME.colors.surface, borderRadius: R.xl, borderWidth: 1, borderColor: THEME.colors.line, paddingVertical: S.gap, paddingHorizontal: S.sm, alignItems: 'center', gap: S.sm, ...THEME.shadow.card },
-  serviceIcon: { width: 44, height: 44, borderRadius: R.regular, alignItems: 'center', justifyContent: 'center' },
-  serviceLabel: { fontSize: 11, fontWeight: '700', color: THEME.colors.text2, letterSpacing: 0.2 },
+  notice: { width: 284, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: THEME.radius.xl, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line },
+  noticeIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  noticeTitle: { ...THEME.type.cardTitle, color: THEME.colors.text },
+  noticeBody: { fontSize: 12.5, color: THEME.colors.text2, marginTop: 2 },
 
-  /* ── accounts ── */
-  section: { gap: S.md },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: THEME.colors.text, letterSpacing: -0.4 },
-  hScroll: { gap: S.md, paddingRight: S.gap },
-  accountCard: { width: ACCOUNT_CARD_W, backgroundColor: THEME.colors.surface, borderWidth: 1, borderColor: THEME.colors.line, borderRadius: R.xl, padding: S.gap, gap: S.md, borderTopWidth: 3, ...THEME.shadow.card },
-  accTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  accNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, marginRight: 8 },
-  accName: { fontSize: 13, fontWeight: '600', color: THEME.colors.text, flexShrink: 1 },
-  accCurrency: { fontSize: 11, fontWeight: '700', color: THEME.colors.text3, letterSpacing: 0.5 },
-  accBalance: { fontSize: 24, fontWeight: '800', color: THEME.colors.text, letterSpacing: -0.8 },
-  accBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  accIban: { fontSize: 10, color: THEME.colors.text3, flex: 1, fontVariant: ['tabular-nums'] as any },
-  viewLabel: { fontSize: 10, color: THEME.colors.accent, fontWeight: '700', letterSpacing: 0.3 },
-  apyBadge: { backgroundColor: THEME.colors.accentSoft, borderColor: THEME.colors.accentLine, borderWidth: 1, borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  apyText: { fontSize: 10, color: THEME.colors.accent, fontWeight: '700' },
+  card: { marginHorizontal: 16, backgroundColor: THEME.colors.surface, borderRadius: THEME.radius.xl, borderWidth: 1, borderColor: THEME.colors.line, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
+  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  sectionTitle: { ...THEME.type.section, color: THEME.colors.text },
+  link: { fontSize: 14, fontWeight: '700', color: THEME.colors.accent },
+  bigNumber: { fontSize: 26, fontWeight: '800', letterSpacing: -0.8, color: THEME.colors.text, fontVariant: ['tabular-nums'] },
 
-  /* ── card section ── */
-  card: { backgroundColor: THEME.colors.surface, borderRadius: R.xl, borderWidth: 1, borderColor: THEME.colors.line, padding: S.gap, gap: S.md, ...THEME.shadow.card },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  seeAll: { fontSize: 13, color: THEME.colors.accent, fontWeight: '700' },
-
-  /* ── transactions ── */
-  txRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: THEME.colors.line },
-  txMeta: { flex: 1 },
-  txDesc: { fontSize: 14, fontWeight: '600', color: THEME.colors.text, letterSpacing: -0.2 },
-  txTime: { fontSize: 11, color: THEME.colors.text3, marginTop: 3 },
-  txAmt: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] as any },
-  txCur: { fontSize: 10, color: THEME.colors.text3, marginTop: 1 },
-
-  /* ── spending ── */
-  catRow: { flexDirection: 'row', alignItems: 'center', gap: S.md },
-  catDot: { flexShrink: 0 },
-  catName: { fontSize: 13, fontWeight: '600', color: THEME.colors.text2 },
-  catAmt: { fontSize: 13, fontWeight: '700', color: THEME.colors.text, fontVariant: ['tabular-nums'] as any },
-
-  /* ── goals ── */
-  goalRow: { flexDirection: 'row', alignItems: 'center', gap: S.md },
-  goalName: { fontSize: 14, fontWeight: '600', color: THEME.colors.text, letterSpacing: -0.2 },
-  goalPct: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] as any },
-  goalSub: { fontSize: 11, color: THEME.colors.text3, marginTop: 4, fontVariant: ['tabular-nums'] as any },
-}));
-
-const skel = themedSheet(() => StyleSheet.create({
-  hero: {
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radius.lg,
-    borderWidth: 1,
-    borderColor: THEME.colors.line,
-    padding: 20,
-    gap: 12,
-  },
-  actions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 4 },
-  list: {
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radius.lg,
-    borderWidth: 1,
-    borderColor: THEME.colors.line,
-    padding: 16,
-    gap: 16,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: THEME.colors.line },
+  rowIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 15, fontWeight: '600', color: THEME.colors.text, letterSpacing: -0.2 },
+  rowSub: { fontSize: 12, color: THEME.colors.text3, marginTop: 3 },
+  rowAmount: { fontSize: 15, fontWeight: '700', color: THEME.colors.text, fontVariant: ['tabular-nums'] },
+  catName: { fontSize: 13.5, fontWeight: '600', color: THEME.colors.text },
+  catAmt: { fontSize: 13.5, fontWeight: '700', color: THEME.colors.text, fontVariant: ['tabular-nums'] },
 }));
