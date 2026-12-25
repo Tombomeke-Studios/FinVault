@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/Icon';
 import { money, relTime, CategoryIcon, Sparkline } from '../components/UI';
 import { Sheet } from '../components/UI';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 interface AccountDashboardProps {
   walletId: string;

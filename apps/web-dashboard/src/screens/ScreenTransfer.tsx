@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon';
 import { money, Avatar, Segmented, PageHead } from '../components/UI';
 import { classifyRecipient, normalizeIban } from '../lib/validate';
 import { buildEpcQr } from '../lib/epc';
-import type { AppData, Beneficiary } from '../App';
+import type { AppData, Beneficiary } from '../types';
 
 interface TransferProps {
   compact: boolean;
@@ -25,13 +25,6 @@ interface Recipient {
   kind: 'email' | 'iban';
 }
 
-const CONTACTS: Recipient[] = [
-  { name: 'Lena Mertens',  handle: 'lena@finvault.com', initials: 'LM', hue: 320, kind: 'email' },
-  { name: 'Sam Janssens',  handle: 'sam@finvault.com',  initials: 'SJ', hue: 230, kind: 'email' },
-  { name: 'Maya Peeters',  handle: 'maya@finvault.com', initials: 'MP', hue: 158, kind: 'email' },
-  { name: 'Noah De Smet',  handle: 'noah@finvault.com', initials: 'ND', hue: 28,  kind: 'email' },
-  { name: 'Eva Claes',     handle: 'eva@finvault.com',  initials: 'EC', hue: 265, kind: 'email' },
-];
 
 export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, onTransfer, onRequest }: TransferProps) {
   const [tab, setTab] = useState<'send' | 'request'>('send');
@@ -60,7 +53,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
     hue: HUES[i % HUES.length],
     kind: b.iban ? 'iban' as const : 'email' as const,
   }));
-  const contactList = saved.length > 0 ? saved : CONTACTS;
+  const contactList = saved;
 
   // Recipient validation (#9/#10): the input accepts an email or IBAN; names
   // match the contact list. Anything else gets an inline error.
@@ -121,7 +114,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
         <Segmented value={tab} full options={[{ value: 'send', label: 'Send' }, { value: 'request', label: 'Request' }]} onChange={v => { setTab(v as 'send' | 'request'); reset(); }} />
         <div className="card" style={{ padding: 'var(--pad-lg)', display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
           <form onSubmit={submitRequest} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>
-            <div><label className="label">Request from</label><input className="field" value={reqEmail} onChange={e => setReqEmail(e.target.value)} placeholder="name@finvault.com" required /></div>
+            <div><label className="label">Request from</label><input className="field" value={reqEmail} onChange={e => setReqEmail(e.target.value)} placeholder="name@example.com" required /></div>
             <div style={{ display: 'flex', gap: 'var(--gap)' }}>
               <div style={{ flex: 1 }}><label className="label">Amount</label><input className="field num" value={reqAmt} onChange={e => setReqAmt(e.target.value)} placeholder="0.00" required /></div>
               <div style={{ flex: 2 }}><label className="label">What for?</label><input className="field" value={reqDesc} onChange={e => setReqDesc(e.target.value)} placeholder="Dinner, rent, tickets…" /></div>
@@ -211,7 +204,7 @@ export function ScreenTransfer({ compact, navigate, fire, data, beneficiaries, o
                 <button className="btn btn-primary" onClick={selectCustom}>Continue <Icon name="arrowRight" size={16} /></button>
               </div>
             )}
-            <div className="eyebrow" style={{ marginTop: 4 }}>{saved.length > 0 ? 'Saved payees' : 'Recent'}</div>
+            <div className="eyebrow" style={{ marginTop: 4 }}>Saved payees</div>
             {matchedContacts.length === 0 && q !== '' && (
               <div style={{ color: 'var(--text-3)', fontSize: '0.86rem' }}>No contacts match "{q}".</div>
             )}

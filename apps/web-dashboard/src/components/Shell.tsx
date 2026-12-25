@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from './Icon';
 import { Avatar, Sheet, Toast } from './UI';
-import type { ToastData } from '../App';
+import type { ToastData } from '../types';
 
 // ---- Logo ----
 // Theme-aware lockup: gradient brand mark + wordmark in currentColor, so it
@@ -38,13 +38,6 @@ const NAV = [
   { id: 'cards',        label: 'Cards',    icon: 'card'       },
   { id: 'analytics',    label: 'Insights', icon: 'chart'      },
   { id: 'savings',      label: 'Goals',    icon: 'targetRing' },
-];
-const NAV_SERVICES = [
-  { id: 'scheduled-payments', label: 'Payments',  icon: 'calendar' },
-  { id: 'budgets',            label: 'Budgets',   icon: 'bar-chart-2' },
-  { id: 'fx-exchange',        label: 'Exchange',  icon: 'globe' },
-  { id: 'invoices',           label: 'Invoices',  icon: 'file-text' },
-  { id: 'disputes',           label: 'Disputes',  icon: 'alert-triangle' },
 ];
 const BOTTOM = ['overview', 'transactions', 'transfer', 'cards', 'savings'];
 
@@ -198,86 +191,31 @@ export function Shell({ route, setRoute, compact, children, onLogout, fire, toas
     </>
   );
 
-  if (compact) {
-    return (
-      <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-        {TopBar}
-        <main style={{ flex: 1, overflow: 'visible' }}>
-          <div key={route} className={transDir === 'forward' ? 'slide-right' : 'slide-left'} style={{ padding: '18px 18px 96px' }}>{children}</div>
-        </main>
-        <nav style={{ position: 'sticky', bottom: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: embedded ? '8px 8px 26px' : '8px 8px calc(8px + env(safe-area-inset-bottom))', background: 'color-mix(in oklab, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)', borderTop: '1px solid var(--line)' }}>
-          {BOTTOM.map(id => {
-            const n = NAV.find(x => x.id === id)!;
-            const active = route === id || (id === 'overview' && route.startsWith('account:'));
-            if (id === 'transfer') return (
-              <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', cursor: 'pointer', width: 54, height: 54, borderRadius: 'var(--r-pill)', background: 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px -6px var(--accent-line)', transform: 'translateY(-10px)' }} aria-label="Send money">
-                <Icon name="send" size={24} />
-              </button>
-            );
-            return (
-              <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 10px', color: active ? 'var(--accent)' : 'var(--text-3)', flex: 1 }}>
-                <Icon name={n.icon} size={22} stroke={active ? 2.4 : 2} />
-                <span style={{ fontSize: '0.66rem', fontWeight: 600 }}>{n.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-        {overlays}
-      </div>
-    );
-  }
-
-  // ---- WEB layout ----
-  const navBtn = (id: string, label: string, icon: string) => {
-    const active = route === id || (id === 'overview' && route.startsWith('account:'));
-    return (
-      <button key={id} onClick={() => setRoute(id)} role="menuitem" aria-current={active ? 'page' : undefined}
-        className={`nav-item${active ? ' active' : ''}`}>
-        <Icon name={icon} size={20} stroke={active ? 2.3 : 2} />
-        {label}
-      </button>
-    );
-  };
-
+  // The web app is only the marketing site's demo now (#165), so the Shell is
+  // always the phone layout: top bar, screen, bottom tab bar.
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '244px 1fr', minHeight: '100%', position: 'relative' }}>
-      <aside style={{ borderRight: '1px solid var(--line)', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 6, position: 'sticky', top: 0, height: '100vh', background: 'var(--bg)', overflowY: 'auto' }}>
-        <div style={{ padding: '4px 10px 22px' }}><FVLogo size={28} /></div>
-        <nav role="menu" aria-label="Main navigation" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {NAV.map(n => navBtn(n.id, n.label, n.icon))}
-        </nav>
-        <div style={{ borderTop: '1px solid var(--line)', margin: '12px 10px 0', paddingTop: 12 }}>
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-3)', letterSpacing: '0.08em', textTransform: 'uppercase', padding: '0 10px 8px' }}>Services</div>
-          <nav role="menu" aria-label="Services" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {NAV_SERVICES.map(n => navBtn(n.id, n.label, n.icon))}
-          </nav>
-        </div>
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {(!user?.plan || user.plan === 'FinVault Standard') && (
-            <div style={{ padding: '14px 16px', borderRadius: 'var(--r-lg)', background: 'linear-gradient(145deg, var(--accent-soft), color-mix(in oklab, var(--surface-2) 70%, var(--accent-soft)))', border: '1px solid var(--accent-line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 28, height: 28, borderRadius: 'var(--r-sm)', background: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon name="sparkle" size={14} style={{ color: 'var(--on-accent)' }} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Go Metal+</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>€16.99 / month</div>
-                </div>
-              </div>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-2)', lineHeight: 1.5 }}>Unlimited cards · Lounge access · 3% savings rate</p>
-              <button className="btn btn-primary" style={{ padding: '8px', fontSize: '0.82rem' }} onClick={openUpgrade}>Upgrade plan</button>
-            </div>
-          )}
-          {navBtn('settings', 'Settings', 'settings')}
-          <button onClick={onLogout} className="nav-item" style={{ color: 'var(--text-3)', justifyContent: 'flex-start', fontFamily: 'var(--font-body)', fontSize: '0.95rem', fontWeight: 600, width: '100%' }}>
-            <Icon name="logout" size={20} /> Sign out
-          </button>
-        </div>
-      </aside>
-      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        {TopBar}
-        <main style={{ flex: 1, padding: '28px clamp(20px, 3vw, 40px) 48px', maxWidth: 1180, width: '100%', margin: '0 auto' }} key={route} className="page-enter">{children}</main>
-      </div>
+    <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      {TopBar}
+      <main style={{ flex: 1, overflow: 'visible' }}>
+        <div key={route} className={transDir === 'forward' ? 'slide-right' : 'slide-left'} style={{ padding: '18px 18px 96px' }}>{children}</div>
+      </main>
+      <nav style={{ position: 'sticky', bottom: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: embedded ? '8px 8px 26px' : '8px 8px calc(8px + env(safe-area-inset-bottom))', background: 'color-mix(in oklab, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)', borderTop: '1px solid var(--line)' }}>
+        {BOTTOM.map(id => {
+          const n = NAV.find(x => x.id === id)!;
+          const active = route === id || (id === 'overview' && route.startsWith('account:'));
+          if (id === 'transfer') return (
+            <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', cursor: 'pointer', width: 54, height: 54, borderRadius: 'var(--r-pill)', background: 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px -6px var(--accent-line)', transform: 'translateY(-10px)' }} aria-label="Send money">
+              <Icon name="send" size={24} />
+            </button>
+          );
+          return (
+            <button key={id} onClick={() => setRoute(id)} style={{ border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 10px', color: active ? 'var(--accent)' : 'var(--text-3)', flex: 1 }}>
+              <Icon name={n.icon} size={22} stroke={active ? 2.4 : 2} />
+              <span style={{ fontSize: '0.66rem', fontWeight: 600 }}>{n.label}</span>
+            </button>
+          );
+        })}
+      </nav>
       {overlays}
     </div>
   );

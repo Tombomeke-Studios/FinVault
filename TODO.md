@@ -45,7 +45,12 @@ Workflow rules live in [CLAUDE.md](CLAUDE.md#workflow-rules); short version:
 
 ## Next — from the December UX audit (docs/feature-roadmap.md → "UX audit (December 2026)")
 
-- [ ] Review step with payee name check on the web dashboard Send screen (#147)
+- [x] ~~Review step with payee name check on the web dashboard Send screen (#147)~~ — won't fix: the web app became a marketing site with a demo (#165), banking is mobile-only
+
+## Active — `claude/keen-gates-q6ydh0` marketing site
+
+- [x] Turn the web dashboard into a marketing site with an in-browser demo on built-in data; remove web sign-in and the server-only web screens (#165)
+- [ ] Set `VITE_ANDROID_APK_URL` (and later `VITE_IPHONE_BETA_URL`) where the website is built, so the download buttons appear (owner; README → Website download links)
 
 ## Done — `claude/keen-gates-q6ydh0` usability round + UX audit (merged into `dev` via PR #132, issues #129–#146/#148/#149 auto-closed, 2026-12-25)
 

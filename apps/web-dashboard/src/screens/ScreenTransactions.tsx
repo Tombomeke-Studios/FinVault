@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { money, dayLabel, relTime, CategoryIcon, PageHead, Sheet } from '../components/UI';
 import { buildTransactionsCsv, exportFileName } from '../lib/csv';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 const CATS_META: Record<string, { label: string; hue: number; icon: string }> = {
   income:    { label: 'Income',           hue: 158, icon: 'arrowDownLeft' },

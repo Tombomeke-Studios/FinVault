@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { money, Donut, Bars, catColor, Delta, Segmented, CategoryIcon, PageHead } from '../components/UI';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 export function ScreenAnalytics({ compact, data }: { compact: boolean; data: AppData }) {
   const [range, setRange] = useState('Month');
@@ -22,58 +22,7 @@ export function ScreenAnalytics({ compact, data }: { compact: boolean; data: App
   const totalTarget = data.goals.reduce((s, g) => s + g.target, 0);
   const savedDelta = totalTarget > 0 ? parseFloat(((totalSaved / totalTarget) * 100).toFixed(1)) : 0;
 
-  // Dynamically calculate top merchants from actual transactions
-  const topMerchants = useMemo(() => {
-    const myWalletIds = new Set(data.wallets.map(w => w.id));
-    const merchantSums: Record<string, { name: string; cat: string; amount: number }> = {};
-
-    data.transactions.forEach(t => {
-      const isOutgoing = t.senderWalletId && myWalletIds.has(t.senderWalletId);
-      if (isOutgoing) {
-        const desc = t.description || 'Other';
-        let merchant = desc;
-        let cat = 'other';
-        const lowerDesc = desc.toLowerCase();
-        
-        if (lowerDesc.includes('albert') || lowerDesc.includes('ah') || lowerDesc.includes('heijn')) {
-          merchant = 'Albert Heijn';
-          cat = 'groceries';
-        } else if (lowerDesc.includes('uber') || lowerDesc.includes('taxi') || lowerDesc.includes('transport')) {
-          merchant = 'Uber';
-          cat = 'transport';
-        } else if (lowerDesc.includes('spotify') || lowerDesc.includes('netflix') || lowerDesc.includes('youtube') || lowerDesc.includes('premium') || lowerDesc.includes('subs')) {
-          merchant = desc;
-          cat = 'subs';
-        } else if (lowerDesc.includes('brussels') || lowerDesc.includes('airline') || lowerDesc.includes('flight') || lowerDesc.includes('travel')) {
-          merchant = 'Brussels Airlines';
-          cat = 'travel';
-        } else if (lowerDesc.includes('amazon') || lowerDesc.includes('bol.com') || lowerDesc.includes('bol') || lowerDesc.includes('shopping')) {
-          merchant = desc;
-          cat = 'shopping';
-        } else if (lowerDesc.includes('invoice') || lowerDesc.includes('bill') || lowerDesc.includes('tax') || lowerDesc.includes('utilities')) {
-          merchant = desc;
-          cat = 'bills';
-        }
-
-        if (!merchantSums[merchant]) {
-          merchantSums[merchant] = { name: merchant, cat, amount: 0 };
-        }
-        merchantSums[merchant].amount += typeof t.amount === 'number' ? t.amount : parseFloat(String(t.amount)) || 0;
-      }
-    });
-
-    const sorted = Object.values(merchantSums).sort((a, b) => b.amount - a.amount).slice(0, 3);
-    
-    // Fallback if no transactions
-    if (sorted.length === 0) {
-      return [
-        { name: 'Albert Heijn', cat: 'groceries', amount: 142.31 },
-        { name: 'Brussels Airlines', cat: 'travel', amount: 214.00 },
-        { name: 'Bol.com', cat: 'shopping', amount: 144.98 }
-      ];
-    }
-    return sorted;
-  }, [data.transactions, data.wallets]);
+  const topMerchants = data.topMerchants;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-lg)' }}>

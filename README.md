@@ -1,6 +1,6 @@
 # FinVault
 
-**A full-stack fintech banking platform** — Expo mobile app, React web dashboard, and event-driven Node.js microservices.
+**A full-stack fintech banking platform** — Expo mobile app, event-driven Node.js microservices, and a marketing website with an in-browser demo of the app.
 
 [![Architecture](assets/badges/architecture.svg)](docs/architecture.md)
 [![Language](assets/badges/language.svg)](docs/architecture.md)
@@ -83,7 +83,7 @@ graph TB
 # Install all workspaces
 npm install
 
-# Start everything (gateway + 3 services + web dashboard)
+# Start everything (gateway + 3 services + marketing site)
 npm run dev
 
 # Or include the mobile app
@@ -103,8 +103,21 @@ personal one) so the apps have data to show. They exist for local development on
 see `seedAccounts()` in `services/account-service/src/app.ts` for the details, and
 change or disable them before running FinVault anywhere other people can reach.
 
-> When the backend is unreachable, the web app and *dev* mobile bundles (Expo Go) fall back to a client-side demo mode.
+> When the backend is unreachable, *dev* mobile bundles (Expo Go) fall back to a client-side demo mode.
 > Mobile release builds (EAS) show a connection error instead. Mobile backend URL: `EXPO_PUBLIC_API_URL` (`apps/mobile/src/config.ts`).
+
+### Website download links
+
+The marketing site's download buttons come from build-time variables; without them the
+page tells visitors to ask the team instead of linking nowhere:
+
+| Variable | What to put in it |
+|---|---|
+| `VITE_ANDROID_APK_URL` | The EAS build page or direct link of the latest Android APK |
+| `VITE_IPHONE_BETA_URL` | A TestFlight public link, once there is one ([docs/iphone-testing.md](docs/iphone-testing.md)) |
+
+Set them in the shell for `npm run build --workspace=apps/web-dashboard`, or pass them as
+Docker build args (`--build-arg VITE_ANDROID_APK_URL=…`).
 
 ### Run Tests
 
@@ -119,7 +132,7 @@ npm run build        # Typecheck + build all workspaces
 
 | Service | URL | Purpose |
 |---|---|---|
-| Web Dashboard | http://localhost:3000 | React SPA |
+| Website | http://localhost:3000 | Marketing page + in-browser demo (`/demo`), no API calls |
 | API Gateway | http://localhost:8000 | REST + WebSocket entry point |
 | Account Service | http://localhost:8001 | Auth, users, sessions |
 | Wallet Service | http://localhost:8002 | Ledger, transfers, cards, goals |
@@ -223,7 +236,7 @@ FinVault/
 │   │   ├── src/components/         # UI primitives, Motion, Shell, FVLogo
 │   │   ├── src/screens/            # 17 screens (Overview → Disputes)
 │   │   └── src/lib/                # EPC QR, CSV, validation
-│   └── web-dashboard/              # Vite + React 18 SPA
+│   └── web-dashboard/              # Vite + React 18 marketing site + demo
 │       ├── src/components/         # Shell, UI, Icons, BankCard
 │       ├── src/screens/            # 18 screens (Landing → SecurityCenter)
 │       └── src/lib/                # Session, EPC, CSV, validation

@@ -31,7 +31,7 @@ sequenceDiagram
         A-->>C: 200 + { accessToken, refreshToken }
     end
 
-    Note over C: Access token in memory<br/>Refresh token in SecureStore (mobile)<br/>or localStorage (web)
+    Note over C: Access token in memory<br/>Refresh token in SecureStore (mobile)
 ```
 
 ---
@@ -102,7 +102,11 @@ graph TD
 | Platform | Access Token | Refresh Token | Theme Prefs |
 |---|---|---|---|
 | **Mobile** | In memory (`useState`) | iOS Keychain / Android Keystore (`expo-secure-store`) | SecureStore |
-| **Web** | In memory (`useState`) | `localStorage` (`fv_refresh`) | `localStorage` (`fv_theme`) |
+| **Web** | — | — | `localStorage` (`fv_theme`) |
+
+The website holds no sessions (#165): it is a marketing page with a demo that runs on
+built-in data in the browser, never signs in and never calls `/api`. Its origin does not
+need to be in the gateway's `CORS_ORIGINS`.
 
 **Mobile refresh on 401 (#138).** Every signed-in request goes through `authFetch`
 (`apps/mobile/src/api.ts` over `src/lib/authFetch.ts`). A 401 on a request that carried a
@@ -177,7 +181,6 @@ bound is the **phone**:
 
 | Gap | Risk | Mitigation |
 |---|---|---|
-| Web refresh token in `localStorage` | XSS can read it | Rotation + replay-revocation limit blast radius; httpOnly cookie would fully eliminate |
 | No TOTP 2FA | Account takeover with stolen password | Planned (#30); biometrics cover mobile |
 | Card PAN/CVV in plaintext | N/A for demo data | Never store real card data this way (PCI scope) |
 | Account freeze has no self-unfreeze | UX friction | By design — support-only unfreeze |

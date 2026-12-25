@@ -12,7 +12,7 @@ FinVault is a fintech banking platform built as an npm workspaces monorepo with 
 graph TB
     subgraph Clients
         MOB["📱 Mobile App<br/><small>Expo SDK 54 · React Native</small>"]
-        WEB["🖥️ Web Dashboard<br/><small>Vite · React 18</small>"]
+        WEB["🖥️ Website + demo<br/><small>Vite · React 18 · no API calls</small>"]
     end
 
     subgraph Gateway["API Gateway :8000"]
@@ -36,7 +36,6 @@ graph TB
     end
 
     MOB -->|"HTTPS /api/*"| PROXY
-    WEB -->|"HTTPS /api/*"| PROXY
     MOB -.->|"WS ?token=JWT"| WS
     WEB -.->|"WS ?token=JWT"| WS
 
@@ -420,7 +419,7 @@ sequenceDiagram
 | Layer | Technology | Purpose |
 |---|---|---|
 | **Mobile** | Expo SDK 54, React Native 0.81 | Cross-platform mobile app |
-| **Web** | Vite, React 18, React Router | Single-page dashboard |
+| **Web** | Vite, React 18, React Router | Marketing site with an in-browser demo of the app on built-in data (#165). Not an API client: no sign-in, no `/api` requests |
 | **Backend** | Express.js, TypeScript, ESM | REST API services |
 | **ORM** | Prisma 5 | Type-safe database access |
 | **Database** | SQLite (dev), PostgreSQL-ready | Per-service data store |

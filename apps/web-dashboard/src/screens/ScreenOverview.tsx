@@ -34,7 +34,7 @@ function useCountUp(target: number, duration = 1300) {
 import { Icon } from '../components/Icon';
 import { money, Sparkline, relTime, CategoryIcon, Ring, Donut, catColor, Delta } from '../components/UI';
 import { BankCard, SwipeableCards } from '../components/BankCard';
-import type { AppData } from '../App';
+import type { AppData } from '../types';
 
 interface OverviewProps {
   compact: boolean;

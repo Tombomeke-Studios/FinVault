@@ -1,6 +1,6 @@
 # FinVault — CLAUDE.md
 
-Fintech banking demo: Expo mobile app + Vite web dashboard + Node microservices.
+Fintech banking demo: Expo mobile app + Node microservices + a Vite marketing site with an in-browser demo.
 This file is **context + rules only** — all tasks and progress live in [TODO.md](TODO.md).
 
 ---
@@ -201,7 +201,8 @@ belongs in a doc. Keep docs truthful — delete claims that stopped being true.
 | CI mirror | `npm run build && npm test` |
 
 Demo logins: `admin@finvault.com` / `test@finvault.com` (seeded backend accounts), or
-the same emails offline → client-side mock demo mode (mobile: dev bundles only). Mobile API base: `EXPO_PUBLIC_API_URL` (`apps/mobile/src/config.ts`, per-profile in `eas.json`).
+the same emails offline → client-side mock demo mode (mobile dev bundles only). The website's
+demo (`/demo`) needs no login. Mobile API base: `EXPO_PUBLIC_API_URL` (`apps/mobile/src/config.ts`, per-profile in `eas.json`).
 
 ## 7. Codebase map — where is what
 
@@ -237,15 +238,18 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 | `src/components/Shell.tsx` | Top bar (logo + avatar→settings) + bottom nav (5 tabs, Send is the filled centre tab; pads the safe-area bottom inset, #122) |
 | `src/screens/` | One file per screen: Overview, Transactions, Transfer (Send opens a review sheet: payee name check via `checkPayee` in App.tsx + hold-to-send, #141), Cards, Savings, Analytics, Settings (incl. Security-activity sheet, biometric link toggle, switch account), SecurityCenter (password, 2FA, sessions, linked biometric phones #124), Auth (saved-accounts list → biometric or password sign-in), AccountDashboard (`account:<id>` route) |
 
-### apps/web-dashboard (Vite + React 18 + React Router)
+### apps/web-dashboard (Vite + React 18 + React Router) — marketing site, no API (#165)
 | File | Contents |
 |---|---|
-| `src/App.tsx` | Routing (PATH_TO_ROUTE), auth (in-memory access token, boot restore + silent refresh via `lib/session.ts`), data fetching, mock fallback; re-exports `ThemeConfig` |
-| `src/lib/` | `session.ts` (refresh-token persistence/rotation/revocation, mirrors mobile), `validate.ts` (email/IBAN recipient checks), `csv.ts` (transaction export), `epc.ts` (EPC QR build/parse, mirrors mobile) — all unit-tested |
-| `src/theme.ts` | Theme engine: `ThemeConfig`, `ACCENTS`/`FONTS`/`PRESETS`, `applyTheme()` (data-attrs + accent vars on `<html>`, runtime cross-fade), `loadTheme()`/`saveTheme()` persistence (localStorage `fv_theme`) |
+| `src/App.tsx` | Routes: `/` landing page, `/demo` full-screen demo, anything else → `/`. Theme state (`loadTheme`/`applyTheme`/`saveTheme`). No sign-in, no `fetch` |
+| `src/screens/ScreenLanding.tsx` | The marketing page: hero + live demo phone, features, safety, steps, download cards (`VITE_ANDROID_APK_URL` / `VITE_IPHONE_BETA_URL`), FAQ. **Claims must be true of the shipped app** (docs/design-system.md → Website) |
+| `src/demo/` | `demoData.ts` (fictional customer, six months of transactions relative to now, `buildDemoData` → `AppData`, `txFlow`, `demoCardNumber`; tested), `DemoApp.tsx` (`DemoApp`: the screens on demo state, all actions local; `DemoFrame`: phone mockup or full screen) |
+| `src/types.ts` | `AppData`, `Wallet`, `Transaction`, `CardItem`, `Goal`, `Beneficiary`, `ToastData` |
+| `src/screens/` | Demo screens: Overview, Transactions, Transfer, Cards, Savings, Analytics, Settings, AccountDashboard — they take data + callbacks and never call the API |
+| `src/lib/` | `validate.ts` (email/IBAN), `csv.ts`, `epc.ts` (EPC QR build/parse) — unit-tested |
+| `src/theme.ts` | Theme engine: `ThemeConfig`, `ACCENTS`/`FONTS`/`PRESETS`, `applyTheme()`, `loadTheme()`/`saveTheme()` (localStorage `fv_theme`) |
 | `src/index.css` | The only CSS entry — 7 layers with a token-contract header: primitives → mode palettes → style axes (`data-mode/radius/density/card`) → base → components (`.btn/.field/.chip/.card/.nav-item`) → motion (`fv*` keyframes + utilities, `.stagger`, theme cross-fade) → reduced-motion kill-switch. Accent-as-text uses `--accent-ink`, category hues use `--cat-l`/`--cat-soft-a` |
-| `src/components/` | `Shell` (sidebar/bottom-nav via `compact` prop; `FVLogo` theme-aware SVG lockup, `mono` variant for accent surfaces), `UI` (money en-US, Toast, Sheet), `Icon`/`Icons` (SVG path registry), `BankCard` + `SwipeableCards`, `IOSFrame` (device mockup), `Tweaks` (theme panel) |
-| `src/screens/` | Same screen set as mobile + `ScreenLanding` |
+| `src/components/` | `Shell` (phone layout: top bar + bottom tabs; `FVLogo` theme-aware SVG lockup), `UI` (money en-US, Toast, Sheet), `Icon`/`Icons`, `BankCard`, `IOSFrame` (`IOSDevice` mockup) |
 
 ### services (Express + Prisma/SQLite each, ESM)
 | Service | Key routes (src/index.ts) |
@@ -263,8 +267,9 @@ the same emails offline → client-side mock demo mode (mobile: dev bundles only
 
 ## 8. Conventions & gotchas
 
-- Both frontends implement the same screens in parallel — a change in one usually
-  needs a sibling change in the other.
+- **Banking is mobile-only.** The website is marketing plus a demo on built-in data (#165): a
+  new app feature needs no web counterpart. Mirror it in the demo only when it's worth showing
+  off, and never add a `fetch`, a sign-in or a server dependency to `apps/web-dashboard`.
 - **Mobile money():** nl-NL, `.` = thousands separator → `money(x,'EUR',{whole:true})`
   for round amounts. **Web money():** en-US, `.replace('.00','')` is safe there.
 - Mobile is **state-routed** (no nav lib): `setRoute('cards')`, `route === 'account:<id>'`. Routes form a history
